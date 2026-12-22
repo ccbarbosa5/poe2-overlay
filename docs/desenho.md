@@ -1,0 +1,25 @@
+# Desenho do app (22/12/2026)
+
+**Objetivo:** responder "este item é melhor que o meu?" com um Ctrl+C, para quem não quer configurar nada.
+
+**Não é objetivo:** automatizar o jogo, ler memória, montar builds, seguir um guia ou avaliar preço (v1).
+
+## Caminhos avaliados
+1. **Electron com o motor do PoB2 embutido (escolhido).** Um instalador só, sem Python ou Node; tela em HTML; atualização pelo GitHub. Custo: arquivo maior.
+2. Empacotar o overlay atual (Python + Node). Menos mudança, mas dois runtimes e alertas de antivírus mais comuns.
+3. Site. Sem instalação, mas não aparece sobre o jogo.
+
+## Partes
+- `app/motor/`: PoB2 sem interface em um processo separado (LuaJIT chamado por koffi). Uma linha JSON por pedido.
+- `app/nucleo/`: importação da build, comparação e veredito. Não depende do Electron, então é testável.
+- `app/principal.mjs`: janelas, bandeja, área de transferência e configurações.
+- `app/telas/`: início e overlay.
+- `recursos/pob/`: cópia reduzida do PoB2, gerada por `npm run motor` (fora do Git), sem imagens nem fontes.
+
+## Regras
+- **Qualquer build:** o dano medido é o da habilidade principal do personagem ou a soma dos lacaios, o que for maior. A pessoa pode trocar.
+- **Conexão:** link/código de build, ou build salva no PoB2 do PC (acompanha o arquivo).
+- **Login da GGG:** só depois de o app ter registro próprio. O login do PoB2 usa a identidade "Path of Building" e não será reaproveitado.
+- **Privacidade:** os dados ficam no PC. A internet é usada para baixar o link que a pessoa colou e checar versão nova.
+- O app só lê a área de transferência; não envia teclas ao jogo.
+- O que o motor não calcula vira aviso, nunca um número inventado.

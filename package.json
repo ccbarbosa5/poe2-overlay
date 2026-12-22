@@ -1,0 +1,27 @@
+{
+  "name": "poe2-overlay",
+  "version": "0.1.0",
+  "private": true,
+  "author": "ccbarbosa5",
+  "type": "module",
+  "description": "Copie um item no Path of Exile 2 e veja na hora se vale a pena trocar.",
+  "main": "app/principal.mjs",
+  "scripts": {
+    "motor": "node scripts/preparar-motor.mjs",
+    "start": "electron .",
+    "test": "node --test testes/*.test.mjs",
+    "dist": "npm run motor && electron-builder --win --publish never"
+  },
+  "dependencies": {
+    "electron-updater": "^6.8.11",
+    "koffi": "^3.5.1"
+  },
+  "devDependencies": {
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0"
+  },
+  "overrides": {
+    "semver": "7.8.6"
+  },
+  "repository": "github:ccbarbosa5/poe2-overlay"
+}
