@@ -11,7 +11,15 @@ export function judge(s, before, r, T, incomplete) {
   const where = T.slotNames[s.jewel ? 'jewel' : s.slot] ?? s.slot;
   if (s.error) return { score: -1, color: 'bad', title: T.none, warnings: [] };
   const damage = pct(s.dps, before.dps), survival = pct(s.stats.TotalEHP, before.stats.TotalEHP), d = damage ?? 0, e = survival ?? 0, a = before.stats, b = s.stats;
-  const missing = ['Str', 'Dex', 'Int'].filter(k => b['Req' + k] > b[k] && !(a['Req' + k] > a[k])).map(k => T.missing(Math.ceil(b['Req' + k] - b[k]), T.attr[k]));
+  // Attributes the swap leaves short: for the new item itself, or for something already worn that loses what the old item gave
+  const own = [], broken = [];
+  for (const k of ['Str', 'Dex', 'Int']) {
+    if (a['Req' + k] > a[k]) continue; // already short today: the imported build is incomplete, not the swap's fault
+    const l = [...(s.lacking ?? [])].filter(x => x.attr === k).sort((x, y) => y.n - x.n), mine = l.find(x => x.slot === s.slot), other = l.find(x => x !== mine);
+    if (mine) own.push(T.missing(mine.n, T.attr[k]));
+    if (other) broken.push(other.name ? T.breaks(other.name, other.n, T.attr[k]) : T.breaksSupports(other.n, T.attr[k]));
+  }
+  const missing = [...own, ...broken];
   if (b.SpiritUnreserved < 0 && a.SpiritUnreserved >= 0) missing.push(T.missingSpirit);
   if (r.requiredLevel > r.level) missing.unshift(T.level(r.requiredLevel));
   const drops = ['FireResist', 'ColdResist', 'LightningResist'].filter(k => b[k] < 75 && b[k] < a[k]);
@@ -25,7 +33,7 @@ export function judge(s, before, r, T, incomplete) {
   else if (Math.min(d, e) <= -2 * Math.max(d, e)) v = [0, 'bad', T.keepYours(where)];
   else v = [2, 'mixed', d > 0 ? T.onlyDamage : T.onlySurvival];
   if (v[0] >= 3 && risk.length) v = [2, 'mixed', T.fixFirst];
-  if (v[0] >= 2 && missing.length) v = [1.5, 'mixed', T.notYet];
+  if (v[0] >= 2 && missing.length) v = [1.5, 'mixed', missing.length > broken.length ? T.notYet : T.breaksOther];
   if (incomplete && v[1] === 'good') v[1] = 'mixed';
   return { score: v[0], color: v[1], title: v[2], damage, survival, warnings: [...missing, ...drops.map(k => T.resDrops(T.res[k], b[k]))],
     amounts: { damage: [before.dps, s.dps], survival: [a.TotalEHP, b.TotalEHP] }, details: buildDetails(before, s, T) };

@@ -29,7 +29,9 @@ const DEFAULTS = { language: 'en', shown: LEVELS.simple, setupDone: false, hints
 let cfg = { ...DEFAULTS }, build = null, guide = null, recent = [], sample = null, guideError = null, savedPage = null, moving = false, comp = null, compN = 0, undo = null, measuring = 0, status = 'empty', error = null, requestId = 0, updater = null, quitting = false, listed = new Set();
 const readCfg = () => { try { cfg = { ...DEFAULTS, ...JSON.parse(fs.readFileSync(data('settings.json'), 'utf8')) }; } catch {} if (!(cfg.language in TEXTS)) cfg.language = 'en'; cfg.shown = Array.isArray(cfg.shown) ? OPTIONS.filter(o => cfg.shown.includes(o)) : LEVELS.simple; guide = readJson('guide.json', null); recent = readJson('recent.json', []); };
 const readJson = (n, d) => { try { return JSON.parse(fs.readFileSync(data(n), 'utf8')) ?? d; } catch { return d; } };
-const write = (name, t) => { fs.mkdirSync(app.getPath('userData'), { recursive: true }); fs.writeFileSync(data(name + '.tmp'), t); fs.renameSync(data(name + '.tmp'), data(name)); };
+const write = (name, t) => { fs.mkdirSync(app.getPath('userData'), { recursive: true }); fs.writeFileSync(data(name + '.tmp'), t);
+  for (let i = 0; ; i++) try { fs.renameSync(data(name + '.tmp'), data(name)); break; } catch (e) { if (i >= 15 || !['EPERM', 'EACCES', 'EBUSY'].includes(e.code)) throw e; Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 40); } // an antivirus may hold the file for a moment
+};
 const LOGIN = { args: ['--hidden'] };
 const saveCfg = () => write('settings.json', JSON.stringify(cfg, null, 1));
 const secrets = () => [cfg.name, cfg.source?.file && path.basename(cfg.source.file, path.extname(cfg.source.file))];
@@ -156,7 +158,8 @@ const icon = () => nativeImage.createFromPath(path.join(HERE, 'ui', 'icon.png'))
 let reloads = 0;
 function lockDown(w) {
   w.webContents.on('console-message', e => { if (e.level === 'error') log.add('ERROR screen', `${e.message} ${path.basename(e.sourceId ?? '')}:${e.lineNumber}`); });
-  w.webContents.on('render-process-gone', (e, d) => { log.add('CRASH screen', d.reason); if (!quitting && reloads++ < 3) setTimeout(() => { if (!w.isDestroyed()) w.webContents.reload(); }, 500); });
+  w.webContents.on('render-process-gone', (e, d) => { log.add('CRASH screen', d.reason); if (!quitting && reloads++ < 3) setTimeout(() => { if (w.isDestroyed()) return; const seen = w.isVisible(); w.webContents.once('did-finish-load', () => { if (seen && !w.isDestroyed()) { w.hide(); w.showInactive(); } }); w.webContents.reload(); }, 500); }); // hiding and showing makes Windows draw the reopened screen
+ 
   w.webContents.setWindowOpenHandler(() => ({ action: 'deny' })); w.webContents.on('will-navigate', e => e.preventDefault()); }
 const size = () => { const a = screen.getPrimaryDisplay().workAreaSize, z = Math.min(1, a.width / 1220, a.height / 780); return { width: Math.round(1200 * z), height: Math.round(760 * z), z }; };
 function open() {

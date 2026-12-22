@@ -30,7 +30,7 @@ test('verdict rules', () => {
   const st = o => ({ TotalEHP: 1000, FireResist: 75, ColdResist: 75, LightningResist: 75, Str: 50, Dex: 50, Int: 50, ReqStr: 0, ReqDex: 0, ReqInt: 0, SpiritUnreserved: 0, Life: 100, EnergyShield: 0, ...o });
   const j = (dps, o = {}, r = {}) => judge({ slot: 'Helmet', current: 'Old', dps, stats: st(o) }, { dps: 100, stats: st() }, { requiredLevel: 1, level: 10, ...r }, TEXTS.pt, false);
   assert.equal(j(120).color, 'good'); assert.equal(j(120).title, 'Troque o capacete'); assert.equal(j(80).color, 'bad'); assert.equal(j(100).color, 'neutral');
-  assert.equal(j(120, { FireResist: 40 }).title, TEXTS.pt.fixFirst); assert.equal(j(120, { ReqStr: 60 }).title, TEXTS.pt.notYet); assert.equal(j(120, {}, { requiredLevel: 20 }).title, TEXTS.pt.notYet);
+  assert.equal(j(120, { FireResist: 40 }).title, TEXTS.pt.fixFirst);  assert.equal(j(120, {}, { requiredLevel: 20 }).title, TEXTS.pt.notYet);
   assert.equal(j(110, { TotalEHP: 920 }).title, TEXTS.pt.onlyDamage); assert.equal(j(110, { TotalEHP: 700 }).color, 'bad');
 });
 test('details: only what changes, with the engine\'s numbers', async () => {
@@ -50,3 +50,13 @@ test('guide build from a .build file and from a code', async () => {
   await assert.rejects(readGuide('{"a":1}'), { code: 'INVALID_GUIDE' }); await assert.rejects(readGuide('{bad'), { code: 'INVALID_GUIDE' });
 });
 test('both languages have the same texts', () => { const k = (o, p = '') => Object.entries(o).flatMap(([a, v]) => typeof v === 'object' ? k(v, p + a + '.') : [p + a]); assert.deepEqual(k(TEXTS.en).sort(), k(TEXTS.pt).sort()); });
+
+test('missing attributes say who needs them: the new item or something already worn', () => {
+  const st = o => ({ TotalEHP: 1000, FireResist: 75, ColdResist: 75, LightningResist: 75, Str: 50, Dex: 50, Int: 50, ReqStr: 0, ReqDex: 0, ReqInt: 0, SpiritUnreserved: 0, Life: 100, EnergyShield: 0, ...o }), T = TEXTS.en;
+  const j = (o, lacking, before = {}) => judge({ slot: 'Body Armour', current: 'Old', dps: 120, stats: st(o), lacking }, { dps: 100, stats: st(before) }, { requiredLevel: 1, level: 10 }, T, false);
+  const sword = { attr: 'Str', slot: 'Weapon 1', name: 'Sword', n: 27 }, own = { attr: 'Int', slot: 'Body Armour', name: 'New', n: 15 };
+  let r = j({ ReqStr: 77 }, [sword]); assert.equal(r.title, T.breaksOther); assert.deepEqual(r.warnings, ['Sword stops working: it needs 27 more Strength']);
+  r = j({ ReqStr: 77, ReqInt: 65 }, [sword, own]); assert.equal(r.title, T.notYet); assert.deepEqual(r.warnings, ['To use this item, you need 15 more Intelligence', 'Sword stops working: it needs 27 more Strength']);
+  r = j({ ReqStr: 56 }, [{ attr: 'Str', n: 6 }]); assert.deepEqual(r.warnings, ['Your support gems need 6 more Strength']);
+  r = j({ ReqStr: 77 }, [sword], { ReqStr: 60 }); assert.equal(r.title, T.swap(T.slotNames['Body Armour'])); assert.deepEqual(r.warnings, []);
+});

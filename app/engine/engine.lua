@@ -113,13 +113,34 @@ local function skills(want)
 	return list
 end
 
+-- Who asks for more attributes than the character has: worn items by slot, and the gems when they ask for the most (no name: the support gems, which add up)
+local function lacking(o)
+	local r = {}
+	for _, k in ipairs({ "Str", "Dex", "Int" }) do
+		local has, top = o[k] or 0, o["Req" .. k] or 0
+		if top > has then
+			local found = false
+			for _, slot in ipairs(build.itemsTab.orderedSlots) do
+				local n, it = o[k .. "RequirementsOn" .. slot.slotName], build.itemsTab.items[slot.selItemId or 0]
+				if it and n and n > has and n <= top then
+					r[#r + 1] = { attr = k, slot = slot.slotName, name = clean(it.title or it.name), n = math.ceil(n - has) }
+					found = found or n == top
+				end
+			end
+			local s = o["Req" .. k .. "Item"]
+			if not found then r[#r + 1] = { attr = k, name = s and s.sourceGem and clean(s.sourceGem.nameSpec) or nil, n = math.ceil(top - has) } end
+		end
+	end
+	return r
+end
+
 local function measure(want)
 	countSpectres()
 	local r, dps, skill = {}, 0, nil -- skill: the hardest hitting one, for the details
 	if want then for _, h in ipairs(skills(want)) do dps = dps + h.dps; if not skill or h.dps > skill.dps then skill = h end end end
 	local o = build.calcsTab.mainOutput
 	for _, k in ipairs(STATS) do r[k] = round(o[k]) end
-	return { stats = r, dps = round(dps), skill = skill }
+	return { stats = r, dps = round(dps), skill = skill, lacking = lacking(o) }
 end
 
 ------------------------------------------------------------------ items
