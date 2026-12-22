@@ -151,7 +151,7 @@ const PEDIDOS = {
   estado, ajustar, conectar: t => typeof t === 'string' && t.length < 2e6 ? conectar(t) : null,
   procurar: () => atu?.procurar(), atualizar: () => atu?.instalar(),
   limpar: () => { erro = erroGuia = null; avisa(); },
-  ninja: () => shell.openExternal('https://poe.ninja/poe2/builds'),
+  ninja: () => shell.openExternal('https://poe.ninja/account'),
   exemplo: () => item(EXEMPLO, true), previa: preparaAmostra, esquecer,
   nivel: n => Object.hasOwn(NIVEIS, n) ? ajustar('mostra', NIVEIS[n]) : null,
   rever: i => { const r = recentes[i]; if (r) mostrar(r, cfg.segundos); },

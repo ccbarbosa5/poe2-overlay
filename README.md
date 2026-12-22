@@ -10,7 +10,7 @@ Copie um item no Path of Exile 2 com **Ctrl+C** e veja na hora se vale a pena tr
 
 ## Como usar
 1. Baixe o instalador em [Releases](https://github.com/ccbarbosa5/poe2-overlay/releases/latest) e abra. Se o Windows mostrar "O Windows protegeu o computador", é porque o app não tem assinatura digital: clique em **Mais informações** e em **Executar assim mesmo**.
-2. Conecte seu personagem. O app mostra o passo a passo de três formas: [poe.ninja](https://poe.ninja/poe2/builds), Path of Building 2 (funciona com qualquer personagem) ou um link ou código que você já tem.
+2. Conecte seu personagem. O app mostra o passo a passo de três formas: [poe.ninja](https://poe.ninja/account) (entre com a sua conta do Path of Exile no site e copie o código do personagem), Path of Building 2 ou um link ou código que você já tem.
 3. No jogo, em modo **janela sem bordas**, passe o mouse em um item e aperte **Ctrl+C**.
 
 Trocou de equipamento? Clique em **Atualizar equipamento**. Para usar outro personagem, clique em **Trocar de personagem**. Quem usa o Path of Building (PoE2) pode escolher a build salva: o app acompanha o arquivo.
@@ -18,7 +18,7 @@ Trocou de equipamento? Clique em **Atualizar equipamento**. Para usar outro pers
 O app procura versões novas sozinho. Em **Ajustes**, o botão **Atualizar agora** aparece quando há uma pronta.
 
 ## Limites
-- O personagem precisa aparecer no poe.ninja. Se não aparecer, use o Path of Building.
+- A lista pública do poe.ninja só mostra personagens de nível alto. Abaixo disso, conecte sua conta no site: o personagem aparece no seu perfil, que começa público e pode ser mudado nas configurações de lá. Se preferir não conectar, use o Path of Building.
 - O app mede uma habilidade principal por vez, ou a soma dos lacaios. Confira em **Personagem** se a escolhida é a sua.
 - O código da build não diz qual é o seu Spectre. Se você usa um, escolha em **Personagem**.
 - A build guia não substitui o personagem: os itens são sempre comparados com o que você usa hoje.

@@ -25,7 +25,7 @@ function conectar() {
   const escolhe = f => async () => { fonte = f; if (f === 'pob') builds = await P('builds') ?? []; desenha(); };
   const campo = () => colar('codigo', () => colado, v => { colado = v; }, u.conectar, v => P('conectar', v));
   const corpo = {
-    ninja: () => painel(u.ninjaT, ps(1, el('div', { style: 'display:flex;align-items:center;gap:18px' }, el('span', { style: 'flex:1', textContent: u.ninja1 }), bt([u.abrir, ic('sair')], () => P('ninja'), 'pq'))),
+    ninja: () => painel(u.ninjaT, ps(1, el('div', { style: 'display:flex;align-items:center;gap:18px' }, el('span', { style: 'flex:1', textContent: u.ninja1 }), bt([u.abrir, ic('sair')], () => P('ninja'), 'pq')), el('p', { className: 'm', style: 'margin-top:8px', textContent: u.ninjaNota })),
       ps(2, u.ninja2, el('div', { className: 'fake', ariaHidden: 'true' }, el('span', { style: 'left:26px;top:26px;font-size:21px;color:#c4ccd3', textContent: 'Import code for Path of Building' }), el('span', { className: 'c', textContent: 'eNrtPdtz27aXr...' }), el('span', { className: 'b' }, ic('copiar')))), ps(3, u.cole, campo())),
     pob: () => painel(u.pobT, ps(1, u.pob1), ps(2, u.pob2), ps(3, u.pob3, el('div', { style: 'margin-top:10px' }, builds.length ? el('div', { className: 'lista' }, builds.map(b => el('button', { textContent: b.nome, onclick: () => P('arquivo', b.arquivo) }))) : el('p', { className: 'm', textContent: u.pobNada }), el('div', { style: 'margin-top:12px' }, bt([ic('pasta'), u.arquivo], () => P('escolher'), 'pq'))))),
     codigo: () => painel(u.codigoT, el('p', { textContent: u.codigo1 }), el('p', { textContent: u.codigo2 }), campo()),
