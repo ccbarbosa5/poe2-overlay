@@ -67,7 +67,7 @@ Paste a link or code, or open a `.build` file. The verdict tells you when an ite
 <summary><b>Keeping your character up to date</b></summary>
 
 - **Swapped an item:** press <kbd>Alt</kbd>+<kbd>E</kbd> in the game, or click **I equipped this** in the app.
-- **Leveled up, changed passives or gems:** click **Update gear**. Paste the link to your poe.ninja character page once, and that button opens it directly.
+- **Leveled up, changed passives or gems:** click **Update gear**, refresh your character on poe.ninja and press its copy button. The app picks up the code by itself. Copy the link to your character page once, and that button opens it directly.
 - **Path of Building (PoE2) users:** pick your saved build and the app follows the file.
 - **Another character:** click **Change character**.
 
@@ -76,7 +76,7 @@ Paste a link or code, or open a `.build` file. The verdict tells you when an ite
 <details>
 <summary><b>Connecting through poe.ninja</b></summary>
 
-Sign in on [poe.ninja](https://poe.ninja/account) with your Path of Exile account, open **POE 2 Characters**, click your character and copy the code. You sign in on the website; the app never sees your password.
+Sign in on [poe.ninja](https://poe.ninja/account) with your Path of Exile account, open **POE 2 Characters**, click your character and copy the code. The app picks it up by itself. You sign in on the website; the app never sees your password.
 
 The public list there only shows high-level characters, but your own profile shows yours at any level. It starts public, and you can change that in the site's settings.
 

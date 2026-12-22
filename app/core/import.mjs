@@ -29,6 +29,11 @@ export function decode(code) {
   let xml; try { xml = zlib.inflateSync(b, { maxOutputLength: 50e6 }).toString('utf8'); } catch { throw new Failure('INVALID_CODE'); }
   return validate(xml);
 }
+// A copied text that is a whole PoE 2 build code: gives the build, or null for anything else
+export function copiedBuild(text) {
+  const t = text.trim(); if (t.length < 300 || !/^[\w+/=-]+$/.test(t)) return null;
+  try { const xml = decode(t); return { xml, className: xml.match(/<Build [^>]*?\bclassName="([^"]*)"/)?.[1] ?? null }; } catch { return null; }
+}
 export async function importBuild(text, search = fetch) {
   const t = text.trim();
   if (!t) throw new Failure('EMPTY');

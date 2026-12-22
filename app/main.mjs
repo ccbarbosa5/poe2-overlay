@@ -3,7 +3,7 @@ import { createRequire } from 'node:module';
 import fs from 'node:fs';
 import path from 'node:path';
 import { Engine } from './core/engine.mjs';
-import { importBuild, validate, pobBuilds, ninjaPage, Failure } from './core/import.mjs';
+import { importBuild, validate, pobBuilds, ninjaPage, copiedBuild, Failure } from './core/import.mjs';
 import { evaluate, isItem } from './core/evaluate.mjs';
 import { OPTIONS, LEVELS, levelOf } from './core/details.mjs';
 import { readGuide } from './core/guide.mjs';
@@ -26,7 +26,7 @@ for (const k of ['uncaughtException', 'unhandledRejection']) process.on(k, e => 
 // ------------------------------------------------------------ settings
 const data = (...p) => path.join(app.getPath('userData'), ...p);
 const DEFAULTS = { language: 'en', shown: LEVELS.simple, setupDone: false, hints: 0, enabled: true, seconds: 10, scenario: 'boss', mainSkill: null, spectre: null, source: null, when: null, noticed: false, name: '', nameFrom: null, page: null, shortcut: null, equipShortcut: 'Alt+E', pos: null };
-let cfg = { ...DEFAULTS }, build = null, guide = null, recent = [], sample = null, guideError = null, savedPage = null, moving = false, comp = null, compN = 0, undo = null, measuring = 0, status = 'empty', error = null, requestId = 0, updater = null, quitting = false, listed = new Set();
+let cfg = { ...DEFAULTS }, build = null, guide = null, recent = [], sample = null, guideError = null, savedPage = null, moving = false, waiting = false, comp = null, compN = 0, undo = null, measuring = 0, status = 'empty', error = null, requestId = 0, updater = null, quitting = false, listed = new Set();
 const readCfg = () => { try { cfg = { ...DEFAULTS, ...JSON.parse(fs.readFileSync(data('settings.json'), 'utf8')) }; } catch {} if (!(cfg.language in TEXTS)) cfg.language = 'en'; cfg.shown = Array.isArray(cfg.shown) ? OPTIONS.filter(o => cfg.shown.includes(o)) : LEVELS.simple; guide = readJson('guide.json', null); recent = readJson('recent.json', []); };
 const readJson = (n, d) => { try { return JSON.parse(fs.readFileSync(data(n), 'utf8')) ?? d; } catch { return d; } };
 const write = (name, t) => { fs.mkdirSync(app.getPath('userData'), { recursive: true }); fs.writeFileSync(data(name + '.tmp'), t);
@@ -93,7 +93,13 @@ async function unequip() {
   if (!undo || measuring) return; const d = undo; measuring++;
   try { await swapXml(d.xml); undo = null; cfg.when = d.when; saveCfg(); saveRecent(d.recent); notify(); display({ type: 'notice', title: T().undone }, 4); } catch (e) { log.add('ERROR undo', e); error = message(e); notify(); } finally { measuring--; }
 }
-const equipPressed = () => undo && recent[0]?.justEquipped ? unequip() : equip(0);
+let pressed = false;
+async function equipPressed() {
+  if (pressed) return;
+  if (!measuring) return undo && recent[0]?.justEquipped ? unequip() : equip(0);
+  pressed = true; const old = recent[0]; // pressed while the item is still being measured: waits for it, and never takes the one before it
+  try { for (let i = 0; measuring && i < 200; i++) await new Promise(r => setTimeout(r, 50)); if (!measuring && recent[0] !== old) await equip(0); } finally { pressed = false; }
+}
 async function compareGuide() {
   if (status !== 'ready' || comp || !guide?.items?.length) return; const n = compN;
   comp = { done: 0, total: guide.items.length }; notify();
@@ -145,10 +151,20 @@ const hotkeyFor = r => r.slot && !r.same && !r.justEquipped && r.color !== 'bad'
 let seq = null, lastSeq = 0, shortcut = null, equipKey = null;
 const noItem = () => display({ type: 'notice', title: T().noItem }, 3);
 async function watchCopy() { // only opens the clipboard when it changes
-  const s = seq(); if (s === lastSeq) return; lastSeq = s; if (cfg.shortcut) return; // with a custom shortcut, the app reads only when the user presses it
+  const s = seq(); if (s === lastSeq) return; lastSeq = s; if (cfg.shortcut && !waiting) return; // with a custom shortcut, the app reads only when the user presses it
   let t; try { t = await clipboard.readText(); copyOk = true; } catch (e) { copyOk = false; log.add('ERROR clipboard', e); return; }
-  if (typeof t !== 'string' || !t || t.length > 20000 || s !== lastSeq) return;
-  if (cfg.enabled && isItem(t)) item(t);
+  if (typeof t !== 'string' || !t || t.length > (waiting ? 500000 : 20000) || s !== lastSeq) return;
+  if (waiting && await takeCopied(t)) return;
+  if (cfg.enabled && !cfg.shortcut && isItem(t)) item(t);
+}
+// Only while the connect or update screen is open, which says so: a build code copied on poe.ninja goes straight in
+async function takeCopied(t) {
+  if (!cfg.page && t.length < 500 && ninjaPage(t)) { await connect(t); return true; }
+  const c = copiedBuild(t); if (!c || status === 'reading') return !!c;
+  if (build && c.className !== build.className) { error = T().errors.OTHER_CLASS; notify(); return true; } // probably someone else's build
+  log.add('code copied'); await load(c.xml, { type: 'code' }, true);
+  if (error) display({ type: 'notice', color: 'bad', title: T().notLoaded, sub: error }, 6); else display({ type: 'notice', color: 'good', title: T().loaded, sub: T().loadedSub(build) }, 6);
+  return true;
 }
 
 // ------------------------------------------------------------ windows
@@ -169,7 +185,7 @@ function open() {
   mainWindow.webContents.on('did-finish-load', () => mainWindow?.webContents.setZoomFactor(size().z));
   mainWindow.once('ready-to-show', () => mainWindow?.show());
   mainWindow.on('closed', () => {
-    mainWindow = null; move(false);
+    mainWindow = null; waiting = false; move(false);
     if (!quitting && !cfg.noticed && status === 'ready') { cfg.noticed = true; saveCfg(); tray.displayBalloon({ title: T().tray.notice, content: T().tray.noticeSub.replace('{}', cfg.shortcut ?? 'Ctrl+C'), iconType: 'info' }); }
   });
 }
@@ -251,7 +267,7 @@ const EXAMPLE = 'Item Class: Rings\nRarity: Rare\nExample Ring\nRuby Ring\n-----
 const REQUESTS = {
   state, setOption, connect: t => typeof t === 'string' && t.length < 2e6 ? connect(t) : null,
   check: () => updater?.check(), updateNow: () => updater?.install(),
-  report, issue: () => shell.openExternal('https://github.com/ccbarbosa5/poe2-overlay/issues/new?template=problem.yml'),
+  wait: v => { waiting = v === true; }, report, issue: () => shell.openExternal('https://github.com/ccbarbosa5/poe2-overlay/issues/new?template=problem.yml'),
   clearErrors: () => { error = guideError = savedPage = null; notify(); },
   ninja: () => shell.openExternal('https://poe.ninja/account'), page: () => cfg.page && shell.openExternal(cfg.page), move: v => move(v === true),
   example: () => item(EXAMPLE, true), preview: prepareSample, forget, compare: compareGuide, equip: i => Number.isInteger(i) ? equip(i) : null, unequip,

@@ -1,5 +1,5 @@
 const $ = id => document.getElementById(id), P = window.app.request, calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
-let E, u, T, tab = 'Home', step = 1, source = 'ninja', pasted = '', pastedGuide = '', builds = [], spectres = null, updating = false, replacingGuide = false, asking = false, before = '', tried = null, reported = false, showSettings = false, query = null, recording = null, keyError = false, pickedPiece = null;
+let E, u, T, tab = 'Home', step = 1, source = 'ninja', pasted = '', pastedGuide = '', builds = [], spectres = null, updating = false, replacingGuide = false, asking = false, before = '', tried = null, waited = null, reported = false, showSettings = false, query = null, recording = null, keyError = false, pickedPiece = null;
 const num = v => Math.round(v).toLocaleString(locale());
 const bt = (t, f, c = '', o = {}) => el('button', { className: 'bt ' + c, onclick: f, ...o }, t);
 const dropdown = (n, o, value, change) => { const s = el('select', { ariaLabel: n, onchange: () => change(s.value) }, o.map(([v, t]) => el('option', { value: v, textContent: t }))); s.value = value; return s; };
@@ -23,18 +23,25 @@ function pasteField(id, value, store, label, f) {
 }
 
 // ---------------------------------------------------------------- connect the character
+// Update: goes straight to where the character came from, with its page already open
+async function startUpdate() {
+  updating = true; source = E.cfg.source?.type === 'file' ? 'pob' : 'ninja';
+  if (source === 'pob') builds = await P('builds') ?? []; else if (E.cfg.page) P('page');
+  render();
+}
 function connect() {
   const pick = f => async () => { source = f; if (f === 'pob') builds = await P('builds') ?? []; render(); };
   const field = () => pasteField('code', () => pasted, v => { pasted = v; }, u.connect, v => P('connect', v));
+  const waitingRow = () => el('div', { className: 'av waits', role: 'status' }, el('span', { className: 'dot' }), el('span', { textContent: u.waitingCode })), byHand = () => el('div', {}, el('p', { className: 'm', style: 'font-size:16px;line-height:1.3', textContent: E.cfg.page ? u.byHand : u.byHand + ' ' + u.ninjaHint }), field());
   const body = {
     ninja: () => { const openPiece = (t, r, f) => el('div', { style: 'display:flex;align-items:center;gap:18px' }, el('span', { style: 'flex:1', textContent: t }), bt([r, ic('quit')], f, 'pq')), step = (target, t) => el('div', {}, el('div', { className: 'cx' }, target), t), copied = step(el('span', { className: 'v3' }, el('code', { textContent: 'eNrtPdtz...' }), el('span', { className: 'target' }, ic('copy'))), u.ninjaC), arrow = () => el('i', { textContent: '›' });
-      if (updating && E.cfg.page) return panel(u.ninjaT, ps(1, openPiece(u.page1, u.openPage, () => P('page'))), ps(2, u.ninja2b, el('div', { className: 'trio', style: 'grid-template-columns:240px' }, copied)), ps(3, u.pasteHere, field()));
+      if (updating && E.cfg.page) return panel(u.ninjaT, ps(1, openPiece(u.page1, u.openPage, () => P('page'))), ps(2, u.ninja2b, el('div', { className: 'trio', style: 'grid-template-columns:240px' }, copied)), waitingRow(), byHand());
       return panel(u.ninjaT, ps(1, openPiece(u.ninja1, u.open, () => P('ninja')), el('p', { className: 'm', style: 'margin-top:8px;font-size:16px;line-height:1.3', textContent: u.ninjaNote })),
-        ps(2, u.ninja2, el('div', { className: 'trio', ariaHidden: 'true' }, step(el('span', { className: 'target v1', textContent: 'POE 2 Characters' }), u.ninjaP), arrow(), step(el('span', { className: 'target v2', textContent: u.ninjaS }), u.ninjaN), arrow(), copied)), ps(3, u.ninja3, field(), el('p', { className: 'm', style: 'margin-top:8px;font-size:16px;line-height:1.3', textContent: u.ninjaHint }))); },
+        ps(2, u.ninja2, el('div', { className: 'trio', ariaHidden: 'true' }, step(el('span', { className: 'target v1', textContent: 'POE 2 Characters' }), u.ninjaP), arrow(), step(el('span', { className: 'target v2', textContent: u.ninjaS }), u.ninjaN), arrow(), copied)), waitingRow(), byHand()); },
     pob: () => panel(u.pobT, ps(1, u.pob1), ps(2, u.pob2), ps(3, u.pob3, el('div', { style: 'margin-top:10px' }, builds.length ? el('div', { className: 'list' }, builds.map(b => el('button', { textContent: b.name, onclick: () => P('file', b.file) }))) : el('p', { className: 'm', textContent: u.pobNone }), el('div', { style: 'margin-top:12px' }, bt([ic('folder'), u.file], () => P('choose'), 'pq'))))),
     code: () => panel(u.codeT, el('p', { textContent: u.code1 }), el('p', { textContent: u.code2 }), field()),
   };
-  return [column(u.connectTitle, u.connectSub, error(E.error), E.savedPage && el('div', { className: 'av', role: 'status', textContent: fill(u.pageOk, E.savedPage) }), an(option('ninja', 'poe.ninja', u.ninjaSub, source === 'ninja', pick('ninja')), 0), an(option('pob', 'Path of Building 2', u.pobSub, source === 'pob', pick('pob')), 1), an(option('code', u.code, u.codeSub, source === 'code', pick('code')), 2), el('p', { className: 'm', style: 'font-size:15px;line-height:1.35;margin-top:14px', textContent: u.nameNote })), body[source]()];
+  return [column(updating ? u.updateTitle : u.connectTitle, updating ? u.updateSub : u.connectSub, error(E.error), E.savedPage && el('div', { className: 'av', role: 'status', textContent: fill(u.pageOk, E.savedPage) }), an(option('ninja', 'poe.ninja', u.ninjaSub, source === 'ninja', pick('ninja')), 0), an(option('pob', 'Path of Building 2', u.pobSub, source === 'pob', pick('pob')), 1), an(option('code', u.code, u.codeSub, source === 'code', pick('code')), 2), el('p', { className: 'm', style: 'font-size:15px;line-height:1.35;margin-top:14px', textContent: u.nameNote })), body[source]()];
 }
 // ---------------------------------------------------------------- guide build
 const PLACES = { 'Weapon 1': [0, 0, 144, 270], 'Weapon 2': [458, 0, 144, 270], Helmet: [231, 0, 140, 116], 'Body Armour': [231, 126, 140, 196], Belt: [231, 332, 140, 72], Amulet: [381, 54, 67, 62], 'Ring 1': [154, 126, 67, 67], 'Ring 2': [381, 126, 67, 67], 'Ring 3': [154, 49, 67, 67], Gloves: [81, 280, 140, 124], Boots: [381, 280, 140, 124] };
@@ -95,7 +102,7 @@ function homeScreen() {
   const newVersion = E.update?.phase === 'ready', noSpectre = b.spectre && !b.spectre.defined;
   return [el('div', { className: 'abs', style: 'left:52px;top:88px;width:660px' }, el('div', { className: 'me' }, portrait(b), el('div', { style: 'min-width:0' }, el('h1', { style: `overflow-wrap:anywhere;font-size:${name.length > 22 ? 30 : name.length > 14 ? 38 : 50}px`, textContent: name }), el('p', { style: 'font-size:19px;margin-top:8px;color:#c9bda6', textContent: `${E.cfg.name ? fill(u.level, b.level, classOf(b)) : fill(u.onlyLevel, b.level)}, ${age}` }))), el('div', { style: 'display:flex;gap:46px;margin-top:20px' }, d(u.damage, b.dps), d(u.survivalLabel, b.stats.TotalEHP)),
       ),
-    el('div', { className: 'av abs reminder' }, el('div', {}, el('b', { textContent: u.leveledUp }), el('span', { textContent: fill(u.leveledUpSub, E.cfg.equipShortcut) })), el('div', { style: 'display:flex;gap:10px' }, bt(u.updateGear, () => { updating = true; render(); }, 'pr pq'), bt(u.changeCharacter, () => { asking = true; render(); }, 'pq'))),
+    el('div', { className: 'av abs reminder' }, el('div', {}, el('b', { textContent: fill(u.swapped, E.cfg.equipShortcut) }), el('span', { textContent: u.leveledUp })), el('div', { style: 'display:flex;gap:10px' }, bt(u.updateGear, startUpdate, 'pr pq'), bt(u.changeCharacter, () => { asking = true; render(); }, 'pq'))),
     el('div', { className: 'abs', style: 'left:640px;right:36px;top:76px;z-index:2' }, error(E.error), newVersion && el('div', { className: 'av' }, el('span', { textContent: fill(u.newVersion, E.update.version) }), bt(u.updateNow, () => P('updateNow'), 'pr pq')), noSpectre && el('div', { className: 'av' }, el('span', { textContent: u.spectreSub }), bt(u.choose, () => { go('Character'); query = ''; render(); }, 'pq'))),
     el('div', { className: 'abs', style: 'left:36px;right:36px;top:422px;display:flex;align-items:center;gap:18px' }, el('h2', { textContent: u.recent }), el('span', { style: 'flex:1;height:1px;background:linear-gradient(90deg,#6f5a35,transparent)' }), bt([ic('eye'), u.chooseInfo], () => go('Info'), 'pq', { id: 'choose' })),
     el('div', { className: 'cards' }, E.recent.length ? E.recent.map(card) : el('div', { className: 'empty' }, el('span', { textContent: u.recentEmpty }), bt(u.example, () => P('example'), 'pq'))),
@@ -112,7 +119,7 @@ function characterScreen() {
     return el('div', { className: 'finder' }, el('div', { style: 'display:flex;justify-content:space-between;align-items:center;margin-bottom:10px' }, el('b', { textContent: u.spectre, style: 'font-weight:500;color:#e6dac1' }), bt(u.cancel, () => { query = null; render(); }, 'pq')), i, l);
   };
   const spectreName = c.spectre && spectres?.find(x => x.id === c.spectre)?.name || b.spectre?.name;
-  return [column(u.tabCharacter, `${classOf(b)}, ${fill(u.level, b.level, b.className)}`, error(E.error), el('div', { style: 'display:flex;gap:10px;flex-wrap:wrap' }, bt(u.updateGear, () => { updating = true; render(); }, 'pr'), bt(u.changeCharacter, () => { asking = true; render(); }))),
+  return [column(u.tabCharacter, `${classOf(b)}, ${fill(u.level, b.level, b.className)}`, error(E.error), el('div', { style: 'display:flex;gap:10px;flex-wrap:wrap' }, bt(u.updateGear, startUpdate, 'pr'), bt(u.changeCharacter, () => { asking = true; render(); }))),
     panel(u.calcT, el('div', {}, row(u.name, el('input', { type: 'text', id: 'name', maxLength: 40, ariaLabel: u.name, value: c.name, spellcheck: false, onchange: e => A('name', e.target.value.trim()), onkeydown: e => { if (e.key === 'Enter') e.target.blur(); } }), E.cfg.nameFrom === 'game' ? u.nameFromLog : u.nameHint), b.skills.length > 0 && row(u.skillLabel, dropdown(u.skillLabel, b.skills.map(h => [h.key, h.key === 'minions' ? u.minions : h.name]), b.mainSkill, v => A('mainSkill', v))),
       b.spectre && (query !== null ? finder() : row(u.spectre, bt([spectreName ?? u.choice + '...', ic('magnifier')], () => { query = ''; render(); }, 'pq', { id: 'spectre' }), !b.spectre.defined && u.spectreSub)), row(u.scenario, dropdown(u.scenario, [['boss', u.boss], ['maps', u.maps]], c.scenario, v => A('scenario', v)))))];
 }
@@ -144,6 +151,7 @@ function render() {
   if (!settingUp) showSettings = false;
   if (empty) step = 1; else if (settingUp && step === 1 && !reading) step = 2;
   const name = reading ? 'reading' : settingUp && showSettings ? 'settings' : settingUp ? 'p' + step + (step === 1 ? source : '') : updating ? 'connect' + source : tab + replacingGuide + (pickedPiece ?? '');
+  const waits = !reading && source !== 'pob' && (settingUp ? step === 1 && !showSettings : updating); if (waits !== waited) P('wait', waited = waits);
   const screens = { Home: homeScreen, Character: characterScreen, Guide: guideScreen, Compare: compareScreen, Info: infoScreen, Settings: settingsScreen };
   const body = reading ? [el('div', { className: 'abs', style: 'left:52px;top:300px;width:600px' }, el('h1', { className: 'k', role: 'status', textContent: u.reading }))] : settingUp && showSettings ? [...settingsScreen(), el('div', { className: 'steps' }, bt(u.back, () => { showSettings = false; recording = null; P('clearErrors'); render(); }, 'pr'))] : settingUp ? [...(step === 1 ? connect() : step === 2 ? [column(u.tabGuide, u.guideSub, guideButtons()), E.guide && !replacingGuide ? guideItems() : guideForm()] : tryScreen()), steps()] : updating ? [...connect(), el('div', { className: 'steps' }, bt(u.back, () => { updating = false; P('clearErrors'); render(); }, 'pq'))] : screens[tab]();
   const focus = document.activeElement?.id || document.activeElement?.dataset?.op, scroll = document.querySelector('.panel .den')?.scrollTop;

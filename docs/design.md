@@ -46,6 +46,11 @@
 - Self-check at startup, after each character change and when a report is copied: the engine measures the loaded build again and must get the same numbers. If it doesn't answer or the numbers differ, it is restarted once. Screens that crash are reopened.
 - Nothing is sent automatically: the user copies the report and pastes it.
 
+## New in 0.6.0
+- "I equipped this" pressed while the item is still being measured waits for it instead of doing nothing.
+- Connecting and updating without pasting: while that screen is open, and only then, a build code copied anywhere goes straight in. The screen says it is waiting. A code for another class is refused, so copying someone else's build doesn't replace the character; pasting still works.
+- **Update gear** opens the character's poe.ninja page at once, or the Path of Building files if the character came from there.
+
 ## Rules
 - **Any build:** the damage measured is the character's main skill or the sum of the minions, whichever is higher. The user can change it.
 - **Connection:** the user pastes a build link or code (the app doesn't grab it by itself), or picks a build saved in PoB2 on the PC (the file is followed).
