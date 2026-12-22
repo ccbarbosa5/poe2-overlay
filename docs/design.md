@@ -55,6 +55,9 @@
 - Guide builds keep both weapon sets (`Weapon2` and `Offhand2` in a `.build` file, `Weapon 1 Swap` in a code), and Compare measures each one in its own set. Gear that poe-vault only lists in the description is read too.
 - Guides from Mobalytics that only list wanted stats are shown and used for the verdict's hints, but not measured: there is no complete item to measure.
 
+## New in 0.7.0
+- An item that fits in two or three places (rings, one-handed weapons, second weapon set, jewels) gets one full column per place: worn item, damage, survival and every stat turned on. Warnings say which place they are about, and so does the "I equipped this" line.
+
 ## Rules
 - **Any build:** the damage measured is the character's main skill or the sum of the minions, whichever is higher. The user can change it.
 - **Connection:** the user pastes a build link or code (the app doesn't grab it by itself), or picks a build saved in PoB2 on the PC (the file is followed).

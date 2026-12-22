@@ -36,7 +36,7 @@ export function judge(s, before, r, T, incomplete) {
   if (v[0] >= 2 && missing.length) v = [1.5, 'mixed', missing.length > broken.length ? T.notYet : T.breaksOther];
   if (incomplete && v[1] === 'good') v[1] = 'mixed';
   return { score: v[0], color: v[1], title: v[2], damage, survival, warnings: [...missing, ...drops.map(k => T.resDrops(T.res[k], b[k]))],
-    amounts: { damage: [before.dps, s.dps], survival: [a.TotalEHP, b.TotalEHP] }, details: buildDetails(before, s, T) };
+    otherSkill: before.skill?.key !== s.skill?.key, amounts: { damage: [before.dps, s.dps], survival: [a.TotalEHP, b.TotalEHP] }, details: buildDetails(before, s, T) };
 }
 
 export async function evaluate(engine, original, language = 'en', guide = null, withOthers = false) {
@@ -55,5 +55,14 @@ export async function evaluate(engine, original, language = 'en', guide = null, 
   base.guide = guideTip(guide, { name: r.name, rarity: r.rarity, text: en, slot: l[0].slot, jewel: !!r.results[0].jewel }, T);
   const [m, ...others] = l, same = !hidden && l.find(x => x.same || (!leftOut.length && x.current === r.name && !x.damage && !x.survival && !x.warnings.length));
   if (same) return { ...base, ...same, color: 'neutral', title: T.equipped, warnings: [], others: [] };
+  // It fits in more than one place: each one gets its own column, in the order of the inventory
+  const label = x => x.where.replace(/^(o|a|os|as|um|uma|your) /, '').replace(/^./, c => c.toUpperCase());
+  const order = x => r.results.findIndex(y => y.slot === x.slot), sides = l.filter(x => x.score >= 0).slice(0, 3).sort((a, b) => order(a) - order(b));
+  if (sides.length > 1) {
+    if (m.score <= 1 && sides.some(x => x.score === 0)) m.title = T.keepAll;
+    const all = [...new Set(sides.flatMap(x => x.warnings))];
+    m.warnings = all.map(w => { const who = sides.filter(x => x.warnings.includes(w)); return who.length === sides.length ? w : `${who.map(label).join(', ')}: ${w}`; });
+    base.sides = sides.map(x => ({ slot: x.slot, label: label(x), current: x.current, best: x === m && x.score >= 2, damage: x.damage, survival: x.survival, amounts: x.amounts, details: x.details, otherSkill: x.otherSkill }));
+  }
   return { ...base, ...m, warnings: [...m.warnings, ...(hidden ? [T.hidden] : leftOut.length ? [T.incomplete] : []), ...(r.before.dps > 0 ? [] : [T.noDamage])], leftOut, others: others.slice(0, 2).map(({ where, current, damage, survival, color }) => ({ where, current, damage, survival, color })) };
 }

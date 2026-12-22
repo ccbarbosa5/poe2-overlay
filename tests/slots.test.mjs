@@ -37,3 +37,11 @@ test('second weapon set: its skill counts and the weapon is compared there', asy
   const q = await m.request('item', { text: 'Rarity: RARE\nGood Bow\nCrude Bow\nItem Level: 40\nImplicits: 0\nAdds 30 to 60 Physical Damage' }), n = q.results.find(x => x.slot === 'Weapon 1 Swap');
   assert.ok(n.dps > s.dps * 1.5, `${s.dps} ${n.dps}`); assert.equal(q.results[0].slot, 'Weapon 1 Swap');
 });
+test('an item that fits in two places gets a full column for each', async () => {
+  const two = xml.replace('<Slot name="Ring 2" itemId="3"/>', '<Slot name="Ring 1" itemId="5"/><Slot name="Ring 2" itemId="3"/>').replace('<ItemSet', itemXml(5, 'Band\nRuby Ring', '+90 to maximum Life') + '<ItemSet'); await m.request('load', { xml: two });
+  const good = await check(RARE_ITEM('New\nRuby Ring') + '+60 to maximum Life'); assert.equal(good.slot, 'Ring 2'); assert.equal(good.title, TEXTS.en.swap('ring 2'));
+  assert.deepEqual(good.sides.map(s => [s.label, s.current, s.best]), [['Ring 1', 'Band, Ruby Ring', false], ['Ring 2', 'Loop, Ruby Ring', true]]);
+  const [a, b] = good.sides.map(s => s.details.life[0]); assert.equal(a.from, b.from); assert.ok(a.to < a.from && b.to > b.from); assert.ok(good.sides[0].survival < 0 && good.sides[1].survival > 0);
+  const bad = await check(RARE_ITEM('Poor\nRuby Ring') + '+1 to maximum Life'); assert.equal(bad.title, TEXTS.en.keepAll);
+  const belt = await check(RARE_ITEM('Strap\nPlate Belt') + '+60 to maximum Life'); assert.equal(belt.sides, undefined);
+});

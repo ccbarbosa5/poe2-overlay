@@ -63,13 +63,13 @@ async function run() {
   const page = async name => { await sleep(900); const [width, height] = await js(home, '[document.body.offsetWidth, document.body.offsetHeight]'), z = home.webContents.getZoomFactor(); await shot(home, name, { width: width * z, height: height * z, scale: 1.5 / z }); };
   await js(home, `app.request('guide', ${JSON.stringify(guide)})`); await wait(() => js(home, 'E.guide?.items.length === 10'), 'guide');
   // real copies: the clipboard is replaced, everything after it is the app's own path
-  const copy = async k => { const [n, b, ...l] = COPIES[k]; clipboard.readText = async () => `Item Class: ${CLASSES[k]}\nRarity: Rare\n${n}\n${b}\n--------\nItem Level: 80\n--------\n${l.join('\n')}`; seq++; await wait(() => js(overlay, `document.body.innerText.includes(${JSON.stringify(n)}) && !!document.querySelector('.cols')`), n); await sleep(700); const [w, h] = await js(overlay, "(r => [r.right + 4, r.bottom + 4])(document.querySelector('.pn').getBoundingClientRect())"); await shot(overlay, 'verdict-' + k, { width: w, height: h, scale: 2, transparent: true }); };
+  const copy = async k => { const [n, b, ...l] = COPIES[k]; clipboard.readText = async () => `Item Class: ${CLASSES[k]}\nRarity: Rare\n${n}\n${b}\n--------\nItem Level: 80\n--------\n${l.join('\n')}`; seq++; await wait(() => js(overlay, `document.body.innerText.includes(${JSON.stringify(n)}) && !!document.querySelector('.cols,.both')`), n); await sleep(700); const [w, h] = await js(overlay, "(r => [r.right + 4, r.bottom + 4])(document.querySelector('.pn').getBoundingClientRect())"); await shot(overlay, 'verdict-' + k, { width: w, height: h, scale: 2, transparent: true }); };
   await js(home, "app.request('level', 'detailed')"); await sleep(300);
   for (const k of ['bad', 'mixed', 'good']) await copy(k);
   await page('home');
   await js(home, "go('Compare')"); await wait(() => js(home, "document.querySelectorAll('.pri').length > 0"), 'compare'); await page('compare');
   await js(home, "go('Guide')"); await page('guide');
-  await js(home, "go('Info')"); await wait(() => js(home, "!!document.querySelector('#preview .cols')"), 'preview'); await page('item-info');
+  await js(home, "go('Info')"); await wait(() => js(home, "!!document.querySelector('#preview .cols,#preview .both')"), 'preview'); await page('item-info');
   const banner = new BrowserWindow({ width: 1280, height: 560, useContentSize: true, show: false, frame: false, webPreferences: { offscreen: true } });
   await banner.loadURL(pathToFileURL(path.join(ROOT, 'docs/images/banner.html')).href); await js(banner, 'document.fonts.ready.then(() => 1)'); await sleep(500); await shot(banner, 'banner', { width: 1280, height: 560, scale: 1.5 });
   console.log(JSON.stringify(await js(home, '({ dps: E.build.dps, ehp: E.build.stats.TotalEHP, asc: E.build.ascendancy, improve: E.comp?.improve })'))); console.log('SHOTS OK');
