@@ -2,7 +2,7 @@
 
 **Objetivo:** responder "este item é melhor que o meu?" com um Ctrl+C, para quem não quer configurar nada.
 
-**Não é objetivo:** automatizar o jogo, ler memória, montar builds, seguir um guia ou avaliar preço (v1).
+**Não é objetivo:** automatizar o jogo, ler memória, montar builds ou avaliar preço.
 
 ## Caminhos avaliados
 1. **Electron com o motor do PoB2 embutido (escolhido).** Um instalador só, sem Python ou Node; tela em HTML; atualização pelo GitHub. Custo: arquivo maior.
@@ -16,9 +16,15 @@
 - `app/telas/`: início e overlay.
 - `recursos/pob/`: cópia reduzida do PoB2, gerada por `npm run motor` (fora do Git), sem imagens nem fontes.
 
+## Visual e opções (0.2.0)
+- `telas/veredito.js` desenha o veredito no jogo e na prévia das opções: os dois são sempre iguais.
+- `nucleo/detalhes.mjs` lista o que pode aparecer e os três níveis. O padrão é o mais simples; só entram status que o item muda.
+- `nucleo/guia.mjs` lê a build guia. Ela só gera avisos e nunca entra na conta.
+- A relíquia do fundo é um vídeo gerado por `arte/reliquia.js` (three.js). Ele pausa quando a janela perde o foco e não toca se o Windows reduz animações.
+
 ## Regras
 - **Qualquer build:** o dano medido é o da habilidade principal do personagem ou a soma dos lacaios, o que for maior. A pessoa pode trocar.
-- **Conexão:** link/código de build, ou build salva no PoB2 do PC (acompanha o arquivo).
+- **Conexão:** a pessoa cola um link/código de build (o app não captura sozinho), ou build salva no PoB2 do PC (acompanha o arquivo).
 - **Login da GGG:** só depois de o app ter registro próprio. O login do PoB2 usa a identidade "Path of Building" e não será reaproveitado.
 - **Privacidade:** os dados ficam no PC. A internet é usada para baixar o link que a pessoa colou e checar versão nova.
 - O app só lê a área de transferência; não envia teclas ao jogo.

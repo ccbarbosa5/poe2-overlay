@@ -1,6 +1,8 @@
 // Da resposta do motor ao veredito que a pessoa le. Regras fixas; nada e estimado aqui.
 import { emPortugues, traduzir } from '../traducao/pt.mjs';
 import { TEXTOS } from './textos.mjs';
+import { detalhar } from './detalhes.mjs';
+import { noGuia } from './guia.mjs';
 
 export const ehItem = t => /^(Rarity|Raridade): /m.test(t) && /^-{4,}$/m.test(t);
 const pct = (d, a) => a > 0 ? Math.round((d / a - 1) * 1000) / 10 : null;
@@ -26,10 +28,10 @@ export function julgar(s, antes, r, T, incompleto) {
   if (v[0] >= 2 && falta.length) v = [1.5, 'medio', T.aindaNao];
   if (incompleto && v[1] === 'bom') v[1] = 'medio';
   return { nota: v[0], cor: v[1], titulo: v[2], dano, defesa, avisos: [...falta, ...cai.map(k => T.resCai(T.res[k], b[k]))],
-    muda: [['Life', T.vida], ['EnergyShield', T.es]].map(([k, n]) => [n, Math.round(b[k] - a[k])]).filter(([, x]) => x) };
+    valores: { dano: [antes.dps, s.dps], defesa: [a.TotalEHP, b.TotalEHP] }, detalhes: detalhar(antes, s, T) };
 }
 
-export async function avaliar(motor, original, idioma = 'pt') {
+export async function avaliar(motor, original, idioma = 'en', guia = null) {
   const T = TEXTOS[idioma], texto = original.replace(/\r/g, '');
   if (!/^(Rarity|Raridade): /m.test(texto)) throw new Error('IDIOMA');
   let en = texto, fora = [], nome;
@@ -37,11 +39,12 @@ export async function avaliar(motor, original, idioma = 'pt') {
   const oculto = /^(Unidentified|Não Identificado)$/m.test(texto);
   const r = await motor.pedir('item', { texto: en });
   fora = [...fora, ...r.naoCalculados];
-  const base = { tipo: 'item', nome: nome ?? r.nome, raridade: r.raridade };
+  const base = { tipo: 'item', nome: nome ?? r.nome, raridade: r.raridade, base: r.base === r.nome ? null : r.base };
   if (!r.resultados.length) return { ...base, cor: 'neutro', titulo: T.semEncaixe, sub: T.semEncaixeSub, avisos: [], outros: [] };
   const l = r.resultados.map(s => ({ slot: s.slot, atual: s.atual ?? null, onde: T.encaixe[s.joia ? 'joia' : s.slot] ?? s.slot, ...julgar(s, r.antes, r, T, fora.length > 0 || oculto) }));
   const soma = x => (x.dano ?? 0) + (x.defesa ?? 0);
   l.sort((a, b) => b.nota - a.nota || soma(b) - soma(a));
+  base.guia = noGuia(guia, { nome: r.nome, raridade: r.raridade, texto: en, slot: l[0].slot, joia: !!r.resultados[0].joia }, T);
   const [m, ...outros] = l, igual = !oculto && !fora.length && l.find(x => x.atual === r.nome && !x.dano && !x.defesa && !x.avisos.length);
   if (igual) return { ...base, ...igual, cor: 'neutro', titulo: T.equipado, outros: [] };
   return { ...base, ...m, avisos: [...m.avisos, ...(oculto ? [T.oculto] : fora.length ? [T.incompleto] : []), ...(r.antes.dps > 0 ? [] : [T.semDano])], fora, outros: outros.slice(0, 2).map(({ onde, atual, dano, defesa, cor }) => ({ onde, atual, dano, defesa, cor })) };

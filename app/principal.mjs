@@ -5,6 +5,8 @@ import path from 'node:path';
 import { Motor } from './nucleo/motor.mjs';
 import { importar, validar, buildsDoPob, Falha } from './nucleo/importar.mjs';
 import { avaliar, ehItem } from './nucleo/avaliar.mjs';
+import { OPCOES, NIVEIS, nivelDe } from './nucleo/detalhes.mjs';
+import { lerGuia } from './nucleo/guia.mjs';
 import { atualizador } from './nucleo/atualizar.mjs';
 import { TEXTOS, paraTela } from './nucleo/textos.mjs';
 
@@ -15,9 +17,10 @@ app.setAppUserModelId('app.poe2overlay');
 
 // ------------------------------------------------------------ configuracoes
 const dados = (...p) => path.join(app.getPath('userData'), ...p);
-const PADRAO = { idioma: null, ligado: true, segundos: 10, cenario: 'chefe', principal: null, espectro: null, fonte: null, quando: null, avisou: false };
-let cfg = { ...PADRAO }, build = null, situacao = 'vazio', erro = null, pedido = 0, atu = null, saindo = false, jaListados = new Set();
-const lerCfg = () => { try { cfg = { ...PADRAO, ...JSON.parse(fs.readFileSync(dados('ajustes.json'), 'utf8')) }; } catch {} cfg.idioma ??= app.getLocale().startsWith('pt') ? 'pt' : 'en'; };
+const PADRAO = { idioma: 'en', mostra: NIVEIS.simples, preparado: false, dicas: 0, ligado: true, segundos: 10, cenario: 'chefe', principal: null, espectro: null, fonte: null, quando: null, avisou: false };
+let cfg = { ...PADRAO }, build = null, guia = null, recentes = [], amostra = null, erroGuia = null, situacao = 'vazio', erro = null, pedido = 0, atu = null, saindo = false, jaListados = new Set();
+const lerCfg = () => { try { cfg = { ...PADRAO, ...JSON.parse(fs.readFileSync(dados('ajustes.json'), 'utf8')) }; } catch {} if (!(cfg.idioma in TEXTOS)) cfg.idioma = 'en'; cfg.mostra = Array.isArray(cfg.mostra) ? OPCOES.filter(o => cfg.mostra.includes(o)) : NIVEIS.simples; guia = lerJson('guia.json', null); recentes = lerJson('recentes.json', []); };
+const lerJson = (n, d) => { try { return JSON.parse(fs.readFileSync(dados(n), 'utf8')) ?? d; } catch { return d; } };
 const grava = (nome, t) => { fs.mkdirSync(app.getPath('userData'), { recursive: true }); fs.writeFileSync(dados(nome + '.tmp'), t); fs.renameSync(dados(nome + '.tmp'), dados(nome)); };
 const salvarCfg = () => grava('ajustes.json', JSON.stringify(cfg, null, 1));
 const T = () => TEXTOS[cfg.idioma];
@@ -28,10 +31,11 @@ const recursos = app.isPackaged ? process.resourcesPath : path.join(AQUI, '..', 
 const motor = new Motor({ pob: path.join(recursos, 'pob'), pasta: app.isPackaged ? path.join(recursos, 'motor') : path.join(AQUI, 'motor'), koffi: require.resolve('koffi') });
 let fila = Promise.resolve();
 const naFila = f => { const p = fila.then(f); fila = p.catch(() => {}); return p; };
-const estado = () => ({ situacao, erro, build, cfg, textos: paraTela(T()), atualizacao: atu?.estado ?? null, versao: app.getVersion(), inicio: app.isPackaged && app.getLoginItemSettings().openAtLogin, empacotado: app.isPackaged });
+const estado = () => ({ situacao, erro, erroGuia, build, cfg, guia, recentes, amostra, opcoes: OPCOES, nivel: nivelDe(cfg.mostra), niveis: Object.keys(NIVEIS), textos: paraTela(T()), atualizacao: atu?.estado ?? null, versao: app.getVersion(), inicio: app.isPackaged && app.getLoginItemSettings().openAtLogin, empacotado: app.isPackaged });
 const avisa = () => { janela?.webContents.send('estado', estado()); menu(); };
 
 // Carrega uma build; so troca a que esta em uso se a nova funcionar
+const guardar = l => { recentes = l; grava('recentes.json', JSON.stringify(l)); };
 async function carregar(xml, fonte, manter = false) {
   const antes = situacao; situacao = 'lendo'; erro = null; avisa();
   try {
@@ -39,6 +43,7 @@ async function carregar(xml, fonte, manter = false) {
     build = await naFila(() => motor.pedir('carregar', { xml, cenario: cfg.cenario, ...escolha }));
     Object.assign(cfg, { principal: escolha.principal ? build.principal : null, espectro: escolha.espectro });
     if (fonte) { grava('personagem.xml', xml); cfg.fonte = fonte; cfg.quando = Date.now(); }
+    if (fonte || recalcula) guardar([]); recalcula = false; amostra = null; // os vereditos antigos eram contra outro equipamento
     salvarCfg(); vigiar(); situacao = 'pronto';
   } catch (e) {
     situacao = antes === 'pronto' ? 'pronto' : 'vazio'; erro = mensagem(e);
@@ -49,7 +54,16 @@ async function carregar(xml, fonte, manter = false) {
 const recarregar = () => { let x; try { x = fs.readFileSync(dados('personagem.xml'), 'utf8'); } catch { return; } return carregar(x, null, true); };
 const conectar = async texto => { try { erro = null; const xml = await importar(texto); await carregar(xml, { tipo: 'codigo' }, true); } catch (e) { erro = mensagem(e); avisa(); } };
 const conectarArquivo = async (arquivo, manter = true) => { let xml; try { xml = validar(fs.readFileSync(arquivo, 'utf8')); } catch (e) { erro = e instanceof Falha ? mensagem(e) : T().erros.ARQUIVO; return avisa(); } await carregar(xml, { tipo: 'arquivo', arquivo }, manter); };
-let vigiado = null;
+let vigiado = null, recalcula = false;
+async function esquecer() { // "Trocar de personagem": apaga so o que o app guardou dele
+  cfg = { ...cfg, principal: null, espectro: null, fonte: null, quando: null, preparado: false }; vigiar(); salvarCfg(); guardar([]);
+  fs.rmSync(dados('personagem.xml'), { force: true }); build = amostra = erro = null; situacao = 'vazio'; pedido++; avisa();
+}
+async function porGuia(texto) { try { erroGuia = null; const g = await lerGuia(texto); grava('guia.json', JSON.stringify(g)); guia = g; amostra = null; } catch (e) { erroGuia = mensagem(e); } avisa(); }
+async function preparaAmostra() { // previa das opcoes: um item de verdade, medido no personagem da pessoa
+  if (situacao !== 'pronto') return null;
+  amostra ??= await naFila(() => avaliar(motor, EXEMPLO, cfg.idioma, guia)).catch(() => null); avisa();
+}
 function vigiar() { // build salva no PoB2: acompanha o arquivo
   const novo = cfg.fonte?.tipo === 'arquivo' ? cfg.fonte.arquivo : null;
   if (novo === vigiado) return;
@@ -59,13 +73,16 @@ function vigiar() { // build salva no PoB2: acompanha o arquivo
 }
 
 // ------------------------------------------------------------ item copiado
-async function item(texto) {
+async function item(texto, exemplo = false) {
   const n = ++pedido;
   if (situacao === 'vazio') return mostrar({ tipo: 'aviso', titulo: T().erros.SEM_BUILD }, 5);
   mostrar({ tipo: 'calculando', titulo: T().calculando }, 60);
   try {
-    const r = await naFila(() => n === pedido ? avaliar(motor, texto, cfg.idioma) : null); // so o ultimo item interessa
-    if (r && n === pedido) mostrar(r, cfg.segundos);
+    const r = await naFila(() => n === pedido ? avaliar(motor, texto, cfg.idioma, guia) : null); // so o ultimo item interessa
+    if (!r || n !== pedido) return;
+    const dica = !exemplo && cfg.preparado && cfg.dicas < 5 && nivelDe(cfg.mostra) === 'simples'; if (dica) { cfg.dicas++; salvarCfg(); }
+    mostrar({ ...r, dica }, cfg.segundos);
+    if (r.slot && !exemplo) { guardar([r, ...recentes.filter(x => x.nome !== r.nome)].slice(0, 4)); avisa(); }
   } catch (e) {
     if (/^MOTOR/.test(e.message)) { mostrar({ tipo: 'aviso', titulo: mensagem(e) }, 5); await recarregar(); } // reinicia o motor para o proximo item
     else if (n === pedido) mostrar({ tipo: 'aviso', titulo: mensagem(e) }, 5);
@@ -84,10 +101,12 @@ let janela, sobre, bandeja, some;
 const web = { preload: path.join(AQUI, 'telas', 'ponte.cjs'), contextIsolation: true, sandbox: true, nodeIntegration: false };
 const icone = () => nativeImage.createFromPath(path.join(AQUI, 'telas', 'icone.png'));
 function travar(w) { w.webContents.setWindowOpenHandler(() => ({ action: 'deny' })); w.webContents.on('will-navigate', e => e.preventDefault()); }
+const tamanho = () => { const a = screen.getPrimaryDisplay().workAreaSize, z = Math.min(1, a.width / 1220, a.height / 780); return { width: Math.round(1200 * z), height: Math.round(760 * z), z }; };
 function abrir() {
   if (janela) { if (janela.isMinimized()) janela.restore(); janela.show(); return janela.focus(); }
-  janela = new BrowserWindow({ width: 520, height: 680, minWidth: 420, minHeight: 520, show: false, backgroundColor: '#12100e', title: 'PoE2 Overlay', icon: icone(), autoHideMenuBar: true, webPreferences: web });
+  janela = new BrowserWindow({ ...tamanho(), resizable: false, maximizable: false, fullscreenable: false, frame: false, show: false, backgroundColor: '#08090b', title: 'PoE2 Overlay', icon: icone(), autoHideMenuBar: true, webPreferences: web });
   janela.removeMenu(); travar(janela); janela.loadFile(path.join(AQUI, 'telas', 'inicio.html'));
+  janela.webContents.on('did-finish-load', () => janela?.webContents.setZoomFactor(tamanho().z));
   janela.once('ready-to-show', () => janela?.show());
   janela.on('closed', () => {
     janela = null;
@@ -101,7 +120,7 @@ function criarSobre() {
 }
 function mostrar(r, segundos) {
   if (!sobre || sobre.isDestroyed()) return;
-  sobre.webContents.send('resultado', r, paraTela(T()));
+  sobre.webContents.send('resultado', r, paraTela(T()), cfg.mostra);
   clearTimeout(some); some = setTimeout(() => sobre.hide(), segundos * 1000);
 }
 ipcMain.on('altura', (e, h) => {
@@ -111,28 +130,35 @@ ipcMain.on('altura', (e, h) => {
   if (!sobre.isVisible()) sobre.showInactive();
   sobre.moveTop();
 });
+function irPara(aba) { const w = janela.webContents, f = () => w.send('ir', aba); w.isLoading() ? w.once('did-finish-load', f) : f(); }
 let menuAnterior;
 function menu() {
   if (!bandeja) return;
   const b = T().bandeja, chave = cfg.idioma + cfg.ligado; if (chave === menuAnterior) return; menuAnterior = chave;
-  bandeja.setContextMenu(Menu.buildFromTemplate([{ label: b.abrir, click: abrir }, { label: cfg.ligado ? b.pausar : b.retomar, click: () => ajustar('ligado', !cfg.ligado) }, { type: 'separator' }, { label: b.sair, click: () => app.quit() }]));
+  bandeja.setContextMenu(Menu.buildFromTemplate([{ label: b.abrir, click: () => abrir() }, { label: b.info, click: () => { abrir(); irPara('info'); } }, { label: cfg.ligado ? b.pausar : b.retomar, click: () => ajustar('ligado', !cfg.ligado) }, { type: 'separator' }, { label: b.sair, click: () => app.quit() }]));
 }
 
 // ------------------------------------------------------------ pedidos da tela
-const REGRAS = { idioma: v => v in TEXTOS, ligado: v => typeof v === 'boolean', segundos: v => [5, 10, 15, 20].includes(v), cenario: v => ['chefe', 'mapa'].includes(v), principal: v => build?.habilidades.some(h => h.chave === v), espectro: v => typeof v === 'string' && v.length < 200 };
+const REGRAS = { preparado: v => v === true, mostra: v => Array.isArray(v) && v.every(x => OPCOES.includes(x)), idioma: v => v in TEXTOS, ligado: v => typeof v === 'boolean', segundos: v => [5, 10, 15, 20].includes(v), cenario: v => ['chefe', 'mapa'].includes(v), principal: v => build?.habilidades.some(h => h.chave === v), espectro: v => typeof v === 'string' && v.length < 200 };
 async function ajustar(k, v) {
   if (k === 'inicio') { if (app.isPackaged) app.setLoginItemSettings({ openAtLogin: !!v, args: ['--oculto'] }); return avisa(); }
   if (!REGRAS[k]?.(v)) return;
-  cfg[k] = v; salvarCfg(); avisa();
-  if (['cenario', 'principal', 'espectro'].includes(k)) await recarregar();
+  cfg[k] = k === 'mostra' ? OPCOES.filter(o => v.includes(o)) : v; if (k === 'idioma') { guardar([]); amostra = null; } salvarCfg(); avisa();
+  if (['cenario', 'principal', 'espectro'].includes(k)) { recalcula = true; await recarregar(); }
 }
 const EXEMPLO = 'Item Class: Rings\nRarity: Rare\nExample Ring\nRuby Ring\n--------\nItem Level: 60\n--------\n+25% to Fire Resistance (implicit)\n--------\n+80 to maximum Life\n+30% to Cold Resistance\n+30% to Lightning Resistance';
 const PEDIDOS = {
   estado, ajustar, conectar: t => typeof t === 'string' && t.length < 2e6 ? conectar(t) : null,
   procurar: () => atu?.procurar(), atualizar: () => atu?.instalar(),
-  limpar: () => { erro = null; },
+  limpar: () => { erro = erroGuia = null; avisa(); },
   ninja: () => shell.openExternal('https://poe.ninja/poe2/builds'),
-  exemplo: () => item(EXEMPLO),
+  exemplo: () => item(EXEMPLO, true), previa: preparaAmostra, esquecer,
+  nivel: n => Object.hasOwn(NIVEIS, n) ? ajustar('mostra', NIVEIS[n]) : null,
+  rever: i => { const r = recentes[i]; if (r) mostrar(r, cfg.segundos); },
+  guia: t => typeof t === 'string' && t.length < 5e6 ? porGuia(t) : null,
+  guiaArquivo: async () => { const r = await dialog.showOpenDialog(janela, { filters: [{ name: 'Build', extensions: ['build', 'xml'] }], properties: ['openFile'] }); if (r.canceled) return; let t = ''; try { if (fs.statSync(r.filePaths[0]).size < 5e6) t = fs.readFileSync(r.filePaths[0], 'utf8'); } catch {} await porGuia(t.replace(/^\uFEFF/, '') || '{'); },
+  semGuia: () => { guia = erroGuia = amostra = null; fs.rmSync(dados('guia.json'), { force: true }); avisa(); },
+  minimizar: () => janela.minimize(), fechar: () => janela.close(),
   espectros: () => naFila(() => motor.pedir('espectros')),
   builds: () => { const l = buildsDoPob(app.getPath('documents')).slice(0, 30); jaListados = new Set(l.map(b => b.arquivo)); return l; },
   arquivo: a => jaListados.has(a) ? conectarArquivo(a) : null,
@@ -149,6 +175,7 @@ app.whenReady().then(async () => {
   bandeja = new Tray(icone().resize({ width: 16, height: 16 })); bandeja.setToolTip('PoE2 Overlay'); bandeja.on('click', abrir); menu();
   await criarSobre();
   const temBuild = fs.existsSync(dados('personagem.xml'));
+  if (temBuild && !fs.existsSync(dados('recentes.json'))) cfg.preparado = true; // quem ja usava a 0.1 nao repete a preparacao
   if (!process.argv.includes('--oculto') || !temBuild) abrir();
   const u = require('koffi').load('user32.dll'); seq = u.func('uint32_t __stdcall GetClipboardSequenceNumber()'); ultimaSeq = seq(); // o que ja estava copiado nao conta
   setInterval(olharCopia, 150);

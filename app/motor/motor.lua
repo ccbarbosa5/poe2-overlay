@@ -44,7 +44,9 @@ end
 
 ------------------------------------------------------------------ medicao
 local STATS = { "Life", "EnergyShield", "Mana", "Spirit", "SpiritUnreserved", "Armour", "Evasion", "FireResist", "ColdResist", "LightningResist", "ChaosResist",
-	"TotalEHP", "MovementSpeedMod", "Str", "Dex", "Int", "ReqStr", "ReqDex", "ReqInt" }
+	"TotalEHP", "MovementSpeedMod", "FireResistTotal", "ColdResistTotal", "LightningResistTotal", "ChaosResistTotal",
+	"PhysicalDamageReduction", "EvadeChance", "EffectiveBlockChance", "PhysicalMaximumHitTaken", "FireMaximumHitTaken", "ColdMaximumHitTaken", "LightningMaximumHitTaken", "ChaosMaximumHitTaken",
+	"LifeRegenRecovery", "ManaRegenRecovery", "EnergyShieldRecharge", "Str", "Dex", "Int", "ReqStr", "ReqDex", "ReqInt" }
 
 -- Espectros: quantos cabem no Spirit livre (a importacao nao diz quantos estao ativos)
 local function contarEspectros()
@@ -87,7 +89,8 @@ local function habilidades(quer)
 						if vistos[chave] and not sk.minion then -- mesma habilidade em dois grupos: vale a mais forte
 							if dps > vistos[chave].dps then vistos[chave].dps = arred(dps) end
 						else
-							local h = { chave = chave, nome = limpo(ef.name), padrao = padrao, lacaio = sk.minion and sk.minion.minionData.name or nil, quantidade = sk.minion and n or nil, dps = arred(dps * n) }
+							local h = { chave = chave, nome = limpo(ef.name), padrao = padrao, lacaio = sk.minion and sk.minion.minionData.name or nil, quantidade = sk.minion and n or nil, dps = arred(dps * n),
+								golpe = arred(m.AverageDamage), vel = arred(m.Speed), crit = arred(m.CritChance), mult = arred(m.CritMultiplier) }
 							lista[#lista + 1] = h; vistos[chave] = h
 						end
 					end
@@ -102,11 +105,11 @@ end
 
 local function medir(quer)
 	contarEspectros()
-	local r, dps = {}, 0
-	if quer then for _, h in ipairs(habilidades(quer)) do dps = dps + h.dps end end
+	local r, dps, hab = {}, 0, nil -- hab: a habilidade que mais bate, para os detalhes
+	if quer then for _, h in ipairs(habilidades(quer)) do dps = dps + h.dps; if not hab or h.dps > hab.dps then hab = h end end end
 	local o = build.calcsTab.mainOutput
 	for _, k in ipairs(STATS) do r[k] = arred(o[k]) end
-	return { stats = r, dps = arred(dps) }
+	return { stats = r, dps = arred(dps), hab = hab }
 end
 
 ------------------------------------------------------------------ itens

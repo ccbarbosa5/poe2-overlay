@@ -1,5 +1,6 @@
 import test, { after } from 'node:test'; import assert from 'node:assert/strict'; import path from 'node:path'; import zlib from 'node:zlib';
 import { Motor } from '../app/nucleo/motor.mjs'; import { importar, linkBruto } from '../app/nucleo/importar.mjs'; import { avaliar, julgar, ehItem } from '../app/nucleo/avaliar.mjs'; import { TEXTOS } from '../app/nucleo/textos.mjs';
+import { lerGuia, noGuia } from '../app/nucleo/guia.mjs'; import { NIVEIS, OPCOES, GRUPOS, nivelDe } from '../app/nucleo/detalhes.mjs';
 import { BUILDS, ANEL, ANEL_PT } from './builds.mjs';
 const R = path.resolve(import.meta.dirname, '..'), m = new Motor({ pob: path.join(R, 'recursos/pob'), pasta: path.join(R, 'app/motor') }), xml = BUILDS[0].xml;
 const codigo = zlib.deflateSync(xml).toString('base64').replaceAll('+', '-').replaceAll('/', '_');
@@ -31,5 +32,21 @@ test('regras do veredito', () => {
   assert.equal(j(120).cor, 'bom'); assert.equal(j(120).titulo, 'Troque o capacete'); assert.equal(j(80).cor, 'ruim'); assert.equal(j(100).cor, 'neutro');
   assert.equal(j(120, { FireResist: 40 }).titulo, TEXTOS.pt.corrigir); assert.equal(j(120, { ReqStr: 60 }).titulo, TEXTOS.pt.aindaNao); assert.equal(j(120, {}, { nivelPede: 20 }).titulo, TEXTOS.pt.aindaNao);
   assert.equal(j(110, { TotalEHP: 920 }).titulo, TEXTOS.pt.soDano); assert.equal(j(110, { TotalEHP: 700 }).cor, 'ruim');
+});
+test('detalhes: so o que muda, com os numeros do motor', async () => {
+  const antes = await m.pedir('carregar', { xml }), x = await avaliar(m, ANEL, 'en');
+  const vida = x.detalhes.vida.find(l => l.nome === 'Life'); assert.equal(vida.de, Math.round(antes.stats.Life)); assert.ok(vida.para >= vida.de + 80);
+  assert.deepEqual(x.detalhes.resist.map(l => [l.nome, l.para - l.de]), [['Fire', 25], ['Cold', 30]]); assert.ok(x.detalhes.golpes.length && x.detalhes.ofensa.some(l => l.nome === 'Damage per hit')); assert.ok(!x.detalhes.atributos);
+  assert.equal(Math.round((x.valores.defesa[1] / x.valores.defesa[0] - 1) * 1000) / 10, x.defesa);
+  for (const T of Object.values(TEXTOS)) { assert.deepEqual(Object.keys(T.grupo).sort(), [...OPCOES].sort()); for (const [k] of Object.values(GRUPOS).flat()) assert.ok(T.stat[k], k); }
+  for (const n of Object.keys(NIVEIS)) assert.equal(nivelDe([...NIVEIS[n]].reverse()), n); assert.equal(nivelDe(['dano']), null);
+});
+test('build guia por arquivo .build e por codigo', async () => {
+  const T = TEXTOS.en, g = await lerGuia(JSON.stringify({ name: 'Minha', passives: [], inventory_slots: [{ inventory_id: 'Ring1', additional_text: '<m>{<b>{Dusk Band, Ruby Ring}\n+99 to maximum Life\n+12% to Cold Resistance}' }, { inventory_id: 'Boots1', unique_name: 'Bones of Ullr' }, { inventory_id: 'Weapon2', additional_text: 'Troca' }, { inventory_id: 'Flask1', unique_name: 'X' }] }));
+  assert.deepEqual(g.itens.map(i => i.slot), ['Ring', 'Boots']); await m.pedir('carregar', { xml });
+  assert.equal((await avaliar(m, ANEL, 'en', g)).guia, T.guiaStatus('maximum Life, Cold Resistance')); assert.equal((await avaliar(m, ANEL, 'en')).guia, null);
+  assert.equal(noGuia(g, { nome: 'Bones of Ullr, Lattice Sandals', raridade: 'UNIQUE', slot: 'Boots', texto: '' }, T), T.guiaItem); assert.equal(noGuia(g, { nome: 'Y', raridade: 'RARE', slot: 'Boots', texto: '+5 to x' }, T), T.guiaOutro('Bones of Ullr'));
+  const h = await lerGuia(codigo); assert.equal(h.nome, 'Ranger'); assert.deepEqual(h.itens.map(i => [i.slot, i.nome]), [['Weapon', 'Teste']]);
+  await assert.rejects(lerGuia('{"a":1}'), { codigo: 'GUIA_INVALIDO' }); await assert.rejects(lerGuia('{ruim'), { codigo: 'GUIA_INVALIDO' });
 });
 test('os dois idiomas têm os mesmos textos', () => { const k = (o, p = '') => Object.entries(o).flatMap(([a, v]) => typeof v === 'object' ? k(v, p + a + '.') : [p + a]); assert.deepEqual(k(TEXTOS.en).sort(), k(TEXTOS.pt).sort()); });
