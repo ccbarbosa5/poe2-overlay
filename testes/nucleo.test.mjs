@@ -1,5 +1,5 @@
 import test, { after } from 'node:test'; import assert from 'node:assert/strict'; import path from 'node:path'; import zlib from 'node:zlib';
-import { Motor } from '../app/nucleo/motor.mjs'; import { importar, linkBruto } from '../app/nucleo/importar.mjs'; import { avaliar, julgar, ehItem, ehCodigo } from '../app/nucleo/avaliar.mjs'; import { TEXTOS } from '../app/nucleo/textos.mjs';
+import { Motor } from '../app/nucleo/motor.mjs'; import { importar, linkBruto } from '../app/nucleo/importar.mjs'; import { avaliar, julgar, ehItem } from '../app/nucleo/avaliar.mjs'; import { TEXTOS } from '../app/nucleo/textos.mjs';
 import { BUILDS, ANEL, ANEL_PT } from './builds.mjs';
 const R = path.resolve(import.meta.dirname, '..'), m = new Motor({ pob: path.join(R, 'recursos/pob'), pasta: path.join(R, 'app/motor') }), xml = BUILDS[0].xml;
 const codigo = zlib.deflateSync(xml).toString('base64').replaceAll('+', '-').replaceAll('/', '_');
@@ -14,8 +14,8 @@ test('erros de importação têm código próprio', async () => {
   await f('', 'VAZIO'); await f('banana', 'CODIGO_INVALIDO'); await f('https://exemplo.com/x', 'LINK_DESCONHECIDO'); await f(zlib.deflateSync('<PathOfBuilding><Build /></PathOfBuilding>').toString('base64'), 'POE1');
   await f('https://pobb.in/x', 'LINK_NAO_EXISTE', async () => new Response('', { status: 404 })); await f('https://pobb.in/x', 'SEM_INTERNET', async () => { throw new Error('x'); });
 });
-test('reconhece item e código, e ignora texto comum', () => {
-  assert.ok(ehItem(ANEL) && ehItem(ANEL_PT)); assert.ok(!ehItem('oi, tudo bem?') && !ehCodigo('oi') && !ehCodigo(ANEL)); assert.ok(ehCodigo('eN' + 'a'.repeat(500)));
+test('reconhece item e ignora texto comum', () => {
+  assert.ok(ehItem(ANEL) && ehItem(ANEL_PT)); assert.ok(!ehItem('oi, tudo bem?'));
 });
 test('português e inglês dão o mesmo resultado para os mesmos atributos', async () => {
   await m.pedir('carregar', { xml });

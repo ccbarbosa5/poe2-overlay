@@ -15,10 +15,12 @@ async function roda() { try {
   await import('../app/principal.mjs'); await app.whenReady();
   const r = lerReal(); assert.ok(r instanceof Promise, 'a leitura real mudou de tipo'); assert.equal(typeof await r, 'string'); passo('a leitura real responde como a falsa');
   const ini = await espera(() => jan('inicio.html'), 'janela'); await espera(async () => /poe\.ninja/.test(await txt(ini)), 'tela conectar');
-  await js(ini, "app.pedir('ajustar','idioma','pt')"); await espera(async () => /Esperando você/.test(await txt(ini)), 'português'); await foto(ini, '1-conectar'); passo('tela de conexão');
+  await js(ini, "app.pedir('ajustar','idioma','pt')"); await espera(async () => /Cole o código aqui/.test(await txt(ini)), 'português'); await foto(ini, '1-conectar'); passo('tela de conexão');
   copiar(ANEL); const sob = jan('sobre.html'); await espera(async () => sob.isVisible() && /Conecte seu personagem/.test(await txt(sob)), 'aviso sem personagem'); passo('item sem personagem avisa');
-  await js(ini, "app.pedir('conectar','banana')"); await espera(async () => /não parece um código/.test(await txt(ini)), 'erro'); passo('código errado explica');
-  copiar(codigo(process.env.XML ? fs.readFileSync(process.env.XML, 'utf8') : BUILDS[1].xml)); await espera(async () => /Tudo pronto/.test(await txt(ini)), 'personagem'); await foto(ini, '2-pronto'); passo('código copiado conecta sozinho');
+  const colar = t => js(ini, `(() => { const c = document.querySelector('textarea'); c.value = ${JSON.stringify(t)}; c.dispatchEvent(new Event('input')); [...document.querySelectorAll('li button')].at(-1).click(); })()`);
+  await colar('banana'); await espera(async () => /não parece um código/.test(await txt(ini)), 'erro'); assert.equal(await js(ini, "document.querySelector('textarea').value"), 'banana'); passo('código errado explica');
+  const cod = codigo(process.env.XML ? fs.readFileSync(process.env.XML, 'utf8') : BUILDS[1].xml); copiar(cod); await new Promise(r => setTimeout(r, 800)); assert.match(await txt(ini), /Cole o código aqui/); passo('copiar o código não conecta sozinho');
+  await colar(cod); await espera(async () => /Tudo pronto/.test(await txt(ini)), 'personagem'); await foto(ini, '2-pronto'); passo('código colado conecta');
   const t = Date.now(); copiar(ANEL_PT); await espera(async () => /Anel/.test(await js(sob, "document.querySelector('.g') ? document.body.innerText : ''")), 'veredito'); console.log('tempo do item', Date.now() - t, 'ms'); await foto(sob, '3-item'); passo('item copiado mostra o veredito');
   assert.equal(sob.isFocusable(), false); assert.ok(sob.isAlwaysOnTop()); assert.ok(!sob.isFocused());
   copiar('conversa qualquer'); await js(ini, "app.pedir('ajustar','ligado',false)"); await js(sob, "document.getElementById('c').textContent=''"); copiar(ANEL); await new Promise(r => setTimeout(r, 1500)); assert.equal(await txt(sob), ''); passo('pausado não reage');

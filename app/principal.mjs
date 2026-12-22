@@ -3,8 +3,8 @@ import { createRequire } from 'node:module';
 import fs from 'node:fs';
 import path from 'node:path';
 import { Motor } from './nucleo/motor.mjs';
-import { importar, validar, linkBruto, buildsDoPob, Falha } from './nucleo/importar.mjs';
-import { avaliar, ehItem, ehCodigo } from './nucleo/avaliar.mjs';
+import { importar, validar, buildsDoPob, Falha } from './nucleo/importar.mjs';
+import { avaliar, ehItem } from './nucleo/avaliar.mjs';
 import { TEXTOS, paraTela } from './nucleo/textos.mjs';
 
 const require = createRequire(import.meta.url), AQUI = import.meta.dirname;
@@ -15,7 +15,7 @@ app.setAppUserModelId('app.poe2overlay');
 // ------------------------------------------------------------ configuracoes
 const dados = (...p) => path.join(app.getPath('userData'), ...p);
 const PADRAO = { idioma: null, ligado: true, segundos: 10, cenario: 'chefe', principal: null, espectro: null, fonte: null, quando: null, avisou: false };
-let cfg = { ...PADRAO }, build = null, situacao = 'vazio', erro = null, esperando = false, exemplo = 0, pedido = 0, novaVersao = null, saindo = false, jaListados = new Set();
+let cfg = { ...PADRAO }, build = null, situacao = 'vazio', erro = null, pedido = 0, novaVersao = null, saindo = false, jaListados = new Set();
 const lerCfg = () => { try { cfg = { ...PADRAO, ...JSON.parse(fs.readFileSync(dados('ajustes.json'), 'utf8')) }; } catch {} cfg.idioma ??= app.getLocale().startsWith('pt') ? 'pt' : 'en'; };
 const grava = (nome, t) => { fs.mkdirSync(app.getPath('userData'), { recursive: true }); fs.writeFileSync(dados(nome + '.tmp'), t); fs.renameSync(dados(nome + '.tmp'), dados(nome)); };
 const salvarCfg = () => grava('ajustes.json', JSON.stringify(cfg, null, 1));
@@ -38,7 +38,7 @@ async function carregar(xml, fonte, manter = false) {
     build = await naFila(() => motor.pedir('carregar', { xml, cenario: cfg.cenario, ...escolha }));
     Object.assign(cfg, { principal: escolha.principal ? build.principal : null, espectro: escolha.espectro });
     if (fonte) { grava('personagem.xml', xml); cfg.fonte = fonte; cfg.quando = Date.now(); }
-    salvarCfg(); vigiar(); situacao = 'pronto'; esperando = false;
+    salvarCfg(); vigiar(); situacao = 'pronto';
   } catch (e) {
     situacao = antes === 'pronto' ? 'pronto' : 'vazio'; erro = mensagem(e);
     if (antes === 'pronto') await naFila(() => motor.pedir('carregar', { xml: fs.readFileSync(dados('personagem.xml'), 'utf8'), cenario: cfg.cenario, principal: cfg.principal, espectro: cfg.espectro })).then(b => { build = b; }, () => {});
@@ -74,9 +74,8 @@ let seq = null, ultimaSeq = 0;
 async function olharCopia() { // so abre a area de transferencia quando ela muda
   const s = seq(); if (s === ultimaSeq) return; ultimaSeq = s;
   let t; try { t = await clipboard.readText(); } catch { return; }
-  if (typeof t !== 'string' || !t || t.length > 2e6 || s !== ultimaSeq) return;
-  if (esperando && situacao !== 'lendo' && (ehCodigo(t) || (t.length < 300 && linkBruto(t.trim())))) { abrir(); return conectar(t); }
-  if (cfg.ligado && t.length < 20000 && ehItem(t)) item(t);
+  if (typeof t !== 'string' || !t || t.length > 20000 || s !== ultimaSeq) return;
+  if (cfg.ligado && ehItem(t)) item(t);
 }
 
 // ------------------------------------------------------------ janelas
@@ -90,7 +89,7 @@ function abrir() {
   janela.removeMenu(); travar(janela); janela.loadFile(path.join(AQUI, 'telas', 'inicio.html'));
   janela.once('ready-to-show', () => janela?.show());
   janela.on('closed', () => {
-    janela = null; esperando = false;
+    janela = null;
     if (!saindo && !cfg.avisou && situacao === 'pronto') { cfg.avisou = true; salvarCfg(); bandeja.displayBalloon({ title: T().bandeja.aviso, content: T().bandeja.avisoSub, iconType: 'info' }); }
   });
 }
@@ -129,7 +128,7 @@ async function ajustar(k, v) {
 const EXEMPLO = 'Item Class: Rings\nRarity: Rare\nExample Ring\nRuby Ring\n--------\nItem Level: 60\n--------\n+25% to Fire Resistance (implicit)\n--------\n+80 to maximum Life\n+30% to Cold Resistance\n+30% to Lightning Resistance';
 const PEDIDOS = {
   estado, ajustar, conectar: t => typeof t === 'string' && t.length < 2e6 ? conectar(t) : null,
-  esperar: v => { esperando = !!v; erro = null; },
+  limpar: () => { erro = null; },
   ninja: () => shell.openExternal('https://poe.ninja/poe2/builds'),
   exemplo: () => item(EXEMPLO),
   espectros: () => naFila(() => motor.pedir('espectros')),

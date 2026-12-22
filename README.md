@@ -8,10 +8,10 @@ Copie um item no Path of Exile 2 com **Ctrl+C** e veja na hora se vale a pena tr
 
 ## Como usar
 1. Baixe o instalador em [Releases](https://github.com/ccbarbosa5/poe2-overlay/releases/latest) e abra. Se o Windows mostrar "O Windows protegeu o computador", é porque o app não tem assinatura digital: clique em **Mais informações** e em **Executar assim mesmo**.
-2. Conecte seu personagem: abra a página dele no [poe.ninja](https://poe.ninja/poe2/builds) e clique no botão que copia o código do Path of Building. O app percebe sozinho.
+2. Conecte seu personagem: abra a página dele no [poe.ninja](https://poe.ninja/poe2/builds) e clique no botão que copia o código do Path of Building. Cole o código no app e clique em **Conectar**.
 3. No jogo, em modo **janela sem bordas**, passe o mouse em um item e aperte **Ctrl+C**.
 
-Trocou de equipamento? Clique em **Atualizar personagem** e copie o código de novo. Quem usa o Path of Building (PoE2) pode escolher a build salva: o app acompanha o arquivo.
+Trocou de equipamento? Clique em **Atualizar personagem** e cole o código novo. Quem usa o Path of Building (PoE2) pode escolher a build salva: o app acompanha o arquivo.
 
 ## Limites
 - O personagem precisa aparecer no poe.ninja. Se não aparecer, use o Path of Building.
@@ -21,7 +21,7 @@ Trocou de equipamento? Clique em **Atualizar personagem** e copie o código de n
 - Atributo que o cálculo não conhece vira aviso.
 
 ## Privacidade
-Seu personagem fica no seu computador. O app lê o que você copia para reconhecer itens e códigos, e não envia isso a ninguém. A internet só é usada para abrir um link de build que você colar e para procurar versão nova. Ele não lê a memória do jogo e não envia teclas ou cliques.
+Seu personagem fica no seu computador. O app lê o que você copia para reconhecer itens, e não envia isso a ninguém. A internet só é usada para abrir um link de build que você colar e para procurar versão nova. Ele não lê a memória do jogo e não envia teclas ou cliques.
 
 ## Desenvolvimento
 Requer Node 24 e o Path of Building Community (PoE2) instalado, de onde o motor é copiado.

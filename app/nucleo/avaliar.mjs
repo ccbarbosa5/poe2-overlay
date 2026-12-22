@@ -3,7 +3,6 @@ import { emPortugues, traduzir } from '../traducao/pt.mjs';
 import { TEXTOS } from './textos.mjs';
 
 export const ehItem = t => /^(Rarity|Raridade): /m.test(t) && /^-{4,}$/m.test(t);
-export const ehCodigo = t => { const s = t.trim(); return /^e[AFJN][\w+/=-]{400,}$/.test(s); }; // base64 de zlib, como o PoB gera
 const pct = (d, a) => a > 0 ? Math.round((d / a - 1) * 1000) / 10 : null;
 
 export function julgar(s, antes, r, T, incompleto) {

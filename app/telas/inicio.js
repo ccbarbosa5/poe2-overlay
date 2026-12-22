@@ -1,20 +1,19 @@
 const $ = id => document.getElementById(id), P = window.app.pedir;
 const el = (t, p = {}, ...f) => { const e = Object.assign(document.createElement(t), p); e.append(...f.filter(x => x != null && x !== false)); return e; };
-let E, conectando = false, builds, espectros, abertos = false;
+let E, colado = '', conectando = false, builds, espectros, abertos = false;
 const num = v => Math.round(v).toLocaleString(E.cfg.idioma === 'pt' ? 'pt-BR' : 'en');
 const lista = (opcoes, valor, muda) => { const s = el('select', { onchange: () => muda(s.value) }, ...opcoes.map(([v, n]) => el('option', { value: v, textContent: n }))); s.value = valor; return s; };
 const linha = (n, c) => el('label', { className: 'l' }, el('span', { textContent: n }), c);
 const caixa = (v, f) => el('input', { type: 'checkbox', checked: v, onchange: e => f(e.target.checked) });
-async function conexao(v) { conectando = v; await P('esperar', v); if (v) builds = await P('builds'); E = await P('estado'); desenha(); }
+async function conexao(v) { conectando = v; if (v) { await P('limpar'); builds = await P('builds'); } E = await P('estado'); desenha(); }
 
 function telaConectar(u) {
-  const t = el('textarea', { ariaLabel: u.colar, spellcheck: false });
+  const b = el('button', { className: 'p', textContent: u.colarBotao, disabled: !colado.trim(), onclick: () => P('conectar', colado) });
+  const t = el('textarea', { ariaLabel: u.p3, placeholder: u.dica, spellcheck: false, value: colado, oninput: () => { colado = t.value; b.disabled = !colado.trim(); }, onkeydown: e => { if (e.key === 'Enter') { e.preventDefault(); b.click(); } } });
   return [el('h1', { textContent: u.conecte }), el('p', { className: 's', textContent: u.conecteSub }), E.erro && el('div', { className: 'er', role: 'alert', textContent: E.erro }),
-    el('ol', {}, el('li', { className: 'e' }, el('div', {}, el('div', { textContent: u.p1 }), el('button', { className: 'p', style: 'margin-top:8px', textContent: u.abrir, onclick: () => P('ninja') }))), el('li', { className: 'e' }, u.p2), el('li', { className: 'e' }, u.p3)),
-    el('div', { className: 'w' }, el('i'), u.esperando),
+    el('ol', {}, el('li', { className: 'e' }, el('div', {}, el('div', { textContent: u.p1 }), el('button', { className: 'p', style: 'margin-top:8px', textContent: u.abrir, onclick: () => P('ninja') }))), el('li', { className: 'e' }, u.p2), el('li', { className: 'e' }, el('div', { style: 'flex:1' }, el('div', { textContent: u.p3 }), t, b))),
     el('details', { open: abertos, ontoggle: e => { abertos = e.target.open; } }, el('summary', { textContent: u.outros }), el('h2', { textContent: u.pob }), el('p', { className: 's', textContent: builds?.length ? u.pobSub : u.pobNada }),
-      ...(builds ?? []).slice(0, 5).map(b => el('button', { className: 'b', textContent: b.nome, onclick: () => P('arquivo', b.arquivo) })), el('button', { className: 'b', textContent: u.arquivo + '...', onclick: () => P('escolher') }),
-      el('h2', { textContent: u.colar }), t, el('button', { textContent: u.colarBotao, onclick: () => P('conectar', t.value) })),
+      ...(builds ?? []).slice(0, 5).map(b => el('button', { className: 'b', textContent: b.nome, onclick: () => P('arquivo', b.arquivo) })), el('button', { className: 'b', textContent: u.arquivo + '...', onclick: () => P('escolher') })),
     E.build && el('div', { className: 'r' }, el('button', { textContent: u.cancelar, onclick: () => conexao(false) }))];
 }
 function telaPronto(u) {
@@ -38,5 +37,5 @@ function desenha() {
   $('m').replaceChildren(...(E.situacao === 'lendo' ? [el('h1', { textContent: u.lendo }), el('div', { className: 'w' }, el('i'))] : E.situacao === 'vazio' || conectando ? telaConectar(u) : telaPronto(u)).filter(Boolean));
   $('f').textContent = `${u.creditos} v${E.versao}`;
 }
-window.app.estado(e => { if (E?.situacao === 'lendo' && e.situacao === 'pronto' && !e.erro) conectando = false; E = e; desenha(); if (e.situacao === 'vazio' && !conectando) conexao(true); });
+window.app.estado(e => { if (E?.situacao === 'lendo' && e.situacao === 'pronto' && !e.erro) { conectando = false; colado = ''; } E = e; desenha(); if (e.situacao === 'vazio' && !conectando) conexao(true); });
 P('estado').then(e => { E = e; desenha(); if (e.situacao === 'vazio') conexao(true); });
