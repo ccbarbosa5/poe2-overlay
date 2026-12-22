@@ -1,0 +1,16 @@
+name: Suggest an idea
+description: Something you'd like the app to do, or do better
+labels: [enhancement]
+body:
+  - type: textarea
+    id: need
+    attributes:
+      label: What were you trying to do?
+      description: Tell us what you wanted in the game or in the app. Any language is fine.
+    validations: { required: true }
+  - type: textarea
+    id: idea
+    attributes:
+      label: How could the app help?
+      description: Describe your idea. Pictures help.
+    validations: { required: false }

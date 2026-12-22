@@ -105,6 +105,10 @@ All in **Settings**: pick another key to check items, change the **I equipped th
 
 Open **Settings**. The app checks itself and shows what is working. Click **Copy report**, then paste it in a [new issue](https://github.com/ccbarbosa5/poe2-overlay/issues/new?template=problem.yml) or send it to whoever is helping you. It has your items and what the app did, without your character's name, your account or your folders.
 
+## Have an idea?
+
+[Suggest it here](https://github.com/ccbarbosa5/poe2-overlay/issues/new?template=suggestion.yml). Any language is fine. You can also browse [ideas from other players](https://github.com/ccbarbosa5/poe2-overlay/issues?q=is%3Aissue+label%3Aenhancement) and add a 👍 to the ones you want.
+
 ## Privacy
 
 - **Stays on your computer.** Your character and the items you copy are not sent to anyone.
