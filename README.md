@@ -101,11 +101,16 @@ All in **Settings**: pick another key to check items, change the **I equipped th
 
 </details>
 
+## Found a problem?
+
+Open **Settings**. The app checks itself and shows what is working. Click **Copy report**, then paste it in a [new issue](https://github.com/ccbarbosa5/poe2-overlay/issues/new?template=problem.yml) or send it to whoever is helping you. It has your items and what the app did, without your character's name, your account or your folders.
+
 ## Privacy
 
 - **Stays on your computer.** Your character and the items you copy are not sent to anyone.
 - **Online only when needed:** to open a build link you paste and to check for new versions.
 - **Hands off the game.** It doesn't read the game's memory or click anything.
+- **Problem reports are yours to send.** The app keeps a small diary of what it did on your PC. It goes nowhere unless you copy the report and paste it yourself.
 
 <details>
 <summary><b>The details: keys, clipboard and game log</b></summary>

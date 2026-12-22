@@ -12,6 +12,7 @@ import { compare } from './core/compare.mjs';
 import { validShortcut, createShortcut, createNotifyKey } from './core/shortcut.mjs';
 import { WIDTH, overlayCorner, positionOf } from './core/position.mjs';
 import { createUpdater } from './core/update.mjs';
+import { createLog, buildReport } from './core/log.mjs';
 import { migrate, OLD_HIDDEN } from './core/migrate.mjs';
 import { TEXTS, forScreen } from './core/texts.mjs';
 
@@ -19,6 +20,8 @@ const require = createRequire(import.meta.url), HERE = import.meta.dirname;
 if (process.env.POE2_OVERLAY_DATA) app.setPath('userData', process.env.POE2_OVERLAY_DATA); // tests
 if (!app.requestSingleInstanceLock()) app.exit(0);
 app.setAppUserModelId('app.poe2overlay');
+let log = { add() {}, tail: () => [], clear() {} };
+for (const k of ['uncaughtException', 'unhandledRejection']) process.on(k, e => log.add('CRASH', e instanceof Error ? e : String(e)));
 
 // ------------------------------------------------------------ settings
 const data = (...p) => path.join(app.getPath('userData'), ...p);
@@ -29,6 +32,7 @@ const readJson = (n, d) => { try { return JSON.parse(fs.readFileSync(data(n), 'u
 const write = (name, t) => { fs.mkdirSync(app.getPath('userData'), { recursive: true }); fs.writeFileSync(data(name + '.tmp'), t); fs.renameSync(data(name + '.tmp'), data(name)); };
 const LOGIN = { args: ['--hidden'] };
 const saveCfg = () => write('settings.json', JSON.stringify(cfg, null, 1));
+const secrets = () => [cfg.name, cfg.source?.file && path.basename(cfg.source.file, path.extname(cfg.source.file))];
 const T = () => TEXTS[cfg.language];
 const message = e => T().errors[e.code ?? String(e.message).match(/^[A-Z_0-9]+/)?.[0]] ?? T().errors.ENGINE;
 
@@ -37,14 +41,14 @@ const resources = app.isPackaged ? process.resourcesPath : path.join(HERE, '..',
 const engine = new Engine({ pob: path.join(resources, 'pob'), folder: app.isPackaged ? path.join(resources, 'engine') : path.join(HERE, 'engine'), koffi: require.resolve('koffi') });
 let queue = Promise.resolve();
 const enqueue = f => { const p = queue.then(f); queue = p.catch(() => {}); return p; };
-const state = () => ({ status, error, guideError, savedPage, moving, build, cfg, guide, recent, sample, comp, undo: !!undo, options: OPTIONS, level: levelOf(cfg.shown), levels: Object.keys(LEVELS), texts: forScreen(T()), update: updater?.state ?? null, version: app.getVersion(), startup: app.isPackaged && app.getLoginItemSettings(LOGIN).openAtLogin, packaged: app.isPackaged });
+const state = () => ({ status, error, guideError, savedPage, moving, health, build, cfg, guide, recent, sample, comp, undo: !!undo, options: OPTIONS, level: levelOf(cfg.shown), levels: Object.keys(LEVELS), texts: forScreen(T()), update: updater?.state ?? null, version: app.getVersion(), startup: app.isPackaged && app.getLoginItemSettings(LOGIN).openAtLogin, packaged: app.isPackaged });
 const notify = () => { mainWindow?.webContents.send('state', state()); menu(); };
 
 const invalidate = () => { sample = comp = null; compN++; }; // what was measured is no longer valid
 // Loads a build; only replaces the one in use if the new one works
 const saveRecent = l => { recent = l; write('recent.json', JSON.stringify(l)); };
 async function load(xml, source, keep = false) {
-  const before = status, className = build?.className; status = 'reading'; error = savedPage = null; notify();
+  const before = status, className = build?.className, t0 = Date.now(); status = 'reading'; error = savedPage = null; notify();
   try {
     const choice = keep ? { mainSkill: cfg.mainSkill, spectre: cfg.spectre } : { mainSkill: null, spectre: null };
     build = await enqueue(() => engine.request('load', { xml, scenario: cfg.scenario, ...choice }));
@@ -53,12 +57,13 @@ async function load(xml, source, keep = false) {
     if (source?.type === 'file' && (!cfg.name || cfg.source?.file !== source.file)) cfg.name = path.basename(source.file, path.extname(source.file)).slice(0, 40);
     if (source) { undo = null; write('character.xml', xml); cfg.source = source; cfg.when = Date.now(); }
     if (source || mustRecalc) saveRecent([]); mustRecalc = false; invalidate(); // the old verdicts were against other gear
-    saveCfg(); watchBuild(); status = 'ready';
+    saveCfg(); watchBuild(); status = 'ready'; log.add('character', { class: build.className, ascendancy: build.ascendancy, level: build.level, skill: build.mainSkill, skills: build.skills.length, items: build.equippedCount, damage: build.dps, ms: Date.now() - t0 });
   } catch (e) {
+    log.add('ERROR character', e);
     status = before === 'ready' ? 'ready' : 'empty'; error = message(e);
     if (before === 'ready') await enqueue(() => engine.request('load', { xml: fs.readFileSync(data('character.xml'), 'utf8'), scenario: cfg.scenario, mainSkill: cfg.mainSkill, spectre: cfg.spectre })).then(b => { build = b; }, () => {});
   }
-  notify(); if (status === 'ready') findName();
+  notify(); if (status === 'ready') findName(); checkUp();
 }
 // Character name: comes from the game's log, unless the user typed another one
 async function findName() {
@@ -68,7 +73,7 @@ async function findName() {
 }
 const reload = () => { let x; try { x = fs.readFileSync(data('character.xml'), 'utf8'); } catch { return; } return load(x, null, true); };
 const connect = async text => { const p = ninjaPage(text); if (p) { Object.assign(cfg, { name: p.name, nameFrom: null, page: p.url }); error = null; savedPage = p.name; saveCfg(); return notify(); }
-  try { error = savedPage = null; const xml = await importBuild(text); await load(xml, { type: 'code' }, true); } catch (e) { error = message(e); notify(); } };
+  try { error = savedPage = null; const xml = await importBuild(text); await load(xml, { type: 'code' }, true); } catch (e) { log.add('ERROR connect', e); error = message(e); notify(); } };
 const connectFile = async (file, keep = true) => { let xml; try { xml = validate(fs.readFileSync(file, 'utf8')); } catch (e) { error = e instanceof Failure ? message(e) : T().errors.FILE; return notify(); } await load(xml, { type: 'file', file }, keep); };
 let watched = null, mustRecalc = false;
 // "I equipped this": puts the recent item in the stored build, without going through poe.ninja. The same shortcut undoes it.
@@ -78,13 +83,13 @@ async function equip(i = 0) {
   const xml = fs.readFileSync(data('character.xml'), 'utf8'), previous = { xml, recent, when: cfg.when }; measuring++;
   try {
     const next = (await enqueue(() => engine.request('equip', { text: r.text, slot: r.slot }))).xml; await swapXml(validate(next));
-    undo = previous; cfg.when = Date.now(); saveCfg(); saveRecent([{ ...r, justEquipped: true }]); notify();
+    log.add('equipped', r.slot); undo = previous; cfg.when = Date.now(); saveCfg(); saveRecent([{ ...r, justEquipped: true }]); notify();
     display({ type: 'notice', color: 'good', title: T().equippedMsg(r.name.split(', ')[0]), sub: T().equippedMsgSub(cfg.equipShortcut) }, 5);
-  } catch { await enqueue(() => engine.request('load', { xml, scenario: cfg.scenario, mainSkill: cfg.mainSkill, spectre: cfg.spectre })).then(b => { build = b; }, () => {}); notify(); display({ type: 'notice', color: 'bad', title: T().equipFailed }, 5); } finally { measuring--; }
+  } catch (e) { log.add('ERROR equip', e); await enqueue(() => engine.request('load', { xml, scenario: cfg.scenario, mainSkill: cfg.mainSkill, spectre: cfg.spectre })).then(b => { build = b; }, () => {}); notify(); display({ type: 'notice', color: 'bad', title: T().equipFailed }, 5); } finally { measuring--; }
 }
 async function unequip() {
   if (!undo || measuring) return; const d = undo; measuring++;
-  try { await swapXml(d.xml); undo = null; cfg.when = d.when; saveCfg(); saveRecent(d.recent); notify(); display({ type: 'notice', title: T().undone }, 4); } catch (e) { error = message(e); notify(); } finally { measuring--; }
+  try { await swapXml(d.xml); undo = null; cfg.when = d.when; saveCfg(); saveRecent(d.recent); notify(); display({ type: 'notice', title: T().undone }, 4); } catch (e) { log.add('ERROR undo', e); error = message(e); notify(); } finally { measuring--; }
 }
 const equipPressed = () => undo && recent[0]?.justEquipped ? unequip() : equip(0);
 async function compareGuide() {
@@ -93,13 +98,13 @@ async function compareGuide() {
   try {
     const r = await compare((op, d) => enqueue(() => { if (n !== compN) throw new Error('STOPPED'); return engine.request(op, d); }), guide, cfg.language, (done, total) => { if (n !== compN) return false; comp = { done, total }; notify(); });
     if (r && n === compN) { comp = r; notify(); }
-  } catch (e) { if (n === compN) { comp = { failed: true, places: [], improve: [] }; if (/^ENGINE/.test(e.message)) await enqueue(() => engine.request('load', { xml: fs.readFileSync(data('character.xml'), 'utf8'), scenario: cfg.scenario, mainSkill: cfg.mainSkill, spectre: cfg.spectre })).catch(() => {}); notify(); } }
+  } catch (e) { if (n === compN) { log.add('ERROR compare', e); comp = { failed: true, places: [], improve: [] }; if (/^ENGINE/.test(e.message)) await enqueue(() => engine.request('load', { xml: fs.readFileSync(data('character.xml'), 'utf8'), scenario: cfg.scenario, mainSkill: cfg.mainSkill, spectre: cfg.spectre })).catch(() => {}); notify(); } }
 }
 async function forget() { // "Change character": deletes only what the app stored about it
   cfg = { ...cfg, mainSkill: null, spectre: null, source: null, when: null, setupDone: false, name: '', nameFrom: null, page: null }; watchBuild(); saveCfg(); saveRecent([]);
-  fs.rmSync(data('character.xml'), { force: true }); build = error = undo = null; invalidate(); status = 'empty'; requestId++; notify();
+  fs.rmSync(data('character.xml'), { force: true }); log.clear(); build = error = undo = null; invalidate(); status = 'empty'; requestId++; notify();
 }
-async function setGuide(text) { try { guideError = null; const g = await readGuide(text); await tagTypes(g); write('guide.json', JSON.stringify(g)); guide = g; invalidate(); } catch (e) { guideError = message(e); } notify(); }
+async function setGuide(text) { try { guideError = null; const g = await readGuide(text); await tagTypes(g); write('guide.json', JSON.stringify(g)); guide = g; invalidate(); } catch (e) { log.add('ERROR guide', e); guideError = message(e); } notify(); }
 async function tagTypes(g = guide) { // type of each guide item, to pick its picture
   const l = g?.items?.filter(i => i.piece === undefined) ?? []; if (!l.length) return;
   try { const { types } = await enqueue(() => engine.request('types', { bases: l.map(i => i.base ?? i.name.split(', ')[1] ?? '') })); l.forEach((i, n) => { i.piece = types[n] || null; }); if (g === guide) write('guide.json', JSON.stringify(g)); } catch {} // without the type, the slot's picture is used
@@ -118,16 +123,18 @@ function watchBuild() { // build saved in PoB2: follows the file
 
 // ------------------------------------------------------------ copied item
 async function item(text, example = false) {
-  const n = ++requestId;
+  const n = ++requestId, t0 = Date.now();
   if (status === 'empty') return display({ type: 'notice', title: T().errors.NO_BUILD }, 5);
   display({ type: 'calculating', title: T().calculating }, 60); measuring++;
   try {
     const r = await enqueue(() => n === requestId ? evaluate(engine, text, cfg.language, guide, cfg.shown.includes('others')) : null); // only the last item matters
     if (!r || n !== requestId) return;
+    log.add('item', { slot: r.slot, verdict: r.title, damage: r.damage, survival: r.survival, leftOut: r.leftOut?.length || undefined, ms: Date.now() - t0 });
     const hint = !example && cfg.setupDone && cfg.hints < 5 && levelOf(cfg.shown) === 'simple'; if (hint) { cfg.hints++; saveCfg(); }
     display({ ...r, hint, hotkey: example ? null : hotkeyFor(r) }, cfg.seconds);
     if (r.slot && !example) { saveRecent([r, ...recent.filter(x => x.name !== r.name)].slice(0, 4)); notify(); }
   } catch (e) {
+    log.add('ERROR item', e);
     if (/^ENGINE/.test(e.message)) { display({ type: 'notice', title: message(e) }, 5); await reload(); } // restarts the engine for the next item
     else if (n === requestId) display({ type: 'notice', title: message(e) }, 5);
   } finally { measuring--; }
@@ -137,7 +144,7 @@ let seq = null, lastSeq = 0, shortcut = null, equipKey = null;
 const noItem = () => display({ type: 'notice', title: T().noItem }, 3);
 async function watchCopy() { // only opens the clipboard when it changes
   const s = seq(); if (s === lastSeq) return; lastSeq = s; if (cfg.shortcut) return; // with a custom shortcut, the app reads only when the user presses it
-  let t; try { t = await clipboard.readText(); } catch { return; }
+  let t; try { t = await clipboard.readText(); copyOk = true; } catch (e) { copyOk = false; log.add('ERROR clipboard', e); return; }
   if (typeof t !== 'string' || !t || t.length > 20000 || s !== lastSeq) return;
   if (cfg.enabled && isItem(t)) item(t);
 }
@@ -146,7 +153,11 @@ async function watchCopy() { // only opens the clipboard when it changes
 let mainWindow, overlay, tray, hideTimer;
 const web = { preload: path.join(HERE, 'ui', 'bridge.cjs'), contextIsolation: true, sandbox: true, nodeIntegration: false };
 const icon = () => nativeImage.createFromPath(path.join(HERE, 'ui', 'icon.png'));
-function lockDown(w) { w.webContents.setWindowOpenHandler(() => ({ action: 'deny' })); w.webContents.on('will-navigate', e => e.preventDefault()); }
+let reloads = 0;
+function lockDown(w) {
+  w.webContents.on('console-message', e => { if (e.level === 'error') log.add('ERROR screen', `${e.message} ${path.basename(e.sourceId ?? '')}:${e.lineNumber}`); });
+  w.webContents.on('render-process-gone', (e, d) => { log.add('CRASH screen', d.reason); if (!quitting && reloads++ < 3) setTimeout(() => { if (!w.isDestroyed()) w.webContents.reload(); }, 500); });
+  w.webContents.setWindowOpenHandler(() => ({ action: 'deny' })); w.webContents.on('will-navigate', e => e.preventDefault()); }
 const size = () => { const a = screen.getPrimaryDisplay().workAreaSize, z = Math.min(1, a.width / 1220, a.height / 780); return { width: Math.round(1200 * z), height: Math.round(760 * z), z }; };
 function open() {
   if (mainWindow) { if (mainWindow.isMinimized()) mainWindow.restore(); mainWindow.show(); return mainWindow.focus(); }
@@ -202,6 +213,20 @@ function menu() {
 }
 
 // ------------------------------------------------------------ requests from the screens
+// Self-check: runs at startup, after each character change and after errors. If the engine gives a wrong answer, it is restarted once.
+let health = { engine: null, character: null, copy: null, shortcuts: null, files: null }, copyOk = true, checking = null, repairs = 0;
+const checkUp = () => checking ??= (async () => {
+  const h = { copy: typeof seq?.() === 'number' && copyOk, shortcuts: [cfg.equipShortcut, cfg.shortcut].filter(Boolean).every(a => globalShortcut.isRegistered(a) || shortcut?.free(a)), character: status === 'ready' ? true : null };
+  try { write('check', 'ok'); fs.rmSync(data('check')); h.files = true; } catch { h.files = false; }
+  try { if (status === 'ready') { const { before, now } = await enqueue(() => engine.request('verify')); h.engine = before.dps === now.dps && before.stats.TotalEHP === now.stats.TotalEHP; h.character = build.dps > 0; } else h.engine = !!(await enqueue(() => engine.request('version'))).version; } catch (e) { log.add('ERROR check', e); h.engine = false; }
+  health = h; log.add(Object.values(h).includes(false) ? 'CHECK FAILED' : 'check', h); return h;
+})().finally(() => { checking = null; notify(); }).then(async h => { if (h.engine) repairs = 0; else if (repairs++ < 1) { log.add('engine restarted'); engine.restart(); if (status === 'ready') await reload(); else await checkUp(); } });
+async function report() {
+  await checkUp(); const worn = status === 'ready' ? (await enqueue(() => engine.request('wornItems')).catch(() => ({ items: [] }))).items : [];
+  const screens = screen.getAllDisplays().map(d => `${d.size.width}x${d.size.height}@${d.scaleFactor}`).join(' ');
+  const text = buildReport({ version: app.getVersion(), system: `Windows ${process.getSystemVersion()}, ${app.getLocale()}, screens ${screens}, up ${Math.round(process.uptime() / 60)} min, update ${updater?.state.phase ?? 'off'}`, checks: health, cfg, build, worn, recent, guide, events: log.tail(60) }, secrets());
+  clipboard.writeText(text); lastSeq = seq(); return true;
+}
 const RULES = { name: v => typeof v === 'string' && v.length <= 40, setupDone: v => v === true, shown: v => Array.isArray(v) && v.every(x => OPTIONS.includes(x)), language: v => v in TEXTS, enabled: v => typeof v === 'boolean', seconds: v => [5, 10, 15, 20].includes(v), scenario: v => ['boss', 'maps'].includes(v), mainSkill: v => build?.skills.some(h => h.key === v), spectre: v => typeof v === 'string' && v.length < 200 };
 async function setOption(k, v) {
   if (k === 'startup') { if (app.isPackaged) app.setLoginItemSettings({ openAtLogin: !!v, ...LOGIN }); return notify(); }
@@ -223,6 +248,7 @@ const EXAMPLE = 'Item Class: Rings\nRarity: Rare\nExample Ring\nRuby Ring\n-----
 const REQUESTS = {
   state, setOption, connect: t => typeof t === 'string' && t.length < 2e6 ? connect(t) : null,
   check: () => updater?.check(), updateNow: () => updater?.install(),
+  report, issue: () => shell.openExternal('https://github.com/ccbarbosa5/poe2-overlay/issues/new?template=problem.yml'),
   clearErrors: () => { error = guideError = savedPage = null; notify(); },
   ninja: () => shell.openExternal('https://poe.ninja/account'), page: () => cfg.page && shell.openExternal(cfg.page), move: v => move(v === true),
   example: () => item(EXAMPLE, true), preview: prepareSample, forget, compare: compareGuide, equip: i => Number.isInteger(i) ? equip(i) : null, unequip,
@@ -244,7 +270,7 @@ app.on('second-instance', open);
 app.on('window-all-closed', () => {}); // stays in the tray
 app.on('before-quit', () => { quitting = true; shortcut?.release(); equipKey?.release(); engine.close(); });
 app.whenReady().then(async () => {
-  migrate(app.getPath('userData')); readCfg();
+  migrate(app.getPath('userData')); readCfg(); log = createLog(data('log.txt'), secrets); log.add('START', { version: app.getVersion(), windows: process.getSystemVersion() });
   if (app.isPackaged && app.getLoginItemSettings({ args: [OLD_HIDDEN] }).openAtLogin) app.setLoginItemSettings({ openAtLogin: true, ...LOGIN });
   tray = new Tray(icon().resize({ width: 16, height: 16 })); tray.setToolTip('PoE2 Overlay'); tray.on('click', open); menu();
   await createOverlay();
@@ -256,9 +282,9 @@ app.whenReady().then(async () => {
   equipKey = createNotifyKey({ shortcuts: globalShortcut, gameInFront: shortcut.gameInFront, action: equipPressed }); equipKey.use(cfg.equipShortcut);
   // what was already copied doesn't count
   setInterval(watchCopy, 150); setInterval(() => { shortcut.watch(cfg.enabled && !!cfg.shortcut); equipKey.watch(cfg.enabled && status === 'ready' && !!(undo || recent[0]?.text)); }, 250);
-  if (hasBuild) { if (cfg.source?.type === 'file' && fs.existsSync(cfg.source.file) && fs.statSync(cfg.source.file).mtimeMs > (cfg.when ?? 0)) await connectFile(cfg.source.file); else await reload(); await tagTypes(); notify(); }
+  if (hasBuild) { if (cfg.source?.type === 'file' && fs.existsSync(cfg.source.file) && fs.statSync(cfg.source.file).mtimeMs > (cfg.when ?? 0)) await connectFile(cfg.source.file); else await reload(); await tagTypes(); notify(); } else checkUp();
   if (app.isPackaged && fs.existsSync(path.join(process.resourcesPath, 'app-update.yml'))) {
     const { autoUpdater } = require('electron-updater');
-    updater = createUpdater(autoUpdater, notify); updater.check(); setInterval(() => updater.check(), 6 * 36e5);
+    let phase; updater = createUpdater(autoUpdater, () => { if (updater && updater.state.phase !== phase) { phase = updater.state.phase; log.add('update', phase); } notify(); }); autoUpdater.on('error', e => log.add('ERROR update', e)); updater.check(); setInterval(() => updater.check(), 6 * 36e5);
   }
 });

@@ -42,4 +42,5 @@ export class Engine {
     });
   }
   close() { this.p?.stdin.end(); }
+  restart() { const p = this.p; this.p = this.ready = null; p?.kill(); for (const q of this.pend.values()) { clearTimeout(q.t); q.fail(new Error('ENGINE_STOPPED restart')); } this.pend.clear(); }
 }

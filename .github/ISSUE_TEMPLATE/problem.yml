@@ -1,0 +1,16 @@
+name: Something went wrong
+description: A wrong verdict, an error or anything that didn't work
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What did you do, what did you expect and what did you see? Pictures help.
+    validations: { required: true }
+  - type: textarea
+    id: report
+    attributes:
+      label: Report from the app
+      description: In the app, open Settings, click "Copy report" and paste it here. It has your items and what the app did, without your name or account.
+    validations: { required: false }
