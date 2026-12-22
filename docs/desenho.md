@@ -22,10 +22,19 @@
 - `nucleo/guia.mjs` lê a build guia. Ela só gera avisos e nunca entra na conta.
 - A relíquia do fundo é um vídeo gerado por `arte/reliquia.js` (three.js). Ele pausa quando a janela perde o foco e não toca se o Windows reduz animações.
 
+## Novidades da 0.3.0
+
+- `app/nucleo/atalho.mjs`: atalho próprio, preso só enquanto o jogo está na frente.
+- `app/nucleo/posicao.mjs`: lugar do veredito, guardado em relação à tela.
+- `app/telas/arte/`: retratos das classes e pinturas dos itens, próprios do app.
+- Build guia em formato de inventário; o motor informa o tipo de cada base (`tipos`).
+- Item já equipado é reconhecido pelas linhas; arma se compara com arma, e tirar o escudo é uma opção à parte.
+- A página do personagem no poe.ninja é só aberta no navegador; o app não busca dados nela.
+
 ## Regras
 - **Qualquer build:** o dano medido é o da habilidade principal do personagem ou a soma dos lacaios, o que for maior. A pessoa pode trocar.
 - **Conexão:** a pessoa cola um link/código de build (o app não captura sozinho), ou build salva no PoB2 do PC (acompanha o arquivo).
 - **Login da GGG:** só depois de o app ter registro próprio. O login do PoB2 usa a identidade "Path of Building" e não será reaproveitado.
 - **Privacidade:** os dados ficam no PC. A internet é usada para baixar o link que a pessoa colou e checar versão nova.
-- O app só lê a área de transferência; não envia teclas ao jogo.
+- Sem atalho próprio, o app só lê a área de transferência e não envia teclas. Com atalho próprio, envia um Ctrl+C por aperto, só com o jogo na frente.
 - O que o motor não calcula vira aviso, nunca um número inventado.

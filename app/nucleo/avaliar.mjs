@@ -31,21 +31,21 @@ export function julgar(s, antes, r, T, incompleto) {
     valores: { dano: [antes.dps, s.dps], defesa: [a.TotalEHP, b.TotalEHP] }, detalhes: detalhar(antes, s, T) };
 }
 
-export async function avaliar(motor, original, idioma = 'en', guia = null) {
+export async function avaliar(motor, original, idioma = 'en', guia = null, comOutros = false) {
   const T = TEXTOS[idioma], texto = original.replace(/\r/g, '');
   if (!/^(Rarity|Raridade): /m.test(texto)) throw new Error('IDIOMA');
   let en = texto, fora = [], nome;
   if (emPortugues(texto)) { try { ({ texto: en, avisos: fora, nome } = traduzir(texto)); } catch { throw new Error('ITEM_DESCONHECIDO'); } }
   const oculto = /^(Unidentified|Não Identificado)$/m.test(texto);
-  const r = await motor.pedir('item', { texto: en });
+  const r = await motor.pedir('item', { texto: en, outros: comOutros });
   fora = [...fora, ...r.naoCalculados];
-  const base = { tipo: 'item', nome: nome ?? r.nome, raridade: r.raridade, base: r.base === r.nome ? null : r.base };
+  const base = { tipo: 'item', peca: r.tipo, nome: nome ?? r.nome, raridade: r.raridade, base: r.base === r.nome ? null : r.base };
   if (!r.resultados.length) return { ...base, cor: 'neutro', titulo: T.semEncaixe, sub: T.semEncaixeSub, avisos: [], outros: [] };
-  const l = r.resultados.map(s => ({ slot: s.slot, atual: s.atual ?? null, onde: T.encaixe[s.joia ? 'joia' : s.slot] ?? s.slot, ...julgar(s, r.antes, r, T, fora.length > 0 || oculto) }));
+  const l = r.resultados.map(s => ({ slot: s.slot, atual: s.atual ?? null, igual: !!s.igual, tira: !!s.tira, onde: s.tira ? T.noEscudo : T.encaixe[s.joia ? 'joia' : s.slot] ?? s.slot, ...julgar(s, r.antes, r, T, fora.length > 0 || oculto) }));
   const soma = x => (x.dano ?? 0) + (x.defesa ?? 0);
-  l.sort((a, b) => b.nota - a.nota || soma(b) - soma(a));
+  l.sort((a, b) => a.tira - b.tira || b.nota - a.nota || soma(b) - soma(a));
   base.guia = noGuia(guia, { nome: r.nome, raridade: r.raridade, texto: en, slot: l[0].slot, joia: !!r.resultados[0].joia }, T);
-  const [m, ...outros] = l, igual = !oculto && !fora.length && l.find(x => x.atual === r.nome && !x.dano && !x.defesa && !x.avisos.length);
-  if (igual) return { ...base, ...igual, cor: 'neutro', titulo: T.equipado, outros: [] };
+  const [m, ...outros] = l, igual = !oculto && l.find(x => x.igual || (!fora.length && x.atual === r.nome && !x.dano && !x.defesa && !x.avisos.length));
+  if (igual) return { ...base, ...igual, cor: 'neutro', titulo: T.equipado, avisos: [], outros: [] };
   return { ...base, ...m, avisos: [...m.avisos, ...(oculto ? [T.oculto] : fora.length ? [T.incompleto] : []), ...(r.antes.dps > 0 ? [] : [T.semDano])], fora, outros: outros.slice(0, 2).map(({ onde, atual, dano, defesa, cor }) => ({ onde, atual, dano, defesa, cor })) };
 }

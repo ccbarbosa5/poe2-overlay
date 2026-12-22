@@ -10,10 +10,14 @@ Copie um item no Path of Exile 2 com **Ctrl+C** e veja na hora se vale a pena tr
 
 ## Como usar
 1. Baixe o instalador em [Releases](https://github.com/ccbarbosa5/poe2-overlay/releases/latest) e abra. Se o Windows mostrar "O Windows protegeu o computador", é porque o app não tem assinatura digital: clique em **Mais informações** e em **Executar assim mesmo**.
-2. Conecte seu personagem. O app mostra o passo a passo de três formas: [poe.ninja](https://poe.ninja/account) (entre com a sua conta do Path of Exile no site e copie o código do personagem), Path of Building 2 ou um link ou código que você já tem.
-3. No jogo, em modo **janela sem bordas**, passe o mouse em um item e aperte **Ctrl+C**.
+2. Conecte seu personagem. O app mostra o passo a passo de três formas: [poe.ninja](https://poe.ninja/account) (entre com a sua conta do Path of Exile no site, abra **POE 2 Characters**, clique no seu personagem e copie o código), Path of Building 2 ou um link ou código que você já tem.
+3. No jogo, em modo **janela sem bordas**, passe o mouse em um item e aperte **Ctrl+C**. Prefere outra tecla? Troque em **Ajustes**.
 
-Trocou de equipamento? Clique em **Atualizar equipamento**. Para usar outro personagem, clique em **Trocar de personagem**. Quem usa o Path of Building (PoE2) pode escolher a build salva: o app acompanha o arquivo.
+Trocou de equipamento? Clique em **Atualizar equipamento**. Se você colar uma vez o link da página do seu personagem no poe.ninja, esse botão passa a abrir direto nela.
+
+O veredito está atrapalhando a tela? Em **Ajustes**, clique em **Mover** e arraste para onde quiser.
+
+Para usar outro personagem, clique em **Trocar de personagem**. Quem usa o Path of Building (PoE2) pode escolher a build salva: o app acompanha o arquivo.
 
 O app procura versões novas sozinho. Em **Ajustes**, o botão **Atualizar agora** aparece quando há uma pronta.
 
@@ -26,7 +30,7 @@ O app procura versões novas sozinho. Em **Ajustes**, o botão **Atualizar agora
 - Atributo que o cálculo não conhece vira aviso.
 
 ## Privacidade
-Seu personagem fica no seu computador. O app lê o que você copia para reconhecer itens, e não envia isso a ninguém. A internet só é usada para abrir um link de build que você colar e para procurar versão nova. Ele não lê a memória do jogo e não envia teclas ou cliques.
+Seu personagem fica no seu computador. O app lê o que você copia para reconhecer itens, e não envia isso a ninguém. A internet só é usada para abrir um link de build que você colar e para procurar versão nova. Ele não lê a memória do jogo e não clica em nada. Só se você escolher um atalho próprio, o app envia **um Ctrl+C ao jogo a cada aperto seu**, com o jogo na frente, e deixa de acompanhar a área de transferência. Sem atalho próprio, ele não envia tecla nenhuma.
 
 ## Desenvolvimento
 Requer Node 24 e o Path of Building Community (PoE2) instalado, de onde o motor é copiado.

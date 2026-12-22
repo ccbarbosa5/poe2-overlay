@@ -12,6 +12,11 @@ const SITES = [
   [/^https:\/\/pastebin\.com\/(?:raw\/)?(\w+)/, 'https://pastebin.com/raw/'],
 ];
 export const linkBruto = t => { for (const [re, antes, depois = ''] of SITES) { const m = t.match(re); if (m) return antes + m[1] + depois; } return null; };
+// Pagina do personagem no poe.ninja: o app so guarda o endereco para abrir no navegador. O codigo continua sendo copiado pela pessoa.
+export function paginaNinja(t) {
+  const m = t.trim().match(/^https:\/\/(?:www\.)?(poe\.ninja\/(?:[a-z]{2}(?:-[a-z]{2})?\/)?poe2\/(?:profile|builds)\/[\w.~%\/-]*?character\/(?:[^\/?#\s]+\/)?([^\/?#\s]+))\/?(?:[?#]\S*)?$/);
+  try { return m && { url: 'https://' + m[1], nome: decodeURIComponent(m[2]).slice(0, 40) }; } catch { return null; }
+}
 export class Falha extends Error { constructor(codigo) { super(codigo); this.codigo = codigo; } }
 
 export function validar(xml) {

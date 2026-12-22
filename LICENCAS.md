@@ -1394,6 +1394,10 @@ SOFTWARE.
 
 Ícones de https://game-icons.net, recoloridos, sob a licença Creative Commons Attribution 3.0 (https://creativecommons.org/licenses/by/3.0/). Autores: https://game-icons.net/about.html#authors
 
+## Retratos das classes e pinturas dos itens
+
+Imagens originais em `app/telas/arte/classes` e `app/telas/arte/pecas`, geradas com IA para este app. Não são arte da Grinding Gear Games.
+
 ## Ícones de linha: Lucide
 
 ISC License

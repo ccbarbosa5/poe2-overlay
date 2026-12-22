@@ -119,6 +119,7 @@ local function novoItem(raw)
 	it:BuildModList()
 	return it
 end
+local function desenho(base) return base.subType == "Warstaff" and "Quarterstaff" or base.type end
 local function naoCalculados(item)
 	local r = {}
 	for _, tipo in ipairs({ "enchantModLines", "runeModLines", "implicitModLines", "explicitModLines" }) do
@@ -180,6 +181,12 @@ function OPS.carregar(p)
 	return { classe = build.spec.curClassName, ascendencia = build.spec.curAscendClassName, nivel = build.characterLevel, equipados = equipados,
 		habilidades = opcoes, principal = melhor and melhor.chave, espectro = esp, dps = VIVO.antes.dps, stats = VIVO.antes.stats }
 end
+function OPS.tipos(p) -- tipo de cada base, para escolher o desenho
+	local r, porNome = {}, {}
+	for k, b in pairs(data.itemBases) do porNome[b.name or k] = desenho(b) end
+	for i, b in ipairs(p.bases) do r[i] = porNome[b] or false end
+	return { tipos = r }
+end
 function OPS.espectros()
 	local r, vistos = {}, {}
 	for id, m in pairs(data.minions) do
@@ -193,29 +200,63 @@ local function cabe(tab, it, s)
 	local slot = tab.slots[s]
 	if not slot or not tab:IsItemValidForSlot(it, s) then return false end
 	if s == "Ring 3" then return build.calcsTab.mainEnv.modDB:Flag(nil, "AdditionalRingSlot") and true or false end
-	if s == "Weapon 2" and it.base.weapon then -- so compara na segunda mao se a pessoa ja usa duas armas
-		local a = slot.selItemId and tab.items[slot.selItemId]
-		return a and a.base and a.base.weapon and true or false
+	if s == "Weapon 2" and tab:IsItemValidForSlot(it, "Weapon 1") then -- arma (o cetro nao tem base.weapon): so na segunda mao de quem ja usa duas
+		local a = tab.items[slot.selItemId or 0]
+		if a and not tab:IsItemValidForSlot(a, "Weapon 1") then return "tira" end -- tomaria o lugar do escudo
+		return a and true or false
 	end
 	return true
+end
+-- Linhas do proprio item, sem runas nem habilidade concedida, para saber se e o mesmo que esta equipado
+local function linhas(it)
+	local r = {}
+	for _, tipo in ipairs({ "implicitModLines", "explicitModLines" }) do
+		for _, ml in ipairs(it[tipo] or {}) do
+			local l = limpo(itemLib.applyRange(ml.line, ml.range or 0.5, ml.valueScalar)):lower()
+			if it:CheckModLineVariant(ml) and not ml.bonded and not l:match("^bonded:") and not l:match("^grants skill") then r[#r + 1] = l end
+		end
+	end
+	table.sort(r)
+	return table.concat(r, "\n")
+end
+-- Onde este item ja esta: encaixe e se os atributos batem
+local function jaUsado(tab, it)
+	local quase
+	for _, slot in ipairs(tab.orderedSlots) do
+		local a = tab.items[slot.selItemId or 0]
+		if a and (not slot.nodeId or build.spec.allocNodes[slot.nodeId]) and a.rarity == it.rarity and a.name == it.name and a.baseName == it.baseName then
+			if linhas(a) == linhas(it) then return slot, true end
+			if it.rarity == "RARE" then quase = quase or slot end -- mesmo raro, melhorado depois
+		end
+	end
+	return quase, false
 end
 function OPS.item(p)
 	if not VIVO then error("SEM_BUILD") end
 	local it, tab = novoItem(p.texto), build.itemsTab
-	local r = { nome = limpo(it.name), base = it.baseName, raridade = it.rarity, tipo = it.type, nivelPede = it.requirements and it.requirements.level or 0, nivel = build.characterLevel,
+	local r = { nome = limpo(it.name), base = it.baseName, raridade = it.rarity, tipo = desenho(it.base), nivelPede = it.requirements and it.requirements.level or 0, nivel = build.characterLevel,
 		antes = VIVO.antes, naoCalculados = naoCalculados(it), resultados = {} }
-	local nomes = {}
-	for _, s in ipairs(PECAS) do if cabe(tab, it, s) then nomes[#nomes + 1] = s end end
+	local nomes, tira = {}, {}
+	local usado, mesmo = jaUsado(tab, it)
+	if mesmo then
+		r.resultados[1] = { slot = usado.slotName:gsub(" Swap$", ""), atual = limpo(it.name), joia = usado.nodeId and true or nil, igual = true, stats = VIVO.antes.stats, dps = VIVO.antes.dps, hab = VIVO.antes.hab }
+		return r
+	end
+	for _, s in ipairs(PECAS) do
+		local c = cabe(tab, it, s)
+		if c == true or (c and p.outros) then nomes[#nomes + 1] = s; tira[s] = c == "tira" or nil end
+	end
 	for _, slot in ipairs(tab.orderedSlots) do
 		if slot.nodeId and build.spec.allocNodes[slot.nodeId] and tab:IsItemValidForSlot(it, slot.slotName) then nomes[#nomes + 1] = slot.slotName end
 	end
+	if usado and isValueInArray(nomes, usado.slotName) then nomes = { usado.slotName } end
 	for _, s in ipairs(nomes) do
 		local slot = tab.slots[s]
 		local velho = slot.selItemId
 		local atual = velho and velho ~= 0 and tab.items[velho]
 		local ok, erro = pcall(equipar, s, p.texto)
 		local d = ok and medir(VIVO.quer) or { erro = limpo(erro) }
-		d.slot, d.atual, d.joia = s, atual and limpo(atual.name) or nil, slot.nodeId and true or nil
+		d.slot, d.atual, d.joia, d.tira = s, atual and limpo(atual.name) or nil, slot.nodeId and true or nil, tira[s]
 		r.resultados[#r.resultados + 1] = d
 		if ok and not s:match("Weapon") and not slot.nodeId then
 			local n = slot.selItemId

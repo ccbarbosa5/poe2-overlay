@@ -1,12 +1,14 @@
-import { app, BrowserWindow, Tray, Menu, ipcMain, clipboard, shell, dialog, screen, nativeImage } from 'electron';
+import { app, BrowserWindow, globalShortcut, Tray, Menu, ipcMain, clipboard, shell, dialog, screen, nativeImage } from 'electron';
 import { createRequire } from 'node:module';
 import fs from 'node:fs';
 import path from 'node:path';
 import { Motor } from './nucleo/motor.mjs';
-import { importar, validar, buildsDoPob, Falha } from './nucleo/importar.mjs';
+import { importar, validar, buildsDoPob, paginaNinja, Falha } from './nucleo/importar.mjs';
 import { avaliar, ehItem } from './nucleo/avaliar.mjs';
 import { OPCOES, NIVEIS, nivelDe } from './nucleo/detalhes.mjs';
 import { lerGuia } from './nucleo/guia.mjs';
+import { atalhoValido, criarAtalho } from './nucleo/atalho.mjs';
+import { LARGURA, cantoDoOverlay, posicaoDe } from './nucleo/posicao.mjs';
 import { atualizador } from './nucleo/atualizar.mjs';
 import { TEXTOS, paraTela } from './nucleo/textos.mjs';
 
@@ -17,8 +19,8 @@ app.setAppUserModelId('app.poe2overlay');
 
 // ------------------------------------------------------------ configuracoes
 const dados = (...p) => path.join(app.getPath('userData'), ...p);
-const PADRAO = { idioma: 'en', mostra: NIVEIS.simples, preparado: false, dicas: 0, ligado: true, segundos: 10, cenario: 'chefe', principal: null, espectro: null, fonte: null, quando: null, avisou: false };
-let cfg = { ...PADRAO }, build = null, guia = null, recentes = [], amostra = null, erroGuia = null, situacao = 'vazio', erro = null, pedido = 0, atu = null, saindo = false, jaListados = new Set();
+const PADRAO = { idioma: 'en', mostra: NIVEIS.simples, preparado: false, dicas: 0, ligado: true, segundos: 10, cenario: 'chefe', principal: null, espectro: null, fonte: null, quando: null, avisou: false, nome: '', pagina: null, atalho: null, pos: null };
+let cfg = { ...PADRAO }, build = null, guia = null, recentes = [], amostra = null, erroGuia = null, recado = null, movendo = false, situacao = 'vazio', erro = null, pedido = 0, atu = null, saindo = false, jaListados = new Set();
 const lerCfg = () => { try { cfg = { ...PADRAO, ...JSON.parse(fs.readFileSync(dados('ajustes.json'), 'utf8')) }; } catch {} if (!(cfg.idioma in TEXTOS)) cfg.idioma = 'en'; cfg.mostra = Array.isArray(cfg.mostra) ? OPCOES.filter(o => cfg.mostra.includes(o)) : NIVEIS.simples; guia = lerJson('guia.json', null); recentes = lerJson('recentes.json', []); };
 const lerJson = (n, d) => { try { return JSON.parse(fs.readFileSync(dados(n), 'utf8')) ?? d; } catch { return d; } };
 const grava = (nome, t) => { fs.mkdirSync(app.getPath('userData'), { recursive: true }); fs.writeFileSync(dados(nome + '.tmp'), t); fs.renameSync(dados(nome + '.tmp'), dados(nome)); };
@@ -31,17 +33,19 @@ const recursos = app.isPackaged ? process.resourcesPath : path.join(AQUI, '..', 
 const motor = new Motor({ pob: path.join(recursos, 'pob'), pasta: app.isPackaged ? path.join(recursos, 'motor') : path.join(AQUI, 'motor'), koffi: require.resolve('koffi') });
 let fila = Promise.resolve();
 const naFila = f => { const p = fila.then(f); fila = p.catch(() => {}); return p; };
-const estado = () => ({ situacao, erro, erroGuia, build, cfg, guia, recentes, amostra, opcoes: OPCOES, nivel: nivelDe(cfg.mostra), niveis: Object.keys(NIVEIS), textos: paraTela(T()), atualizacao: atu?.estado ?? null, versao: app.getVersion(), inicio: app.isPackaged && app.getLoginItemSettings().openAtLogin, empacotado: app.isPackaged });
+const estado = () => ({ situacao, erro, erroGuia, recado, movendo, build, cfg, guia, recentes, amostra, opcoes: OPCOES, nivel: nivelDe(cfg.mostra), niveis: Object.keys(NIVEIS), textos: paraTela(T()), atualizacao: atu?.estado ?? null, versao: app.getVersion(), inicio: app.isPackaged && app.getLoginItemSettings().openAtLogin, empacotado: app.isPackaged });
 const avisa = () => { janela?.webContents.send('estado', estado()); menu(); };
 
 // Carrega uma build; so troca a que esta em uso se a nova funcionar
 const guardar = l => { recentes = l; grava('recentes.json', JSON.stringify(l)); };
 async function carregar(xml, fonte, manter = false) {
-  const antes = situacao; situacao = 'lendo'; erro = null; avisa();
+  const antes = situacao, classe = build?.classe; situacao = 'lendo'; erro = recado = null; avisa();
   try {
     const escolha = manter ? { principal: cfg.principal, espectro: cfg.espectro } : { principal: null, espectro: null };
     build = await naFila(() => motor.pedir('carregar', { xml, cenario: cfg.cenario, ...escolha }));
     Object.assign(cfg, { principal: escolha.principal ? build.principal : null, espectro: escolha.espectro });
+    if (classe && classe !== build.classe) Object.assign(cfg, { nome: '', pagina: null }); // colou outro personagem
+    if (fonte?.tipo === 'arquivo' && (!cfg.nome || cfg.fonte?.arquivo !== fonte.arquivo)) cfg.nome = path.basename(fonte.arquivo, path.extname(fonte.arquivo)).slice(0, 40);
     if (fonte) { grava('personagem.xml', xml); cfg.fonte = fonte; cfg.quando = Date.now(); }
     if (fonte || recalcula) guardar([]); recalcula = false; amostra = null; // os vereditos antigos eram contra outro equipamento
     salvarCfg(); vigiar(); situacao = 'pronto';
@@ -52,17 +56,22 @@ async function carregar(xml, fonte, manter = false) {
   avisa();
 }
 const recarregar = () => { let x; try { x = fs.readFileSync(dados('personagem.xml'), 'utf8'); } catch { return; } return carregar(x, null, true); };
-const conectar = async texto => { try { erro = null; const xml = await importar(texto); await carregar(xml, { tipo: 'codigo' }, true); } catch (e) { erro = mensagem(e); avisa(); } };
+const conectar = async texto => { const p = paginaNinja(texto); if (p) { Object.assign(cfg, { nome: p.nome, pagina: p.url }); erro = null; recado = p.nome; salvarCfg(); return avisa(); }
+  try { erro = recado = null; const xml = await importar(texto); await carregar(xml, { tipo: 'codigo' }, true); } catch (e) { erro = mensagem(e); avisa(); } };
 const conectarArquivo = async (arquivo, manter = true) => { let xml; try { xml = validar(fs.readFileSync(arquivo, 'utf8')); } catch (e) { erro = e instanceof Falha ? mensagem(e) : T().erros.ARQUIVO; return avisa(); } await carregar(xml, { tipo: 'arquivo', arquivo }, manter); };
 let vigiado = null, recalcula = false;
 async function esquecer() { // "Trocar de personagem": apaga so o que o app guardou dele
-  cfg = { ...cfg, principal: null, espectro: null, fonte: null, quando: null, preparado: false }; vigiar(); salvarCfg(); guardar([]);
+  cfg = { ...cfg, principal: null, espectro: null, fonte: null, quando: null, preparado: false, nome: '', pagina: null }; vigiar(); salvarCfg(); guardar([]);
   fs.rmSync(dados('personagem.xml'), { force: true }); build = amostra = erro = null; situacao = 'vazio'; pedido++; avisa();
 }
-async function porGuia(texto) { try { erroGuia = null; const g = await lerGuia(texto); grava('guia.json', JSON.stringify(g)); guia = g; amostra = null; } catch (e) { erroGuia = mensagem(e); } avisa(); }
+async function porGuia(texto) { try { erroGuia = null; const g = await lerGuia(texto); await tipar(g); grava('guia.json', JSON.stringify(g)); guia = g; amostra = null; } catch (e) { erroGuia = mensagem(e); } avisa(); }
+async function tipar(g = guia) { // tipo de cada item do guia, para escolher o desenho
+  const l = g?.itens?.filter(i => i.peca === undefined) ?? []; if (!l.length) return;
+  try { const { tipos } = await naFila(() => motor.pedir('tipos', { bases: l.map(i => i.base ?? i.nome.split(', ')[1] ?? '') })); l.forEach((i, n) => { i.peca = tipos[n] || null; }); if (g === guia) grava('guia.json', JSON.stringify(g)); } catch {} // sem o tipo, vale o desenho do encaixe
+}
 async function preparaAmostra() { // previa das opcoes: um item de verdade, medido no personagem da pessoa
   if (situacao !== 'pronto') return null;
-  amostra ??= await naFila(() => avaliar(motor, EXEMPLO, cfg.idioma, guia)).catch(() => null); avisa();
+  amostra ??= await naFila(() => avaliar(motor, EXEMPLO, cfg.idioma, guia, cfg.mostra.includes('outros'))).catch(() => null); avisa();
 }
 function vigiar() { // build salva no PoB2: acompanha o arquivo
   const novo = cfg.fonte?.tipo === 'arquivo' ? cfg.fonte.arquivo : null;
@@ -78,7 +87,7 @@ async function item(texto, exemplo = false) {
   if (situacao === 'vazio') return mostrar({ tipo: 'aviso', titulo: T().erros.SEM_BUILD }, 5);
   mostrar({ tipo: 'calculando', titulo: T().calculando }, 60);
   try {
-    const r = await naFila(() => n === pedido ? avaliar(motor, texto, cfg.idioma, guia) : null); // so o ultimo item interessa
+    const r = await naFila(() => n === pedido ? avaliar(motor, texto, cfg.idioma, guia, cfg.mostra.includes('outros')) : null); // so o ultimo item interessa
     if (!r || n !== pedido) return;
     const dica = !exemplo && cfg.preparado && cfg.dicas < 5 && nivelDe(cfg.mostra) === 'simples'; if (dica) { cfg.dicas++; salvarCfg(); }
     mostrar({ ...r, dica }, cfg.segundos);
@@ -88,9 +97,10 @@ async function item(texto, exemplo = false) {
     else if (n === pedido) mostrar({ tipo: 'aviso', titulo: mensagem(e) }, 5);
   }
 }
-let seq = null, ultimaSeq = 0;
+let seq = null, ultimaSeq = 0, atalho = null;
+const semItem = () => mostrar({ tipo: 'aviso', titulo: T().semItem }, 3);
 async function olharCopia() { // so abre a area de transferencia quando ela muda
-  const s = seq(); if (s === ultimaSeq) return; ultimaSeq = s;
+  const s = seq(); if (s === ultimaSeq) return; ultimaSeq = s; if (cfg.atalho) return; // com atalho proprio, o app so le quando a pessoa aperta
   let t; try { t = await clipboard.readText(); } catch { return; }
   if (typeof t !== 'string' || !t || t.length > 20000 || s !== ultimaSeq) return;
   if (cfg.ligado && ehItem(t)) item(t);
@@ -109,8 +119,8 @@ function abrir() {
   janela.webContents.on('did-finish-load', () => janela?.webContents.setZoomFactor(tamanho().z));
   janela.once('ready-to-show', () => janela?.show());
   janela.on('closed', () => {
-    janela = null;
-    if (!saindo && !cfg.avisou && situacao === 'pronto') { cfg.avisou = true; salvarCfg(); bandeja.displayBalloon({ title: T().bandeja.aviso, content: T().bandeja.avisoSub, iconType: 'info' }); }
+    janela = null; mover(false);
+    if (!saindo && !cfg.avisou && situacao === 'pronto') { cfg.avisou = true; salvarCfg(); bandeja.displayBalloon({ title: T().bandeja.aviso, content: T().bandeja.avisoSub.replace('{}', cfg.atalho ?? 'Ctrl+C'), iconType: 'info' }); }
   });
 }
 function criarSobre() {
@@ -119,16 +129,33 @@ function criarSobre() {
   return sobre.loadFile(path.join(AQUI, 'telas', 'sobre.html'));
 }
 function mostrar(r, segundos) {
-  if (!sobre || sobre.isDestroyed()) return;
+  if (!sobre || sobre.isDestroyed() || movendo) return;
   sobre.webContents.send('resultado', r, paraTela(T()), cfg.mostra);
   clearTimeout(some); some = setTimeout(() => sobre.hide(), segundos * 1000);
 }
 ipcMain.on('altura', (e, h) => {
   if (e.sender !== sobre?.webContents || !(h > 0 && h < 2000)) return;
   const a = screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).bounds;
-  sobre.setBounds({ x: Math.round(a.x + (a.width - 440) / 2), y: a.y + 14, width: 440, height: Math.ceil(h) });
+  sobre.setBounds({ ...cantoDoOverlay(a, cfg.pos, Math.ceil(h)), width: LARGURA, height: Math.ceil(h) });
   if (!sobre.isVisible()) sobre.showInactive();
   sobre.moveTop();
+});
+// Mover: o quadro aceita o mouse so enquanto a pessoa escolhe o lugar
+function mover(sim) {
+  if (sim === movendo || !sobre || sobre.isDestroyed()) return;
+  clearTimeout(some); movendo = sim; sobre.setIgnoreMouseEvents(!sim);
+  if (sim) sobre.webContents.send('mover', recentes[0] ?? amostra ?? { tipo: 'aviso', titulo: T().ui.moverExemplo }, paraTela(T()), cfg.mostra); else sobre.hide();
+  avisa();
+}
+const telaDe = b => screen.getDisplayMatching(b).bounds;
+let pego = null;
+ipcMain.on('arrasta', (e, acao, x, y) => {
+  if (e.sender !== sobre?.webContents || !movendo) return;
+  if (acao === 'pega') pego = sobre.getBounds();
+  else if (acao === 'leva' && pego && Number.isFinite(x) && Number.isFinite(y)) sobre.setBounds({ x: Math.round(pego.x + x), y: Math.round(pego.y + y), width: LARGURA, height: pego.height });
+  else if (acao === 'solta') { pego = null; const b = sobre.getBounds(), a = telaDe(b); cfg.pos = posicaoDe(b, a); sobre.setBounds({ ...cantoDoOverlay(a, cfg.pos, b.height), width: LARGURA, height: b.height }); salvarCfg(); avisa(); }
+  else if (acao === 'padrao') { cfg.pos = null; const b = sobre.getBounds(); sobre.setBounds({ ...cantoDoOverlay(telaDe(b), null, b.height), width: LARGURA, height: b.height }); salvarCfg(); avisa(); }
+  else if (acao === 'pronto') mover(false);
 });
 function irPara(aba) { const w = janela.webContents, f = () => w.send('ir', aba); w.isLoading() ? w.once('did-finish-load', f) : f(); }
 let menuAnterior;
@@ -139,9 +166,14 @@ function menu() {
 }
 
 // ------------------------------------------------------------ pedidos da tela
-const REGRAS = { preparado: v => v === true, mostra: v => Array.isArray(v) && v.every(x => OPCOES.includes(x)), idioma: v => v in TEXTOS, ligado: v => typeof v === 'boolean', segundos: v => [5, 10, 15, 20].includes(v), cenario: v => ['chefe', 'mapa'].includes(v), principal: v => build?.habilidades.some(h => h.chave === v), espectro: v => typeof v === 'string' && v.length < 200 };
+const REGRAS = { nome: v => typeof v === 'string' && v.length <= 40, preparado: v => v === true, mostra: v => Array.isArray(v) && v.every(x => OPCOES.includes(x)), idioma: v => v in TEXTOS, ligado: v => typeof v === 'boolean', segundos: v => [5, 10, 15, 20].includes(v), cenario: v => ['chefe', 'mapa'].includes(v), principal: v => build?.habilidades.some(h => h.chave === v), espectro: v => typeof v === 'string' && v.length < 200 };
 async function ajustar(k, v) {
   if (k === 'inicio') { if (app.isPackaged) app.setLoginItemSettings({ openAtLogin: !!v, args: ['--oculto'] }); return avisa(); }
+  if (k === 'atalho') { // nulo volta ao Ctrl+C do jogo
+    if (v !== null && !atalhoValido(v)) return; if (v === 'Ctrl+C') v = null;
+    if (v && !atalho.livre(v)) { erro = T().erros.ATALHO; return avisa(); }
+    erro = null; cfg.atalho = v; atalho.usar(v); ultimaSeq = seq(); salvarCfg(); return avisa();
+  }
   if (!REGRAS[k]?.(v)) return;
   cfg[k] = k === 'mostra' ? OPCOES.filter(o => v.includes(o)) : v; if (k === 'idioma') { guardar([]); amostra = null; } salvarCfg(); avisa();
   if (['cenario', 'principal', 'espectro'].includes(k)) { recalcula = true; await recarregar(); }
@@ -150,8 +182,8 @@ const EXEMPLO = 'Item Class: Rings\nRarity: Rare\nExample Ring\nRuby Ring\n-----
 const PEDIDOS = {
   estado, ajustar, conectar: t => typeof t === 'string' && t.length < 2e6 ? conectar(t) : null,
   procurar: () => atu?.procurar(), atualizar: () => atu?.instalar(),
-  limpar: () => { erro = erroGuia = null; avisa(); },
-  ninja: () => shell.openExternal('https://poe.ninja/account'),
+  limpar: () => { erro = erroGuia = recado = null; avisa(); },
+  ninja: () => shell.openExternal('https://poe.ninja/account'), pagina: () => cfg.pagina && shell.openExternal(cfg.pagina), mover: v => mover(v === true),
   exemplo: () => item(EXEMPLO, true), previa: preparaAmostra, esquecer,
   nivel: n => Object.hasOwn(NIVEIS, n) ? ajustar('mostra', NIVEIS[n]) : null,
   rever: i => { const r = recentes[i]; if (r) mostrar(r, cfg.segundos); },
@@ -169,7 +201,7 @@ ipcMain.handle('pedir', (e, nome, ...a) => { if (e.sender !== janela?.webContent
 // ------------------------------------------------------------ vida do app
 app.on('second-instance', abrir);
 app.on('window-all-closed', () => {}); // continua na bandeja
-app.on('before-quit', () => { saindo = true; motor.fechar(); });
+app.on('before-quit', () => { saindo = true; atalho?.solta(); motor.fechar(); });
 app.whenReady().then(async () => {
   lerCfg();
   bandeja = new Tray(icone().resize({ width: 16, height: 16 })); bandeja.setToolTip('PoE2 Overlay'); bandeja.on('click', abrir); menu();
@@ -177,9 +209,11 @@ app.whenReady().then(async () => {
   const temBuild = fs.existsSync(dados('personagem.xml'));
   if (temBuild && !fs.existsSync(dados('recentes.json'))) cfg.preparado = true; // quem ja usava a 0.1 nao repete a preparacao
   if (!process.argv.includes('--oculto') || !temBuild) abrir();
-  const u = require('koffi').load('user32.dll'); seq = u.func('uint32_t __stdcall GetClipboardSequenceNumber()'); ultimaSeq = seq(); // o que ja estava copiado nao conta
-  setInterval(olharCopia, 150);
-  if (temBuild) { if (cfg.fonte?.tipo === 'arquivo' && fs.existsSync(cfg.fonte.arquivo)) await conectarArquivo(cfg.fonte.arquivo); else await recarregar(); }
+  const u = require('koffi').load('user32.dll'); seq = u.func('uint32_t __stdcall GetClipboardSequenceNumber()'); ultimaSeq = seq();
+  atalho = criarAtalho({ user32: u, atalhos: globalShortcut, ler: () => clipboard.readText(), aoLer: t => typeof t === 'string' && t.length < 20000 && ehItem(t) ? item(t) : semItem(), aoFalhar: semItem }); atalho.usar(cfg.atalho);
+  // o que ja estava copiado nao conta
+  setInterval(olharCopia, 150); setInterval(() => atalho.olhar(cfg.ligado && !!cfg.atalho), 250);
+  if (temBuild) { if (cfg.fonte?.tipo === 'arquivo' && fs.existsSync(cfg.fonte.arquivo)) await conectarArquivo(cfg.fonte.arquivo); else await recarregar(); await tipar(); avisa(); }
   if (app.isPackaged && fs.existsSync(path.join(process.resourcesPath, 'app-update.yml'))) {
     const { autoUpdater } = require('electron-updater');
     atu = atualizador(autoUpdater, avisa); atu.procurar(); setInterval(() => atu.procurar(), 6 * 36e5);
