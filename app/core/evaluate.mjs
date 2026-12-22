@@ -1,0 +1,51 @@
+// From the engine's answer to the verdict the user reads. Fixed rules; nothing is estimated here.
+import { isPortuguese, translate } from '../translation/pt.mjs';
+import { TEXTS } from './texts.mjs';
+import { buildDetails } from './details.mjs';
+import { guideTip } from './guide.mjs';
+
+export const isItem = t => /^(Rarity|Raridade): /m.test(t) && /^-{4,}$/m.test(t);
+const pct = (d, a) => a > 0 ? Math.round((d / a - 1) * 1000) / 10 : null;
+
+export function judge(s, before, r, T, incomplete) {
+  const where = T.slotNames[s.jewel ? 'jewel' : s.slot] ?? s.slot;
+  if (s.error) return { score: -1, color: 'bad', title: T.none, warnings: [] };
+  const damage = pct(s.dps, before.dps), survival = pct(s.stats.TotalEHP, before.stats.TotalEHP), d = damage ?? 0, e = survival ?? 0, a = before.stats, b = s.stats;
+  const missing = ['Str', 'Dex', 'Int'].filter(k => b['Req' + k] > b[k] && !(a['Req' + k] > a[k])).map(k => T.missing(Math.ceil(b['Req' + k] - b[k]), T.attr[k]));
+  if (b.SpiritUnreserved < 0 && a.SpiritUnreserved >= 0) missing.push(T.missingSpirit);
+  if (r.requiredLevel > r.level) missing.unshift(T.level(r.requiredLevel));
+  const drops = ['FireResist', 'ColdResist', 'LightningResist'].filter(k => b[k] < 75 && b[k] < a[k]);
+  const risk = drops.filter(k => a[k] - b[k] >= 15 || b[k] < 0);
+  let v;
+  if (Math.abs(d) < 1 && Math.abs(e) < 1) v = [1, 'neutral', T.noDifference];
+  else if (d < 1 && e < 1) v = [0, 'bad', T.keepYours(where)];
+  else if (d > -1 && e > -1) v = [4, 'good', s.current ? T.swap(where) : T.free];
+  else if (d > 0 && d >= -2 * e) v = [3, 'good', T.forDamage(where)];
+  else if (e > 0 && e >= -2 * d) v = [3, 'good', T.forSurvival(where)];
+  else if (Math.min(d, e) <= -2 * Math.max(d, e)) v = [0, 'bad', T.keepYours(where)];
+  else v = [2, 'mixed', d > 0 ? T.onlyDamage : T.onlySurvival];
+  if (v[0] >= 3 && risk.length) v = [2, 'mixed', T.fixFirst];
+  if (v[0] >= 2 && missing.length) v = [1.5, 'mixed', T.notYet];
+  if (incomplete && v[1] === 'good') v[1] = 'mixed';
+  return { score: v[0], color: v[1], title: v[2], damage, survival, warnings: [...missing, ...drops.map(k => T.resDrops(T.res[k], b[k]))],
+    amounts: { damage: [before.dps, s.dps], survival: [a.TotalEHP, b.TotalEHP] }, details: buildDetails(before, s, T) };
+}
+
+export async function evaluate(engine, original, language = 'en', guide = null, withOthers = false) {
+  const T = TEXTS[language], text = original.replace(/\r/g, '');
+  if (!/^(Rarity|Raridade): /m.test(text)) throw new Error('LANGUAGE');
+  let en = text, leftOut = [], name;
+  if (isPortuguese(text)) { try { ({ text: en, warnings: leftOut, name } = translate(text)); } catch { throw new Error('UNKNOWN_ITEM'); } }
+  const hidden = /^(Unidentified|Não Identificado)$/m.test(text);
+  const r = await engine.request('item', { text: en, others: withOthers });
+  leftOut = [...leftOut, ...r.notCalculated];
+  const base = { type: 'item', text: en, piece: r.type, name: name ?? r.name, rarity: r.rarity, base: r.base === r.name ? null : r.base };
+  if (!r.results.length) return { ...base, color: 'neutral', title: T.notGear, sub: T.notGearSub, warnings: [], others: [] };
+  const l = r.results.map(s => ({ slot: s.slot, current: s.current ?? null, same: !!s.same, displaces: !!s.displaces, where: s.displaces ? T.insteadOfShield : T.slotNames[s.jewel ? 'jewel' : s.slot] ?? s.slot, ...judge(s, r.before, r, T, leftOut.length > 0 || hidden) }));
+  const sum = x => (x.damage ?? 0) + (x.survival ?? 0);
+  l.sort((a, b) => a.displaces - b.displaces || b.score - a.score || sum(b) - sum(a));
+  base.guide = guideTip(guide, { name: r.name, rarity: r.rarity, text: en, slot: l[0].slot.replace(/^(Weapon \d) .+$/, '$1'), jewel: !!r.results[0].jewel }, T);
+  const [m, ...others] = l, same = !hidden && l.find(x => x.same || (!leftOut.length && x.current === r.name && !x.damage && !x.survival && !x.warnings.length));
+  if (same) return { ...base, ...same, color: 'neutral', title: T.equipped, warnings: [], others: [] };
+  return { ...base, ...m, warnings: [...m.warnings, ...(hidden ? [T.hidden] : leftOut.length ? [T.incomplete] : []), ...(r.before.dps > 0 ? [] : [T.noDamage])], leftOut, others: others.slice(0, 2).map(({ where, current, damage, survival, color }) => ({ where, current, damage, survival, color })) };
+}

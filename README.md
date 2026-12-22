@@ -1,51 +1,51 @@
 # PoE2 Overlay
 
-Copie um item no Path of Exile 2 com **Ctrl+C** e veja na hora se vale a pena trocar o seu.
+Copy an item in Path of Exile 2 with **Ctrl+C** and see right away if it is worth swapping yours.
 
-- Funciona com qualquer classe, com o jogo em português ou inglês.
-- Mostra o que muda no **dano** e na **sobrevivência** do seu personagem.
-- Simples por padrão. Em **Item info** você escolhe o que aparece: vida, resistências, armadura, maior golpe que você aguenta, crítico, regeneração e mais.
-- Aceita uma **build guia** (arquivo `.build`, link ou código) e avisa quando um item combina com ela. A aba **Comparar** mede cada item da guia no seu personagem e mostra o que melhorar primeiro.
-- Não precisa instalar mais nada. O app abre em inglês; o português fica no seletor de idioma no alto da primeira tela.
+- Works with any class, with the game in English or Portuguese.
+- Shows what changes in your character's **damage** and **survival**.
+- Simple by default. In **Item info** you pick what shows up: life, resistances, armour, biggest hit you can take, crit, regeneration and more.
+- Takes a **guide build** (`.build` file, link or code) and tells you when an item fits it. The **Compare** tab measures each guide item on your character and shows what to improve first.
+- Nothing else to install. The app opens in English; Portuguese is in the language picker at the top of the first screen.
 
-## Como usar
-1. Baixe o instalador em [Releases](https://github.com/ccbarbosa5/poe2-overlay/releases/latest) e abra. Se o Windows mostrar "O Windows protegeu o computador", é porque o app não tem assinatura digital: clique em **Mais informações** e em **Executar assim mesmo**.
-2. Conecte seu personagem. O app mostra o passo a passo de três formas: [poe.ninja](https://poe.ninja/account) (entre com a sua conta do Path of Exile no site, abra **POE 2 Characters**, clique no seu personagem e copie o código), Path of Building 2 ou um link ou código que você já tem.
-3. No jogo, em modo **janela sem bordas**, passe o mouse em um item e aperte **Ctrl+C**. Prefere outra tecla? Troque em **Ajustes**.
+## How to use
+1. Download the installer from [Releases](https://github.com/ccbarbosa5/poe2-overlay/releases/latest) and open it. If Windows shows "Windows protected your PC", that is because the app is not digitally signed: click **More info**, then **Run anyway**.
+2. Connect your character. The app walks you through three ways: [poe.ninja](https://poe.ninja/account) (sign in on the site with your Path of Exile account, open **POE 2 Characters**, click your character and copy the code), Path of Building 2, or a link or code you already have.
+3. In the game, in **borderless windowed** mode, hover an item and press **Ctrl+C**. Prefer another key? Change it in **Settings**.
 
-**Equipou o item que acabou de olhar?** Aperte **Alt+E** no jogo (ou clique em **Equipei este item** no app). Os próximos itens já são comparados com ele, sem salvar o personagem de novo. Apertar outra vez desfaz. O atalho pode ser trocado em **Ajustes**.
+**Equipped the item you just checked?** Press **Alt+E** in the game (or click **I equipped this** in the app). The next items are compared with it, without saving your character again. Press it once more to undo. You can change the shortcut in **Settings**.
 
-**Subiu de nível, mudou passivas ou gemas?** Isso o atalho não pega: clique em **Atualizar equipamento**. Se você colar uma vez o link da página do seu personagem no poe.ninja, esse botão passa a abrir direto nela.
+**Leveled up, changed passives or gems?** The shortcut does not cover that: click **Update gear**. If you paste the link to your character's poe.ninja page once, that button opens it directly.
 
-O veredito está atrapalhando a tela? Em **Ajustes**, clique em **Mover** e arraste para onde quiser.
+Is the verdict in the way? In **Settings**, click **Move** and drag it wherever you like.
 
-Para usar outro personagem, clique em **Trocar de personagem**. Quem usa o Path of Building (PoE2) pode escolher a build salva: o app acompanha o arquivo.
+To use another character, click **Change character**. If you use Path of Building (PoE2), you can pick the saved build: the app follows the file.
 
-O app procura versões novas sozinho. Em **Ajustes**, o botão **Atualizar agora** aparece quando há uma pronta.
+The app checks for new versions by itself. In **Settings**, the **Update now** button appears when one is ready.
 
-## Limites
-- A lista pública do poe.ninja só mostra personagens de nível alto. Abaixo disso, conecte sua conta no site: o personagem aparece no seu perfil, que começa público e pode ser mudado nas configurações de lá. Se preferir não conectar, use o Path of Building.
-- O app mede uma habilidade principal por vez, ou a soma dos lacaios. Confira em **Personagem** se a escolhida é a sua.
-- O código da build não diz qual é o seu Spectre. Se você usa um, escolha em **Personagem**.
-- A build guia não substitui o personagem: os itens são sempre comparados com o que você usa hoje.
-- A aba **Comparar** mede um item por vez, só equipamento: não compara passivas nem gemas. Item único da guia é medido com valores médios.
-- Não avalia o preço do item.
-- Atributo que o cálculo não conhece vira aviso.
+## Limits
+- The public list on poe.ninja only shows high-level characters. Below that, connect your account on the site: your character appears on your profile, which starts public and can be changed in the settings there. If you would rather not connect it, use Path of Building.
+- The app measures one main skill at a time, or the sum of your minions. Check in **Character** that the right one is selected.
+- The build code does not say which Spectre you use. If you have one, pick it in **Character**.
+- The guide build does not replace your character: items are always compared with what you wear today.
+- The **Compare** tab measures one item at a time, gear only: it does not compare passives or gems. Unique items from the guide are measured with average values.
+- It does not price items.
+- A stat the engine does not know becomes a warning.
 
-## Privacidade
-O nome do personagem vem do registro que o próprio jogo grava (`logs/Client.txt`). O app usa só as linhas de nível para achar o nome, no seu computador, e não guarda mais nada desse arquivo.
+## Privacy
+Your character's name comes from the log the game itself writes (`logs/Client.txt`). The app only uses the level-up lines to find the name, on your computer, and keeps nothing else from that file.
 
-Seu personagem fica no seu computador. O app lê o que você copia para reconhecer itens, e não envia isso a ninguém. A internet só é usada para abrir um link de build que você colar e para procurar versão nova. Ele não lê a memória do jogo e não clica em nada. Só se você escolher um atalho próprio, o app envia **um Ctrl+C ao jogo a cada aperto seu**, com o jogo na frente, e deixa de acompanhar a área de transferência. Sem atalho próprio, ele não envia tecla nenhuma. O atalho **Equipei este item** só avisa o app: nada vai para o jogo.
+Your character stays on your computer. The app reads what you copy to recognise items, and sends it to no one. The internet is only used to open a build link you paste and to check for new versions. It does not read the game's memory and does not click anything. Only if you choose a custom shortcut does the app send **one Ctrl+C to the game per press**, with the game in front, and it stops following the clipboard. Without a custom shortcut it sends no keys at all. The **I equipped this** shortcut only tells the app: nothing goes to the game.
 
-## Desenvolvimento
-Requer Node 24 e o Path of Building Community (PoE2) instalado, de onde o motor é copiado.
+## Development
+Requires Node 24 and Path of Building Community (PoE2) installed, which the engine is copied from.
 
 ```
 npm install
-npm run motor
+npm run engine
 npm test
 npm start
 npm run dist
 ```
 
-O cálculo usa o [Path of Building Community (PoE2)](https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2). Veja [LICENCAS.md](LICENCAS.md). Este projeto não é afiliado à Grinding Gear Games.
+The math uses [Path of Building Community (PoE2)](https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2). See [LICENSES.md](LICENSES.md). This project is not affiliated with Grinding Gear Games.

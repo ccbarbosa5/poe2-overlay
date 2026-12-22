@@ -1,0 +1,52 @@
+import test, { after } from 'node:test'; import assert from 'node:assert/strict'; import path from 'node:path'; import zlib from 'node:zlib';
+import { Engine } from '../app/core/engine.mjs'; import { importBuild, rawLink } from '../app/core/import.mjs'; import { evaluate, judge, isItem } from '../app/core/evaluate.mjs'; import { TEXTS } from '../app/core/texts.mjs';
+import { readGuide, guideTip } from '../app/core/guide.mjs'; import { LEVELS, OPTIONS, GROUPS, levelOf } from '../app/core/details.mjs';
+import { BUILDS, RING, RING_PT } from './builds.mjs';
+const R = path.resolve(import.meta.dirname, '..'), m = new Engine({ pob: path.join(R, 'resources/pob'), folder: path.join(R, 'app/engine') }), xml = BUILDS[0].xml;
+const code = zlib.deflateSync(xml).toString('base64').replaceAll('+', '-').replaceAll('/', '_');
+after(() => m.close());
+test('code and link become the build', async () => {
+  assert.equal(await importBuild(code), xml);
+  let url; assert.equal(await importBuild('https://pobb.in/abc-1', async u => { url = u; return new Response(code); }), xml); assert.equal(url, 'https://pobb.in/pob/abc-1');
+  assert.equal(rawLink('https://poe.ninja/poe2/pob/1a2b'), 'https://poe.ninja/poe2/pob/raw/1a2b'); assert.equal(rawLink('https://pobb.in.scam.com/x'), null);
+});
+test('import errors have their own code', async () => {
+  const f = (t, c, b) => assert.rejects(importBuild(t, b), { code: c });
+  await f('', 'EMPTY'); await f('banana', 'INVALID_CODE'); await f('https://example.com/x', 'UNKNOWN_LINK'); await f(zlib.deflateSync('<PathOfBuilding><Build /></PathOfBuilding>').toString('base64'), 'POE1');
+  await f('https://pobb.in/x', 'LINK_NOT_FOUND', async () => new Response('', { status: 404 })); await f('https://pobb.in/x', 'OFFLINE', async () => { throw new Error('x'); });
+});
+test('recognises an item and ignores plain text', () => {
+  assert.ok(isItem(RING) && isItem(RING_PT)); assert.ok(!isItem('hi, how are you?'));
+});
+test('Portuguese and English give the same result for the same stats', async () => {
+  await m.request('load', { xml });
+  const en = RING.replace(/Adds.*\n.*Lightning Damage\n/, ''), a = await evaluate(m, en, 'en'), b = await evaluate(m, RING_PT, 'pt');
+  assert.deepEqual(b.leftOut, []); assert.equal(a.survival, b.survival); assert.equal(b.color, 'good'); assert.equal(b.title, TEXTS.pt.free); assert.equal(a.title, TEXTS.en.free);
+});
+test('what was not calculated shows as a warning and removes the green', async () => {
+  const x = await evaluate(m, RING + '\nStat that does not exist 5', 'pt'); assert.equal(x.color, 'mixed'); assert.ok(x.warnings.includes(TEXTS.pt.incomplete));
+});
+test('verdict rules', () => {
+  const st = o => ({ TotalEHP: 1000, FireResist: 75, ColdResist: 75, LightningResist: 75, Str: 50, Dex: 50, Int: 50, ReqStr: 0, ReqDex: 0, ReqInt: 0, SpiritUnreserved: 0, Life: 100, EnergyShield: 0, ...o });
+  const j = (dps, o = {}, r = {}) => judge({ slot: 'Helmet', current: 'Old', dps, stats: st(o) }, { dps: 100, stats: st() }, { requiredLevel: 1, level: 10, ...r }, TEXTS.pt, false);
+  assert.equal(j(120).color, 'good'); assert.equal(j(120).title, 'Troque o capacete'); assert.equal(j(80).color, 'bad'); assert.equal(j(100).color, 'neutral');
+  assert.equal(j(120, { FireResist: 40 }).title, TEXTS.pt.fixFirst); assert.equal(j(120, { ReqStr: 60 }).title, TEXTS.pt.notYet); assert.equal(j(120, {}, { requiredLevel: 20 }).title, TEXTS.pt.notYet);
+  assert.equal(j(110, { TotalEHP: 920 }).title, TEXTS.pt.onlyDamage); assert.equal(j(110, { TotalEHP: 700 }).color, 'bad');
+});
+test('details: only what changes, with the engine\'s numbers', async () => {
+  const before = await m.request('load', { xml }), x = await evaluate(m, RING, 'en');
+  const life = x.details.life.find(l => l.name === 'Life'); assert.equal(life.from, Math.round(before.stats.Life)); assert.ok(life.to >= life.from + 80);
+  assert.deepEqual(x.details.resist.map(l => [l.name, l.to - l.from]), [['Fire', 25], ['Cold', 30]]); assert.ok(x.details.hits.length && x.details.offence.some(l => l.name === 'Damage per hit')); assert.ok(!x.details.attributes);
+  assert.equal(Math.round((x.amounts.survival[1] / x.amounts.survival[0] - 1) * 1000) / 10, x.survival);
+  for (const T of Object.values(TEXTS)) { assert.deepEqual(Object.keys(T.group).sort(), [...OPTIONS].sort()); for (const [k] of Object.values(GROUPS).flat()) assert.ok(T.stat[k], k); }
+  for (const n of Object.keys(LEVELS)) assert.equal(levelOf([...LEVELS[n]].reverse()), n); assert.equal(levelOf(['damage']), null);
+});
+test('guide build from a .build file and from a code', async () => {
+  const T = TEXTS.en, g = await readGuide(JSON.stringify({ name: 'Mine', passives: [], inventory_slots: [{ inventory_id: 'Ring1', additional_text: '<m>{<b>{Dusk Band, Ruby Ring}\n+99 to maximum Life\n+12% to Cold Resistance}' }, { inventory_id: 'Boots1', unique_name: 'Bones of Ullr' }, { inventory_id: 'Weapon2', additional_text: 'Swap' }, { inventory_id: 'Flask1', unique_name: 'X' }] }));
+  assert.deepEqual(g.items.map(i => i.slot), ['Ring', 'Boots']); await m.request('load', { xml });
+  assert.equal((await evaluate(m, RING, 'en', g)).guide, T.guideStats('maximum Life, Cold Resistance')); assert.equal((await evaluate(m, RING, 'en')).guide, null);
+  assert.equal(guideTip(g, { name: 'Bones of Ullr, Lattice Sandals', rarity: 'UNIQUE', slot: 'Boots', text: '' }, T), T.guideHasItem); assert.equal(guideTip(g, { name: 'Y', rarity: 'RARE', slot: 'Boots', text: '+5 to x' }, T), T.guideOther('Bones of Ullr'));
+  const h = await readGuide(code); assert.equal(h.name, 'Ranger'); assert.deepEqual(h.items.map(i => [i.slot, i.name]), [['Weapon', 'Test']]);
+  await assert.rejects(readGuide('{"a":1}'), { code: 'INVALID_GUIDE' }); await assert.rejects(readGuide('{bad'), { code: 'INVALID_GUIDE' });
+});
+test('both languages have the same texts', () => { const k = (o, p = '') => Object.entries(o).flatMap(([a, v]) => typeof v === 'object' ? k(v, p + a + '.') : [p + a]); assert.deepEqual(k(TEXTS.en).sort(), k(TEXTS.pt).sort()); });

@@ -1,0 +1,264 @@
+import { app, BrowserWindow, globalShortcut, Tray, Menu, ipcMain, clipboard, shell, dialog, screen, nativeImage } from 'electron';
+import { createRequire } from 'node:module';
+import fs from 'node:fs';
+import path from 'node:path';
+import { Engine } from './core/engine.mjs';
+import { importBuild, validate, pobBuilds, ninjaPage, Failure } from './core/import.mjs';
+import { evaluate, isItem } from './core/evaluate.mjs';
+import { OPTIONS, LEVELS, levelOf } from './core/details.mjs';
+import { readGuide } from './core/guide.mjs';
+import { nameInGame } from './core/game.mjs';
+import { compare } from './core/compare.mjs';
+import { validShortcut, createShortcut, createNotifyKey } from './core/shortcut.mjs';
+import { WIDTH, overlayCorner, positionOf } from './core/position.mjs';
+import { createUpdater } from './core/update.mjs';
+import { migrate, OLD_HIDDEN } from './core/migrate.mjs';
+import { TEXTS, forScreen } from './core/texts.mjs';
+
+const require = createRequire(import.meta.url), HERE = import.meta.dirname;
+if (process.env.POE2_OVERLAY_DATA) app.setPath('userData', process.env.POE2_OVERLAY_DATA); // tests
+if (!app.requestSingleInstanceLock()) app.exit(0);
+app.setAppUserModelId('app.poe2overlay');
+
+// ------------------------------------------------------------ settings
+const data = (...p) => path.join(app.getPath('userData'), ...p);
+const DEFAULTS = { language: 'en', shown: LEVELS.simple, setupDone: false, hints: 0, enabled: true, seconds: 10, scenario: 'boss', mainSkill: null, spectre: null, source: null, when: null, noticed: false, name: '', nameFrom: null, page: null, shortcut: null, equipShortcut: 'Alt+E', pos: null };
+let cfg = { ...DEFAULTS }, build = null, guide = null, recent = [], sample = null, guideError = null, savedPage = null, moving = false, comp = null, compN = 0, undo = null, measuring = 0, status = 'empty', error = null, requestId = 0, updater = null, quitting = false, listed = new Set();
+const readCfg = () => { try { cfg = { ...DEFAULTS, ...JSON.parse(fs.readFileSync(data('settings.json'), 'utf8')) }; } catch {} if (!(cfg.language in TEXTS)) cfg.language = 'en'; cfg.shown = Array.isArray(cfg.shown) ? OPTIONS.filter(o => cfg.shown.includes(o)) : LEVELS.simple; guide = readJson('guide.json', null); recent = readJson('recent.json', []); };
+const readJson = (n, d) => { try { return JSON.parse(fs.readFileSync(data(n), 'utf8')) ?? d; } catch { return d; } };
+const write = (name, t) => { fs.mkdirSync(app.getPath('userData'), { recursive: true }); fs.writeFileSync(data(name + '.tmp'), t); fs.renameSync(data(name + '.tmp'), data(name)); };
+const LOGIN = { args: ['--hidden'] };
+const saveCfg = () => write('settings.json', JSON.stringify(cfg, null, 1));
+const T = () => TEXTS[cfg.language];
+const message = e => T().errors[e.code ?? String(e.message).match(/^[A-Z_0-9]+/)?.[0]] ?? T().errors.ENGINE;
+
+// ------------------------------------------------------------ engine
+const resources = app.isPackaged ? process.resourcesPath : path.join(HERE, '..', 'resources');
+const engine = new Engine({ pob: path.join(resources, 'pob'), folder: app.isPackaged ? path.join(resources, 'engine') : path.join(HERE, 'engine'), koffi: require.resolve('koffi') });
+let queue = Promise.resolve();
+const enqueue = f => { const p = queue.then(f); queue = p.catch(() => {}); return p; };
+const state = () => ({ status, error, guideError, savedPage, moving, build, cfg, guide, recent, sample, comp, undo: !!undo, options: OPTIONS, level: levelOf(cfg.shown), levels: Object.keys(LEVELS), texts: forScreen(T()), update: updater?.state ?? null, version: app.getVersion(), startup: app.isPackaged && app.getLoginItemSettings(LOGIN).openAtLogin, packaged: app.isPackaged });
+const notify = () => { mainWindow?.webContents.send('state', state()); menu(); };
+
+const invalidate = () => { sample = comp = null; compN++; }; // what was measured is no longer valid
+// Loads a build; only replaces the one in use if the new one works
+const saveRecent = l => { recent = l; write('recent.json', JSON.stringify(l)); };
+async function load(xml, source, keep = false) {
+  const before = status, className = build?.className; status = 'reading'; error = savedPage = null; notify();
+  try {
+    const choice = keep ? { mainSkill: cfg.mainSkill, spectre: cfg.spectre } : { mainSkill: null, spectre: null };
+    build = await enqueue(() => engine.request('load', { xml, scenario: cfg.scenario, ...choice }));
+    Object.assign(cfg, { mainSkill: choice.mainSkill ? build.mainSkill : null, spectre: choice.spectre });
+    if (className && className !== build.className) Object.assign(cfg, { name: '', nameFrom: null, page: null }); // pasted another character
+    if (source?.type === 'file' && (!cfg.name || cfg.source?.file !== source.file)) cfg.name = path.basename(source.file, path.extname(source.file)).slice(0, 40);
+    if (source) { undo = null; write('character.xml', xml); cfg.source = source; cfg.when = Date.now(); }
+    if (source || mustRecalc) saveRecent([]); mustRecalc = false; invalidate(); // the old verdicts were against other gear
+    saveCfg(); watchBuild(); status = 'ready';
+  } catch (e) {
+    status = before === 'ready' ? 'ready' : 'empty'; error = message(e);
+    if (before === 'ready') await enqueue(() => engine.request('load', { xml: fs.readFileSync(data('character.xml'), 'utf8'), scenario: cfg.scenario, mainSkill: cfg.mainSkill, spectre: cfg.spectre })).then(b => { build = b; }, () => {});
+  }
+  notify(); if (status === 'ready') findName();
+}
+// Character name: comes from the game's log, unless the user typed another one
+async function findName() {
+  if (!build || cfg.nameFrom === 'user') return; const b = build, n = await nameInGame(b, process.env.POE2_OVERLAY_LOG ? [process.env.POE2_OVERLAY_LOG] : undefined).catch(() => null);
+  if (!n || b !== build || cfg.nameFrom === 'user') return;
+  Object.assign(cfg, { name: n, nameFrom: 'game' }); saveCfg(); notify();
+}
+const reload = () => { let x; try { x = fs.readFileSync(data('character.xml'), 'utf8'); } catch { return; } return load(x, null, true); };
+const connect = async text => { const p = ninjaPage(text); if (p) { Object.assign(cfg, { name: p.name, nameFrom: null, page: p.url }); error = null; savedPage = p.name; saveCfg(); return notify(); }
+  try { error = savedPage = null; const xml = await importBuild(text); await load(xml, { type: 'code' }, true); } catch (e) { error = message(e); notify(); } };
+const connectFile = async (file, keep = true) => { let xml; try { xml = validate(fs.readFileSync(file, 'utf8')); } catch (e) { error = e instanceof Failure ? message(e) : T().errors.FILE; return notify(); } await load(xml, { type: 'file', file }, keep); };
+let watched = null, mustRecalc = false;
+// "I equipped this": puts the recent item in the stored build, without going through poe.ninja. The same shortcut undoes it.
+async function swapXml(xml) { build = await enqueue(() => engine.request('load', { xml, scenario: cfg.scenario, mainSkill: cfg.mainSkill, spectre: cfg.spectre })); write('character.xml', xml); invalidate(); }
+async function equip(i = 0) {
+  const r = recent[i]; if (status !== 'ready' || measuring || !r?.text || r.same || r.justEquipped) return;
+  const xml = fs.readFileSync(data('character.xml'), 'utf8'), previous = { xml, recent, when: cfg.when }; measuring++;
+  try {
+    const next = (await enqueue(() => engine.request('equip', { text: r.text, slot: r.slot }))).xml; await swapXml(validate(next));
+    undo = previous; cfg.when = Date.now(); saveCfg(); saveRecent([{ ...r, justEquipped: true }]); notify();
+    display({ type: 'notice', color: 'good', title: T().equippedMsg(r.name.split(', ')[0]), sub: T().equippedMsgSub(cfg.equipShortcut) }, 5);
+  } catch { await enqueue(() => engine.request('load', { xml, scenario: cfg.scenario, mainSkill: cfg.mainSkill, spectre: cfg.spectre })).then(b => { build = b; }, () => {}); notify(); display({ type: 'notice', color: 'bad', title: T().equipFailed }, 5); } finally { measuring--; }
+}
+async function unequip() {
+  if (!undo || measuring) return; const d = undo; measuring++;
+  try { await swapXml(d.xml); undo = null; cfg.when = d.when; saveCfg(); saveRecent(d.recent); notify(); display({ type: 'notice', title: T().undone }, 4); } catch (e) { error = message(e); notify(); } finally { measuring--; }
+}
+const equipPressed = () => undo && recent[0]?.justEquipped ? unequip() : equip(0);
+async function compareGuide() {
+  if (status !== 'ready' || comp || !guide?.items?.length) return; const n = compN;
+  comp = { done: 0, total: guide.items.length }; notify();
+  try {
+    const r = await compare((op, d) => enqueue(() => { if (n !== compN) throw new Error('STOPPED'); return engine.request(op, d); }), guide, cfg.language, (done, total) => { if (n !== compN) return false; comp = { done, total }; notify(); });
+    if (r && n === compN) { comp = r; notify(); }
+  } catch (e) { if (n === compN) { comp = { failed: true, places: [], improve: [] }; if (/^ENGINE/.test(e.message)) await enqueue(() => engine.request('load', { xml: fs.readFileSync(data('character.xml'), 'utf8'), scenario: cfg.scenario, mainSkill: cfg.mainSkill, spectre: cfg.spectre })).catch(() => {}); notify(); } }
+}
+async function forget() { // "Change character": deletes only what the app stored about it
+  cfg = { ...cfg, mainSkill: null, spectre: null, source: null, when: null, setupDone: false, name: '', nameFrom: null, page: null }; watchBuild(); saveCfg(); saveRecent([]);
+  fs.rmSync(data('character.xml'), { force: true }); build = error = undo = null; invalidate(); status = 'empty'; requestId++; notify();
+}
+async function setGuide(text) { try { guideError = null; const g = await readGuide(text); await tagTypes(g); write('guide.json', JSON.stringify(g)); guide = g; invalidate(); } catch (e) { guideError = message(e); } notify(); }
+async function tagTypes(g = guide) { // type of each guide item, to pick its picture
+  const l = g?.items?.filter(i => i.piece === undefined) ?? []; if (!l.length) return;
+  try { const { types } = await enqueue(() => engine.request('types', { bases: l.map(i => i.base ?? i.name.split(', ')[1] ?? '') })); l.forEach((i, n) => { i.piece = types[n] || null; }); if (g === guide) write('guide.json', JSON.stringify(g)); } catch {} // without the type, the slot's picture is used
+}
+async function prepareSample() { // options preview: a real item, measured on the user's character
+  if (status !== 'ready') return null;
+  sample ??= await enqueue(() => evaluate(engine, EXAMPLE, cfg.language, guide, cfg.shown.includes('others'))).catch(() => null); notify();
+}
+function watchBuild() { // build saved in PoB2: follows the file
+  const next = cfg.source?.type === 'file' ? cfg.source.file : null;
+  if (next === watched) return;
+  if (watched) fs.unwatchFile(watched);
+  watched = next;
+  if (next) fs.watchFile(next, { interval: 2000 }, (a, b) => { if (a.mtimeMs && a.mtimeMs !== b.mtimeMs) setTimeout(() => connectFile(next), 500); });
+}
+
+// ------------------------------------------------------------ copied item
+async function item(text, example = false) {
+  const n = ++requestId;
+  if (status === 'empty') return display({ type: 'notice', title: T().errors.NO_BUILD }, 5);
+  display({ type: 'calculating', title: T().calculating }, 60); measuring++;
+  try {
+    const r = await enqueue(() => n === requestId ? evaluate(engine, text, cfg.language, guide, cfg.shown.includes('others')) : null); // only the last item matters
+    if (!r || n !== requestId) return;
+    const hint = !example && cfg.setupDone && cfg.hints < 5 && levelOf(cfg.shown) === 'simple'; if (hint) { cfg.hints++; saveCfg(); }
+    display({ ...r, hint, hotkey: example ? null : hotkeyFor(r) }, cfg.seconds);
+    if (r.slot && !example) { saveRecent([r, ...recent.filter(x => x.name !== r.name)].slice(0, 4)); notify(); }
+  } catch (e) {
+    if (/^ENGINE/.test(e.message)) { display({ type: 'notice', title: message(e) }, 5); await reload(); } // restarts the engine for the next item
+    else if (n === requestId) display({ type: 'notice', title: message(e) }, 5);
+  } finally { measuring--; }
+}
+const hotkeyFor = r => r.slot && !r.same && !r.justEquipped && r.color !== 'bad' ? cfg.equipShortcut : null;
+let seq = null, lastSeq = 0, shortcut = null, equipKey = null;
+const noItem = () => display({ type: 'notice', title: T().noItem }, 3);
+async function watchCopy() { // only opens the clipboard when it changes
+  const s = seq(); if (s === lastSeq) return; lastSeq = s; if (cfg.shortcut) return; // with a custom shortcut, the app reads only when the user presses it
+  let t; try { t = await clipboard.readText(); } catch { return; }
+  if (typeof t !== 'string' || !t || t.length > 20000 || s !== lastSeq) return;
+  if (cfg.enabled && isItem(t)) item(t);
+}
+
+// ------------------------------------------------------------ windows
+let mainWindow, overlay, tray, hideTimer;
+const web = { preload: path.join(HERE, 'ui', 'bridge.cjs'), contextIsolation: true, sandbox: true, nodeIntegration: false };
+const icon = () => nativeImage.createFromPath(path.join(HERE, 'ui', 'icon.png'));
+function lockDown(w) { w.webContents.setWindowOpenHandler(() => ({ action: 'deny' })); w.webContents.on('will-navigate', e => e.preventDefault()); }
+const size = () => { const a = screen.getPrimaryDisplay().workAreaSize, z = Math.min(1, a.width / 1220, a.height / 780); return { width: Math.round(1200 * z), height: Math.round(760 * z), z }; };
+function open() {
+  if (mainWindow) { if (mainWindow.isMinimized()) mainWindow.restore(); mainWindow.show(); return mainWindow.focus(); }
+  mainWindow = new BrowserWindow({ ...size(), resizable: false, maximizable: false, fullscreenable: false, frame: false, show: false, backgroundColor: '#08090b', title: 'PoE2 Overlay', icon: icon(), autoHideMenuBar: true, webPreferences: web });
+  mainWindow.removeMenu(); lockDown(mainWindow); mainWindow.loadFile(path.join(HERE, 'ui', 'home.html'));
+  mainWindow.webContents.on('did-finish-load', () => mainWindow?.webContents.setZoomFactor(size().z));
+  mainWindow.once('ready-to-show', () => mainWindow?.show());
+  mainWindow.on('closed', () => {
+    mainWindow = null; move(false);
+    if (!quitting && !cfg.noticed && status === 'ready') { cfg.noticed = true; saveCfg(); tray.displayBalloon({ title: T().tray.notice, content: T().tray.noticeSub.replace('{}', cfg.shortcut ?? 'Ctrl+C'), iconType: 'info' }); }
+  });
+}
+function createOverlay() {
+  overlay = new BrowserWindow({ width: 440, height: 300, show: false, frame: false, transparent: true, resizable: false, focusable: false, skipTaskbar: true, hasShadow: false, webPreferences: { ...web, backgroundThrottling: false } });
+  overlay.setAlwaysOnTop(true, 'screen-saver'); overlay.setIgnoreMouseEvents(true); lockDown(overlay);
+  return overlay.loadFile(path.join(HERE, 'ui', 'overlay.html'));
+}
+function display(r, seconds) {
+  if (!overlay || overlay.isDestroyed() || moving) return;
+  overlay.webContents.send('result', r, forScreen(T()), cfg.shown);
+  clearTimeout(hideTimer); hideTimer = setTimeout(() => overlay.hide(), seconds * 1000);
+}
+ipcMain.on('height', (e, h) => {
+  if (e.sender !== overlay?.webContents || !(h > 0 && h < 2000)) return;
+  const a = screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).bounds;
+  overlay.setBounds({ ...overlayCorner(a, cfg.pos, Math.ceil(h)), width: WIDTH, height: Math.ceil(h) });
+  if (!overlay.isVisible()) overlay.showInactive();
+  overlay.moveTop();
+});
+// Move: the frame accepts the mouse only while the user picks the place
+function move(yes) {
+  if (yes === moving || !overlay || overlay.isDestroyed()) return;
+  clearTimeout(hideTimer); moving = yes; overlay.setIgnoreMouseEvents(!yes);
+  if (yes) overlay.webContents.send('move', recent[0] ?? sample ?? { type: 'notice', title: T().ui.moveExample }, forScreen(T()), cfg.shown); else overlay.hide();
+  notify();
+}
+const screenOf = b => screen.getDisplayMatching(b).bounds;
+let grabbed = null;
+ipcMain.on('drag', (e, action, x, y) => {
+  if (e.sender !== overlay?.webContents || !moving) return;
+  if (action === 'grab') grabbed = overlay.getBounds();
+  else if (action === 'drag' && grabbed && Number.isFinite(x) && Number.isFinite(y)) overlay.setBounds({ x: Math.round(grabbed.x + x), y: Math.round(grabbed.y + y), width: WIDTH, height: grabbed.height });
+  else if (action === 'released') { grabbed = null; const b = overlay.getBounds(), a = screenOf(b); cfg.pos = positionOf(b, a); overlay.setBounds({ ...overlayCorner(a, cfg.pos, b.height), width: WIDTH, height: b.height }); saveCfg(); notify(); }
+  else if (action === 'reset') { cfg.pos = null; const b = overlay.getBounds(); overlay.setBounds({ ...overlayCorner(screenOf(b), null, b.height), width: WIDTH, height: b.height }); saveCfg(); notify(); }
+  else if (action === 'ready') move(false);
+});
+function openTab(tab) { const w = mainWindow.webContents, f = () => w.send('goTo', tab); w.isLoading() ? w.once('did-finish-load', f) : f(); }
+let lastMenu;
+function menu() {
+  if (!tray) return;
+  const b = T().tray, key = cfg.language + cfg.enabled; if (key === lastMenu) return; lastMenu = key;
+  tray.setContextMenu(Menu.buildFromTemplate([{ label: b.open, click: () => open() }, { label: b.info, click: () => { open(); openTab('info'); } }, { label: cfg.enabled ? b.pause : b.resume, click: () => setOption('enabled', !cfg.enabled) }, { type: 'separator' }, { label: b.quit, click: () => app.quit() }]));
+}
+
+// ------------------------------------------------------------ requests from the screens
+const RULES = { name: v => typeof v === 'string' && v.length <= 40, setupDone: v => v === true, shown: v => Array.isArray(v) && v.every(x => OPTIONS.includes(x)), language: v => v in TEXTS, enabled: v => typeof v === 'boolean', seconds: v => [5, 10, 15, 20].includes(v), scenario: v => ['boss', 'maps'].includes(v), mainSkill: v => build?.skills.some(h => h.key === v), spectre: v => typeof v === 'string' && v.length < 200 };
+async function setOption(k, v) {
+  if (k === 'startup') { if (app.isPackaged) app.setLoginItemSettings({ openAtLogin: !!v, ...LOGIN }); return notify(); }
+  if (k === 'equipShortcut') {
+    if (!validShortcut(v) || v === 'Ctrl+C') return;
+    if (v === cfg.shortcut || !shortcut.free(v)) { error = T().errors.SHORTCUT; return notify(); }
+    error = null; cfg.equipShortcut = v; equipKey.use(v); saveCfg(); return notify();
+  }
+  if (k === 'shortcut') { // null goes back to the game's Ctrl+C
+    if (v !== null && !validShortcut(v)) return; if (v === 'Ctrl+C') v = null;
+    if (v && (v === cfg.equipShortcut || !shortcut.free(v))) { error = T().errors.SHORTCUT; return notify(); }
+    error = null; cfg.shortcut = v; shortcut.use(v); lastSeq = seq(); saveCfg(); return notify();
+  }
+  if (!RULES[k]?.(v)) return;
+  cfg[k] = k === 'shown' ? OPTIONS.filter(o => v.includes(o)) : v; if (k === 'name') { cfg.nameFrom = v ? 'user' : null; if (!v) findName(); } if (k === 'language') { saveRecent([]); undo = null; invalidate(); } saveCfg(); notify();
+  if (['scenario', 'mainSkill', 'spectre'].includes(k)) { mustRecalc = true; await reload(); }
+}
+const EXAMPLE = 'Item Class: Rings\nRarity: Rare\nExample Ring\nRuby Ring\n--------\nItem Level: 60\n--------\n+25% to Fire Resistance (implicit)\n--------\n+80 to maximum Life\n+30% to Cold Resistance\n+30% to Lightning Resistance';
+const REQUESTS = {
+  state, setOption, connect: t => typeof t === 'string' && t.length < 2e6 ? connect(t) : null,
+  check: () => updater?.check(), updateNow: () => updater?.install(),
+  clearErrors: () => { error = guideError = savedPage = null; notify(); },
+  ninja: () => shell.openExternal('https://poe.ninja/account'), page: () => cfg.page && shell.openExternal(cfg.page), move: v => move(v === true),
+  example: () => item(EXAMPLE, true), preview: prepareSample, forget, compare: compareGuide, equip: i => Number.isInteger(i) ? equip(i) : null, unequip,
+  level: n => Object.hasOwn(LEVELS, n) ? setOption('shown', LEVELS[n]) : null,
+  showAgain: i => { const r = recent[i]; if (r) display({ ...r, hotkey: i === 0 ? hotkeyFor(r) : null }, cfg.seconds); },
+  guide: t => typeof t === 'string' && t.length < 5e6 ? setGuide(t) : null,
+  guideFile: async () => { const r = await dialog.showOpenDialog(mainWindow, { filters: [{ name: 'Build', extensions: ['build', 'xml'] }], properties: ['openFile'] }); if (r.canceled) return; let t = ''; try { if (fs.statSync(r.filePaths[0]).size < 5e6) t = fs.readFileSync(r.filePaths[0], 'utf8'); } catch {} await setGuide(t.replace(/^\uFEFF/, '') || '{'); },
+  noGuide: () => { guide = guideError = null; invalidate(); fs.rmSync(data('guide.json'), { force: true }); notify(); },
+  minimize: () => mainWindow.minimize(), close: () => mainWindow.close(),
+  spectres: () => enqueue(() => engine.request('spectres')),
+  builds: () => { const l = pobBuilds(app.getPath('documents')).slice(0, 30); listed = new Set(l.map(b => b.file)); return l; },
+  file: a => listed.has(a) ? connectFile(a) : null,
+  choose: async () => { const r = await dialog.showOpenDialog(mainWindow, { filters: [{ name: 'Path of Building', extensions: ['xml'] }], properties: ['openFile'] }); if (!r.canceled) await connectFile(r.filePaths[0]); },
+};
+ipcMain.handle('request', (e, name, ...a) => { if (e.sender !== mainWindow?.webContents || !Object.hasOwn(REQUESTS, name)) return null; return REQUESTS[name](...a); });
+
+// ------------------------------------------------------------ app lifecycle
+app.on('second-instance', open);
+app.on('window-all-closed', () => {}); // stays in the tray
+app.on('before-quit', () => { quitting = true; shortcut?.release(); equipKey?.release(); engine.close(); });
+app.whenReady().then(async () => {
+  migrate(app.getPath('userData')); readCfg();
+  if (app.isPackaged && app.getLoginItemSettings({ args: [OLD_HIDDEN] }).openAtLogin) app.setLoginItemSettings({ openAtLogin: true, ...LOGIN });
+  tray = new Tray(icon().resize({ width: 16, height: 16 })); tray.setToolTip('PoE2 Overlay'); tray.on('click', open); menu();
+  await createOverlay();
+  const hasBuild = fs.existsSync(data('character.xml'));
+  if (hasBuild && !fs.existsSync(data('recent.json'))) cfg.setupDone = true; // people who already used 0.1 don't repeat the setup
+  if (!process.argv.some(a => a === '--hidden' || a === OLD_HIDDEN) || !hasBuild) open();
+  const u = require('koffi').load('user32.dll'); seq = u.func('uint32_t __stdcall GetClipboardSequenceNumber()'); lastSeq = seq();
+  shortcut = createShortcut({ user32: u, shortcuts: globalShortcut, read: () => clipboard.readText(), onRead: t => typeof t === 'string' && t.length < 20000 && isItem(t) ? item(t) : noItem(), onFail: noItem }); shortcut.use(cfg.shortcut);
+  equipKey = createNotifyKey({ shortcuts: globalShortcut, gameInFront: shortcut.gameInFront, action: equipPressed }); equipKey.use(cfg.equipShortcut);
+  // what was already copied doesn't count
+  setInterval(watchCopy, 150); setInterval(() => { shortcut.watch(cfg.enabled && !!cfg.shortcut); equipKey.watch(cfg.enabled && status === 'ready' && !!(undo || recent[0]?.text)); }, 250);
+  if (hasBuild) { if (cfg.source?.type === 'file' && fs.existsSync(cfg.source.file) && fs.statSync(cfg.source.file).mtimeMs > (cfg.when ?? 0)) await connectFile(cfg.source.file); else await reload(); await tagTypes(); notify(); }
+  if (app.isPackaged && fs.existsSync(path.join(process.resourcesPath, 'app-update.yml'))) {
+    const { autoUpdater } = require('electron-updater');
+    updater = createUpdater(autoUpdater, notify); updater.check(); setInterval(() => updater.check(), 6 * 36e5);
+  }
+});

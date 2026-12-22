@@ -1,0 +1,2 @@
+const { contextBridge, ipcRenderer: i } = require('electron');
+contextBridge.exposeInMainWorld('app', { request: (n, ...a) => i.invoke('request', n, ...a), state: f => i.on('state', (_, e) => f(e)), goTo: f => i.on('goTo', (_, a) => f(a)), result: f => i.on('result', (_, r, t, m) => f(r, t, m)), move: f => i.on('move', (_, r, t, m) => f(r, t, m)), drag: (a, x, y) => i.send('drag', a, x, y), height: h => i.send('height', h) });

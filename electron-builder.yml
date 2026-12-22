@@ -1,14 +1,14 @@
 appId: app.poe2overlay
 productName: PoE2 Overlay
 copyright: ""
-directories: { output: dist, buildResources: recursos }
-files: [app/**, "!app/motor/**", package.json]
+directories: { output: dist, buildResources: resources }
+files: [app/**, "!app/engine/**", package.json]
 extraResources:
-  - { from: recursos/pob, to: pob }
-  - { from: app/motor, to: motor }
-  - { from: LICENCAS.md, to: LICENCAS.md }
+  - { from: resources/pob, to: pob }
+  - { from: app/engine, to: engine }
+  - { from: LICENSES.md, to: LICENSES.md }
 electronLanguages: [pt-BR, en-US]
-win: { target: [{ target: nsis, arch: [x64] }], icon: recursos/icone.ico }
-nsis: { oneClick: true, perMachine: false, artifactName: "PoE2-Overlay-Instalador-${version}.${ext}", deleteAppDataOnUninstall: false }
+win: { target: [{ target: nsis, arch: [x64] }], icon: resources/icon.ico }
+nsis: { oneClick: true, perMachine: false, artifactName: "PoE2-Overlay-Setup-${version}.${ext}", deleteAppDataOnUninstall: false }
 npmRebuild: false
 publish: { provider: github, owner: ccbarbosa5, repo: poe2-overlay }

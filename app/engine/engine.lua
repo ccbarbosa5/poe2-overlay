@@ -1,0 +1,353 @@
+-- The app's engine: one JSON request per line on stdin, one "@@{json}" answer per line on stdout.
+-- Never writes files: each item goes into the in-memory build, is measured and leaves.
+dofile(ENGINE_DIR .. "/base.lua")
+local json = require("dkjson")
+local calcs = LoadModule("Modules/Calcs")
+
+local function clean(s) return (tostring(s or ""):gsub("%^x%x%x%x%x%x%x", ""):gsub("%^%d", "")) end
+local function round(v)
+	if type(v) ~= "number" or v ~= v or v == math.huge or v == -math.huge then return 0 end
+	return math.floor(v * 100 + 0.5) / 100
+end
+local function frame() build.buildFlag = true; runCallback("OnFrame") end
+local function recalc() build.calcsTab:BuildOutput() end
+
+------------------------------------------------------------------ build
+local SCENARIOS = { boss = "Pinnacle", maps = "None" }
+local function mainGem(g)
+	for _, gem in ipairs(g.gemList) do
+		if gem.gemData and not gem.gemData.grantedEffect.support then return gem end
+	end
+end
+local function isSpectre(gem) return gem.gemData and gem.gemData.name:match("Spectre") end
+local function untyped(gem) return not (gem.skillMinion and data.minions[gem.skillMinion]) end
+
+local function load(p)
+	loadBuildFromXML(p.xml, "app")
+	if __mainObject__.promptMsg then
+		local m = clean(__mainObject__.promptMsg); __mainObject__.promptMsg = nil
+		error("PoB2: " .. m)
+	end
+	build = __mainObject__.main.modes["BUILD"]
+	for _, g in ipairs(build.skillsTab.socketGroupList) do
+		for _, gem in ipairs(g.gemList) do
+			if p.spectre and data.minions[p.spectre] and isSpectre(gem) then
+				if not isValueInArray(build.spectreList, p.spectre) then table.insert(build.spectreList, p.spectre) end
+				gem.skillMinion, gem.skillMinionCalcs = p.spectre, p.spectre
+			end
+		end
+	end
+	build.configTab.input.enemyIsBoss = SCENARIOS[p.scenario or "boss"] or SCENARIOS.boss
+	build.configTab:BuildModList()
+	frame()
+end
+
+------------------------------------------------------------------ measuring
+local STATS = { "Life", "EnergyShield", "Mana", "Spirit", "SpiritUnreserved", "Armour", "Evasion", "FireResist", "ColdResist", "LightningResist", "ChaosResist",
+	"TotalEHP", "MovementSpeedMod", "FireResistTotal", "ColdResistTotal", "LightningResistTotal", "ChaosResistTotal",
+	"PhysicalDamageReduction", "EvadeChance", "EffectiveBlockChance", "PhysicalMaximumHitTaken", "FireMaximumHitTaken", "ColdMaximumHitTaken", "LightningMaximumHitTaken", "ChaosMaximumHitTaken",
+	"LifeRegenRecovery", "ManaRegenRecovery", "EnergyShieldRecharge", "Str", "Dex", "Int", "ReqStr", "ReqDex", "ReqInt" }
+
+-- Spectres: how many fit in the free Spirit (the import does not say how many are active)
+local function countSpectres()
+	for _, g in ipairs(build.skillsTab.socketGroupList) do
+		local gem = mainGem(g)
+		if gem and g.enabled and isSpectre(gem) and not untyped(gem) then
+			gem.count = 1; recalc()
+			local o = build.calcsTab.mainOutput
+			local r1, free = o.SpiritReserved or 0, o.SpiritUnreserved or 0
+			gem.count = 2; recalc()
+			local cost, n = (build.calcsTab.mainOutput.SpiritReserved or 0) - r1, 1
+			if cost > 0 then n = math.max(1, 1 + math.floor(free / cost)) end
+			gem.count = n; recalc()
+			while n > 1 and build.calcsTab.mainOutput.SpiritUnreserved < 0 do n = n - 1; gem.count = n; recalc() end
+		end
+	end
+end
+
+-- Weapon sets count at the same time: the other one counts if it has something equipped
+local function weaponSet(s) return s and s:match("^Weapon %d( .+)$") or "" end
+local function hasSet(c)
+	for _, n in ipairs({ "Weapon 1", "Weapon 2" }) do
+		local x = build.itemsTab.slots[n .. c]
+		if x and x.selItemId and x.selItemId ~= 0 then return true end
+	end
+	return false
+end
+
+-- Measures the skills. want = nil: all; "minions": minions only; any other key: just that one.
+local function skills(want)
+	local list, seen, before = {}, {}, build.mainSocketGroup
+	for i, g in ipairs(build.skillsTab.socketGroupList) do
+		local gem = mainGem(g)
+		if gem and g.enabled and (weaponSet(g.slot) == "" or hasSet(weaponSet(g.slot))) then
+			for k, sk in ipairs(g.displaySkillList or {}) do
+				local ef = sk.activeEffect.grantedEffect
+				local isDefault = (gem.gemId or gem.gemData.id or ""):match("PlayerDefault") and true or nil
+				local key = clean(gem.gemData.name) .. "|" .. ef.id
+				if (sk.minion and ef.name ~= "Command" and (not want or want == "minions")) or (not sk.minion and (not want or want == key)) then
+					local prev = g.mainActiveSkill
+					build.mainSocketGroup, g.mainActiveSkill = i, k
+					local ok, env = pcall(calcs.buildOutput, build, "MAIN")
+					g.mainActiveSkill = prev
+					if ok then
+						local o = env.player.output
+						local m = sk.minion and (o.Minion or {}) or o
+						local dps, n = m.CombinedDPS or m.TotalDPS or 0, 1
+						if sk.minion then n = (o.ActiveMinionLimit or 0) > 0 and o.ActiveMinionLimit or gem.count or 1 end
+						if dps ~= dps or dps == math.huge then dps = 0 end
+						if seen[key] and not sk.minion then -- same skill in two groups: the strongest counts
+							if dps > seen[key].dps then seen[key].dps = round(dps) end
+						else
+							local h = { key = key, name = clean(ef.name), isDefault = isDefault, minion = sk.minion and sk.minion.minionData.name or nil, count = sk.minion and n or nil, dps = round(dps * n),
+								hit = round(m.AverageDamage), speed = round(m.Speed), crit = round(m.CritChance), mult = round(m.CritMultiplier) }
+							list[#list + 1] = h; seen[key] = h
+						end
+					end
+				end
+			end
+		end
+	end
+	build.mainSocketGroup = before
+	recalc()
+	return list
+end
+
+local function measure(want)
+	countSpectres()
+	local r, dps, skill = {}, 0, nil -- skill: the hardest hitting one, for the details
+	if want then for _, h in ipairs(skills(want)) do dps = dps + h.dps; if not skill or h.dps > skill.dps then skill = h end end end
+	local o = build.calcsTab.mainOutput
+	for _, k in ipairs(STATS) do r[k] = round(o[k]) end
+	return { stats = r, dps = round(dps), skill = skill }
+end
+
+------------------------------------------------------------------ items
+local function newItem(raw)
+	local it = new("Item"):Item(raw)
+	if not it.base then error("UNKNOWN_ITEM") end
+	it:BuildModList()
+	return it
+end
+local function artType(base) return base.subType == "Warstaff" and "Quarterstaff" or base.type end
+local function notCalculated(item)
+	local r = {}
+	for _, kind in ipairs({ "enchantModLines", "runeModLines", "implicitModLines", "explicitModLines" }) do
+		for _, ml in ipairs(item[kind] or {}) do
+			if ml.extra and not ml.bonded and item:CheckModLineVariant(ml) then r[#r + 1] = clean(itemLib.applyRange(ml.line, ml.range or 0.5, ml.valueScalar)) end
+		end
+	end
+	return r
+end
+local function itemGroup(slot)
+	for _, g in ipairs(build.skillsTab.socketGroupList) do
+		if g.slot == slot and g.source and g.source:match("^Item") then return g end
+	end
+end
+local function equip(s, text)
+	local slot, it = build.itemsTab.slots[s], newItem(text)
+	local old = itemGroup(s)
+	local supports = old and { unpack(old.gemList, 2) } or {}
+	local marks, gem = {}, old and old.gemList[1] -- which sets the user uses the skill in, and whether it is on
+	if old then for _, k in ipairs({ "set1", "set2", "set3", "enabled" }) do marks[k] = old[k] end end
+	local wasEnabled, which = gem and gem.enabled, gem and gem.skillId
+	build.itemsTab:AddItem(it, true)
+	slot:SetSelItemId(it.id)
+	build.itemsTab:PopulateSlots()
+	frame()
+	local fresh = itemGroup(s) -- weapon that grants a skill: its supports come along
+	if fresh and old then
+		for _, k in ipairs({ "set1", "set2", "set3" }) do fresh[k] = marks[k] end
+		if fresh.gemList[1] and fresh.gemList[1].skillId == which then fresh.enabled, fresh.gemList[1].enabled = marks.enabled, wasEnabled end
+		if #fresh.gemList == 1 then for _, x in ipairs(supports) do table.insert(fresh.gemList, x) end end
+		build.skillsTab:ProcessSocketGroup(fresh)
+		frame()
+	end
+end
+
+------------------------------------------------------------------ operations
+local OPS, LIVE = {}, nil
+function OPS.version() return { version = launch.versionNumber } end
+function OPS.load(p)
+	LIVE = nil
+	load(p)
+	countSpectres()
+	local list, minionDps, best = skills(), 0, nil
+	local options = {}
+	for _, h in ipairs(list) do
+		if h.minion then minionDps = minionDps + h.dps
+		elseif h.dps > 0 then options[#options + 1] = h end
+	end
+	if minionDps > 0 then options[#options + 1] = { key = "minions", name = "Minions", dps = round(minionDps) } end
+	table.sort(options, function(a, b) -- the weapon's basic attack only counts when there is no other skill
+		if (a.isDefault or false) ~= (b.isDefault or false) then return not a.isDefault end
+		return a.dps > b.dps
+	end)
+	for _, h in ipairs(options) do if h.key == p.mainSkill then best = h end end
+	best = best or options[1]
+	local spectreName
+	for _, g in ipairs(build.skillsTab.socketGroupList) do
+		local gem = mainGem(g)
+		if gem and g.enabled and isSpectre(gem) then spectreName = { defined = not untyped(gem), name = not untyped(gem) and data.minions[gem.skillMinion].name or nil } end
+	end
+	local equippedCount = 0
+	for _, slot in ipairs(build.itemsTab.orderedSlots) do if slot.selItemId and slot.selItemId ~= 0 and not slot.nodeId then equippedCount = equippedCount + 1 end end
+	LIVE = { p = p, want = best and best.key, before = measure(best and best.key) }
+	return { className = build.spec.curClassName, ascendancy = build.spec.curAscendClassName, level = build.characterLevel, equippedCount = equippedCount,
+		skills = options, mainSkill = best and best.key, spectre = spectreName, dps = LIVE.before.dps, stats = LIVE.before.stats }
+end
+function OPS.types(p) -- type of each base, to pick its picture
+	local r, byName = {}, {}
+	for k, b in pairs(data.itemBases) do byName[b.name or k] = artType(b) end
+	for i, b in ipairs(p.bases) do r[i] = byName[b] or false end
+	return { types = r }
+end
+function OPS.spectres()
+	local r, seen = {}, {}
+	for id, m in pairs(data.minions) do
+		if id:match("^Metadata/Monsters") and not seen[m.name] then seen[m.name] = true; r[#r + 1] = { id = id, name = m.name } end
+	end
+	table.sort(r, function(a, b) return a.name < b.name end)
+	return r
+end
+local PIECES = { "Weapon 1", "Weapon 2", "Helmet", "Body Armour", "Gloves", "Boots", "Amulet", "Ring 1", "Ring 2", "Ring 3", "Belt" }
+local function fit(tab, it, s)
+	local slot = tab.slots[s]
+	if not slot or not tab:IsItemValidForSlot(it, s) then return false end
+	if s == "Ring 3" then return build.calcsTab.mainEnv.modDB:Flag(nil, "AdditionalRingSlot") and true or false end
+	local c = weaponSet(s)
+	if s:match("^Weapon 2") and tab:IsItemValidForSlot(it, "Weapon 1" .. c) then -- weapon (sceptres have no base.weapon): off hand only for those already using two
+		local a = tab.items[slot.selItemId or 0]
+		if a and not tab:IsItemValidForSlot(a, "Weapon 1" .. c) then return "displaces" end -- would take the shield's place
+		return a and true or false
+	end
+	return true
+end
+-- The item's own lines, without runes or granted skills, to tell whether it is the one being worn
+local function lines(it)
+	local r = {}
+	for _, kind in ipairs({ "implicitModLines", "explicitModLines" }) do
+		for _, ml in ipairs(it[kind] or {}) do
+			local l = clean(itemLib.applyRange(ml.line, ml.range or 0.5, ml.valueScalar)):lower()
+			if it:CheckModLineVariant(ml) and not ml.bonded and not l:match("^bonded:") and not l:match("^grants skill") then r[#r + 1] = l end
+		end
+	end
+	table.sort(r)
+	return table.concat(r, "\n")
+end
+-- Where this item already is: its slot and whether the stats match
+local function findWorn(tab, it)
+	local almost
+	for _, slot in ipairs(tab.orderedSlots) do
+		local a = tab.items[slot.selItemId or 0]
+		if a and (not slot.nodeId or build.spec.allocNodes[slot.nodeId]) and a.rarity == it.rarity and a.name == it.name and a.baseName == it.baseName then
+			if lines(a) == lines(it) then return slot, true end
+			if it.rarity == "RARE" then almost = almost or slot end -- same rare, improved later
+		end
+	end
+	return almost, false
+end
+function OPS.item(p)
+	if not LIVE then error("NO_BUILD") end
+	local it, tab = newItem(p.text), build.itemsTab
+	local r = { name = clean(it.name), base = it.baseName, rarity = it.rarity, type = artType(it.base), requiredLevel = it.requirements and it.requirements.level or 0, level = build.characterLevel,
+		before = LIVE.before, notCalculated = notCalculated(it), results = {} }
+	local names, displaces = {}, {}
+	local wornSlot, exact = findWorn(tab, it)
+	if exact then
+		r.results[1] = { slot = wornSlot.slotName, current = clean(it.name), jewel = wornSlot.nodeId and true or nil, same = true, stats = LIVE.before.stats, dps = LIVE.before.dps, skill = LIVE.before.skill }
+		return r
+	end
+	local pieces = { unpack(PIECES) }
+	for _, slot in ipairs(tab.orderedSlots) do
+		local c = weaponSet(slot.slotName)
+		if c ~= "" and not slot.nodeId and hasSet(c) then pieces[#pieces + 1] = slot.slotName end
+	end
+	for _, s in ipairs(pieces) do
+		local c = fit(tab, it, s)
+		if c == true or (c and p.others) then names[#names + 1] = s; displaces[s] = c == "displaces" or nil end
+	end
+	for _, slot in ipairs(tab.orderedSlots) do
+		if slot.nodeId and build.spec.allocNodes[slot.nodeId] and tab:IsItemValidForSlot(it, slot.slotName) then names[#names + 1] = slot.slotName end
+	end
+	if wornSlot and isValueInArray(names, wornSlot.slotName) then names = { wornSlot.slotName } end
+	for _, s in ipairs(names) do
+		local slot = tab.slots[s]
+		local old = slot.selItemId
+		local current = old and old ~= 0 and tab.items[old]
+		local ok, err = pcall(equip, s, p.text)
+		local d = ok and measure(LIVE.want) or { error = clean(err) }
+		d.slot, d.current, d.jewel, d.displaces = s, current and clean(current.name) or nil, slot.nodeId and true or nil, displaces[s]
+		r.results[#r.results + 1] = d
+		if ok and not s:match("Weapon") and not slot.nodeId then
+			local n = slot.selItemId
+			slot:SetSelItemId(old or 0)
+			if n ~= old and tab.items[n] then tab:DeleteItem(tab.items[n]) end
+			tab:PopulateSlots(); frame()
+		else -- weapons and jewels touch gems and the tree: reload to be safe
+			load(LIVE.p); tab = build.itemsTab
+		end
+	end
+	-- Two weapon sets: only what changes the build matters; if none does, the first one counts
+	local function change(d) return d.error or d.dps ~= LIVE.before.dps or d.stats.TotalEHP ~= LIVE.before.stats.TotalEHP or d.stats.SpiritUnreserved ~= LIVE.before.stats.SpiritUnreserved end
+	local effect, two = false, false
+	for _, d in ipairs(r.results) do
+		if d.slot:match("^Weapon") then effect = effect or (not d.displaces and change(d)) and true or false; two = two or weaponSet(d.slot) ~= "" end
+	end
+	if two then
+		local l = {}
+		for _, d in ipairs(r.results) do
+			if not d.slot:match("^Weapon") or change(d) or (not effect and weaponSet(d.slot) == "") then l[#l + 1] = d end
+		end
+		if #l > 0 then r.results = l end
+	end
+	return r
+end
+function OPS.wornItems() -- what the user wears today, to show beside the guide
+	local r = {}
+	for _, s in ipairs(PIECES) do
+		local slot = build.itemsTab.slots[s]
+		local it = slot and slot.selItemId and build.itemsTab.items[slot.selItemId]
+		if it and it.base then
+			local l = {}
+			for _, kind in ipairs({ "enchantModLines", "runeModLines", "implicitModLines", "explicitModLines" }) do
+				for _, ml in ipairs(it[kind] or {}) do
+					if it:CheckModLineVariant(ml) then l[#l + 1] = clean(itemLib.applyRange(ml.line, ml.range or 0.5, ml.valueScalar)) end
+				end
+			end
+			r[#r + 1] = { slot = s, name = clean(it.title or it.name), base = it.title and it.baseName or nil, unique = (it.rarity == "UNIQUE" or it.rarity == "RELIC") and true or false, rarity = it.rarity, type = artType(it.base), lines = l }
+		end
+	end
+	return { items = r }
+end
+function OPS.unique(p) -- text of a unique item by name, with average values
+	for _, list in pairs(data.uniques) do
+		for _, raw in pairs(list) do
+			if type(raw) == "string" and raw:match("^%s*([^\r\n]+)") == p.name then return { text = "Rarity: UNIQUE\n" .. raw:gsub("^%s+", "") } end
+		end
+	end
+	return {}
+end
+function OPS.equip(p) -- the user equipped the item in game: returns the build with it
+	if not LIVE then error("NO_BUILD") end
+	equip(p.slot, p.text)
+	return { xml = build:SaveDB("app") }
+end
+function OPS.verify() -- measures the loaded build again (tests)
+	return { before = LIVE.before, now = measure(LIVE.want) }
+end
+function OPS.text(p) -- text of the item worn in a slot (tests)
+	local s = build.itemsTab.slots[p.slot]
+	local it = s and s.selItemId and build.itemsTab.items[s.selItemId]
+	return { text = it and it:BuildRaw() or nil }
+end
+
+emit(json.encode({ ready = true, version = launch.versionNumber }))
+for line in io.stdin:lines() do
+	local req = json.decode(line)
+	if req then
+		local ok, r = xpcall(function() return (OPS[req.op] or error("unknown op"))(req) end,
+			function(e) return clean(e) .. "\n" .. debug.traceback("", 2):sub(1, 900) end)
+		emit(json.encode({ id = req.id, ok = ok, r = ok and r or nil, error = not ok and r or nil }))
+	end
+end
