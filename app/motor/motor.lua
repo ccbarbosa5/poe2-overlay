@@ -65,12 +65,22 @@ local function contarEspectros()
 	end
 end
 
+-- Os conjuntos de armas valem ao mesmo tempo: o outro conta se tiver algo equipado
+local function conjunto(s) return s and s:match("^Weapon %d( .+)$") or "" end
+local function temConjunto(c)
+	for _, n in ipairs({ "Weapon 1", "Weapon 2" }) do
+		local x = build.itemsTab.slots[n .. c]
+		if x and x.selItemId and x.selItemId ~= 0 then return true end
+	end
+	return false
+end
+
 -- Mede as habilidades. quer = nil: todas; "lacaios": so lacaios; outra chave: so ela.
 local function habilidades(quer)
 	local lista, vistos, antes = {}, {}, build.mainSocketGroup
 	for i, g in ipairs(build.skillsTab.socketGroupList) do
 		local gem = gemaPrincipal(g)
-		if gem and g.enabled and not (g.slot and g.slot:match("Swap")) then
+		if gem and g.enabled and (conjunto(g.slot) == "" or temConjunto(conjunto(g.slot))) then
 			for k, sk in ipairs(g.displaySkillList or {}) do
 				local ef = sk.activeEffect.grantedEffect
 				local padrao = (gem.gemId or gem.gemData.id or ""):match("PlayerDefault") and true or nil
@@ -138,13 +148,18 @@ local function equipar(s, texto)
 	local slot, it = build.itemsTab.slots[s], novoItem(texto)
 	local velho = grupoDoItem(s)
 	local suportes = velho and { unpack(velho.gemList, 2) } or {}
+	local marca, gema = {}, velho and velho.gemList[1] -- em que conjuntos a pessoa usa a habilidade, e se esta ligada
+	if velho then for _, k in ipairs({ "set1", "set2", "set3", "enabled" }) do marca[k] = velho[k] end end
+	local ligada, qual = gema and gema.enabled, gema and gema.skillId
 	build.itemsTab:AddItem(it, true)
 	slot:SetSelItemId(it.id)
 	build.itemsTab:PopulateSlots()
 	quadro()
 	local novo = grupoDoItem(s) -- arma que concede habilidade: os suportes acompanham
-	if novo and #novo.gemList == 1 and #suportes > 0 then
-		for _, x in ipairs(suportes) do table.insert(novo.gemList, x) end
+	if novo and velho then
+		for _, k in ipairs({ "set1", "set2", "set3" }) do novo[k] = marca[k] end
+		if novo.gemList[1] and novo.gemList[1].skillId == qual then novo.enabled, novo.gemList[1].enabled = marca.enabled, ligada end
+		if #novo.gemList == 1 then for _, x in ipairs(suportes) do table.insert(novo.gemList, x) end end
 		build.skillsTab:ProcessSocketGroup(novo)
 		quadro()
 	end
@@ -200,9 +215,10 @@ local function cabe(tab, it, s)
 	local slot = tab.slots[s]
 	if not slot or not tab:IsItemValidForSlot(it, s) then return false end
 	if s == "Ring 3" then return build.calcsTab.mainEnv.modDB:Flag(nil, "AdditionalRingSlot") and true or false end
-	if s == "Weapon 2" and tab:IsItemValidForSlot(it, "Weapon 1") then -- arma (o cetro nao tem base.weapon): so na segunda mao de quem ja usa duas
+	local c = conjunto(s)
+	if s:match("^Weapon 2") and tab:IsItemValidForSlot(it, "Weapon 1" .. c) then -- arma (o cetro nao tem base.weapon): so na segunda mao de quem ja usa duas
 		local a = tab.items[slot.selItemId or 0]
-		if a and not tab:IsItemValidForSlot(a, "Weapon 1") then return "tira" end -- tomaria o lugar do escudo
+		if a and not tab:IsItemValidForSlot(a, "Weapon 1" .. c) then return "tira" end -- tomaria o lugar do escudo
 		return a and true or false
 	end
 	return true
@@ -239,10 +255,15 @@ function OPS.item(p)
 	local nomes, tira = {}, {}
 	local usado, mesmo = jaUsado(tab, it)
 	if mesmo then
-		r.resultados[1] = { slot = usado.slotName:gsub(" Swap$", ""), atual = limpo(it.name), joia = usado.nodeId and true or nil, igual = true, stats = VIVO.antes.stats, dps = VIVO.antes.dps, hab = VIVO.antes.hab }
+		r.resultados[1] = { slot = usado.slotName, atual = limpo(it.name), joia = usado.nodeId and true or nil, igual = true, stats = VIVO.antes.stats, dps = VIVO.antes.dps, hab = VIVO.antes.hab }
 		return r
 	end
-	for _, s in ipairs(PECAS) do
+	local pecas = { unpack(PECAS) }
+	for _, slot in ipairs(tab.orderedSlots) do
+		local c = conjunto(slot.slotName)
+		if c ~= "" and not slot.nodeId and temConjunto(c) then pecas[#pecas + 1] = slot.slotName end
+	end
+	for _, s in ipairs(pecas) do
 		local c = cabe(tab, it, s)
 		if c == true or (c and p.outros) then nomes[#nomes + 1] = s; tira[s] = c == "tira" or nil end
 	end
@@ -267,7 +288,50 @@ function OPS.item(p)
 			carregar(VIVO.p); tab = build.itemsTab
 		end
 	end
+	-- Dois conjuntos de armas: so interessa o que muda a build; se nenhum muda, vale o primeiro
+	local function muda(d) return d.erro or d.dps ~= VIVO.antes.dps or d.stats.TotalEHP ~= VIVO.antes.stats.TotalEHP or d.stats.SpiritUnreserved ~= VIVO.antes.stats.SpiritUnreserved end
+	local efeito, dois = false, false
+	for _, d in ipairs(r.resultados) do
+		if d.slot:match("^Weapon") then efeito = efeito or (not d.tira and muda(d)) and true or false; dois = dois or conjunto(d.slot) ~= "" end
+	end
+	if dois then
+		local l = {}
+		for _, d in ipairs(r.resultados) do
+			if not d.slot:match("^Weapon") or muda(d) or (not efeito and conjunto(d.slot) == "") then l[#l + 1] = d end
+		end
+		if #l > 0 then r.resultados = l end
+	end
 	return r
+end
+function OPS.vestidos() -- o que a pessoa usa hoje, para mostrar ao lado do guia
+	local r = {}
+	for _, s in ipairs(PECAS) do
+		local slot = build.itemsTab.slots[s]
+		local it = slot and slot.selItemId and build.itemsTab.items[slot.selItemId]
+		if it and it.base then
+			local l = {}
+			for _, tipo in ipairs({ "enchantModLines", "runeModLines", "implicitModLines", "explicitModLines" }) do
+				for _, ml in ipairs(it[tipo] or {}) do
+					if it:CheckModLineVariant(ml) then l[#l + 1] = limpo(itemLib.applyRange(ml.line, ml.range or 0.5, ml.valueScalar)) end
+				end
+			end
+			r[#r + 1] = { slot = s, nome = limpo(it.title or it.name), base = it.title and it.baseName or nil, unico = (it.rarity == "UNIQUE" or it.rarity == "RELIC") and true or false, raridade = it.rarity, tipo = desenho(it.base), linhas = l }
+		end
+	end
+	return { itens = r }
+end
+function OPS.unico(p) -- texto de um item unico pelo nome, com os valores medios
+	for _, lista in pairs(data.uniques) do
+		for _, raw in pairs(lista) do
+			if type(raw) == "string" and raw:match("^%s*([^\r\n]+)") == p.nome then return { texto = "Rarity: UNIQUE\n" .. raw:gsub("^%s+", "") } end
+		end
+	end
+	return {}
+end
+function OPS.equipar(p) -- a pessoa equipou o item no jogo: devolve a build ja com ele
+	if not VIVO then error("SEM_BUILD") end
+	equipar(p.slot, p.texto)
+	return { xml = build:SaveDB("app") }
 end
 function OPS.conferir() -- mede de novo a build carregada (testes)
 	return { antes = VIVO.antes, agora = medir(VIVO.quer) }

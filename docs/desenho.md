@@ -31,6 +31,12 @@
 - Item já equipado é reconhecido pelas linhas; arma se compara com arma, e tirar o escudo é uma opção à parte.
 - A página do personagem no poe.ninja é só aberta no navegador; o app não busca dados nela.
 
+## Novidades da 0.4.0
+- `app/nucleo/comparar.mjs`: mede cada item da guia, um por vez, no personagem de hoje. O melhor anel escolhe o dedo primeiro. "Depende" é quando falta atributo ou quando um lado perde mais de 1%.
+- `app/nucleo/jogo.mjs`: nome do personagem pelo `Client.txt`, casando classe e nível com a build. Sem certeza, fica o nome da ascendência. Nome escrito pela pessoa sempre vale.
+- "Equipei este item" (Alt+E ou botão): o motor põe o item na build guardada pelo app (`personagem.xml`). O arquivo do Path of Building da pessoa nunca é alterado; se ele for salvo depois, vale o arquivo. Desfaz com o mesmo atalho.
+- Builds de versões antigas da árvore, segundo e terceiro conjunto de armas.
+
 ## Regras
 - **Qualquer build:** o dano medido é o da habilidade principal do personagem ou a soma dos lacaios, o que for maior. A pessoa pode trocar.
 - **Conexão:** a pessoa cola um link/código de build (o app não captura sozinho), ou build salva no PoB2 do PC (acompanha o arquivo).

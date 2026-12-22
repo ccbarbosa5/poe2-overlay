@@ -30,7 +30,7 @@ function deXml(xml) {
   for (const [tag] of (jogo?.[2] ?? '').matchAll(/<Slot\b[^>]*>/g)) {
     const nome = at(tag, 'name'), l = crus.get(at(tag, 'itemId')), slot = encaixe(nome); if (!l || /Swap/.test(nome) || !Object.values(ENCAIXES).includes(slot)) continue;
     const r = l.findIndex(x => /^Rarity:/.test(x)), i = l.findIndex(x => /^Implicits:/.test(x));
-    itens.push({ slot, lugar: nome, nome: curto(l[r + 1]), base: curto(l[r + 2]) || null, unico: /UNIQUE|RELIC/.test(l[r] ?? ''), linhas: i < 0 ? [] : l.slice(i + 1).map(x => curto(x.replace(/\{[^}]*\}/g, ''))).filter(Boolean).slice(0, 30) });
+    itens.push({ slot, lugar: nome, nome: curto(l[r + 1]), base: curto(l[r + 2]) || null, unico: /UNIQUE|RELIC/.test(l[r] ?? ''), bruto: r < 0 ? undefined : l.slice(r).join('\n').slice(0, 5000), linhas: i < 0 ? [] : l.slice(i + 1).map(x => curto(x.replace(/\{[^}]*\}/g, ''))).filter(Boolean).slice(0, 30) });
   }
   const b = xml.match(/<Build\b[^>]*>/)?.[0] ?? '', asc = at(b, 'ascendClassName');
   return { nome: asc && asc !== 'None' ? asc : at(b, 'className') || 'Build', itens };

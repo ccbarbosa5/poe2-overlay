@@ -24,3 +24,16 @@ test('mesmo nome com atributos melhores é comparado com ele mesmo', async () =>
 });
 test('tipo da peça para o desenho', async () => { assert.deepEqual((await m.pedir('tipos', { bases: ['Rattling Sceptre', 'Ashen Staff', 'Wrapped Quarterstaff', 'Crescent Targe', 'Nada'] })).tipos, ['Sceptre', 'Staff', 'Quarterstaff', 'Shield', false]); });
 test('nada fica na build depois de medir', async () => { const c = await m.pedir('conferir'); assert.deepEqual(c.agora, c.antes); });
+test('build de versão antiga abre, e uma quebrada não estraga a próxima', async () => {
+  const { BUILDS } = await import('./builds.mjs'), boa = BUILDS[0].xml, antes = await m.pedir('carregar', { xml: boa });
+  for (const v of ['0_1', '0_4', '0_5']) assert.ok((await m.pedir('carregar', { xml: boa.replace('treeVersion="1_0"', `treeVersion="${v}"`) })).stats.Life > 0);
+  await assert.rejects(m.pedir('carregar', { xml: boa.replace(/<Tree [\s\S]*<\/Tree>/, '<Tree activeSpec="1"><Spec classId="99" treeVersion="1_0" nodes=""/></Tree>') }));
+  assert.deepEqual((await m.pedir('carregar', { xml: boa })).stats, antes.stats);
+});
+test('segundo conjunto de armas: habilidade conta e a arma é comparada nele', async () => {
+  const { BUILDS } = await import('./builds.mjs'), b = BUILDS[0].xml, r = await m.pedir('carregar', { xml: b });
+  const xml = b.replace('<Slot name="Weapon 1" itemId="1"/>', '<Slot name="Weapon 1" itemId="2"/><Slot name="Weapon 1 Swap" itemId="1"/>').replace('<ItemSet id="1">', '<Item id="2">Rarity: RARE\nOutra\nWithered Wand\nItem Level: 40\nImplicits: 0\n</Item><ItemSet id="1">').replace('<Skill enabled="true"', '<Skill enabled="true" slot="Weapon 1 Swap"');
+  const s = await m.pedir('carregar', { xml }); assert.equal(s.principal, r.principal); assert.ok(s.dps > 0);
+  const q = await m.pedir('item', { texto: 'Rarity: RARE\nArco Bom\nCrude Bow\nItem Level: 40\nImplicits: 0\nAdds 30 to 60 Physical Damage' }), n = q.resultados.find(x => x.slot === 'Weapon 1 Swap');
+  assert.ok(n.dps > s.dps * 1.5, `${s.dps} ${n.dps}`); assert.equal(q.resultados[0].slot, 'Weapon 1 Swap');
+});

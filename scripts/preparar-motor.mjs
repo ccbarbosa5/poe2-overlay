@@ -12,7 +12,8 @@ for (const e of fs.readdirSync(origem, { recursive: true, withFileTypes: true })
   if (!e.isFile()) continue;
   const abs = path.join(e.parentPath, e.name), rel = path.relative(origem, abs).replaceAll('\\', '/');
   const quer = DLLS.includes(rel) || ['LICENSE.md', 'manifest.xml', 'help.txt', 'changelog.txt'].includes(rel)
-    || /^[^/]+\.lua$/.test(rel) || /^(Classes|Modules|Data|lua)\/.*\.(lua|txt|json)$/.test(rel) || new RegExp(`^TreeData/(${atual}|legion)/.*\\.(lua|json)$`).test(rel);
+    || /^[^/]+\.lua$/.test(rel) || /^(Classes|Modules|Data|lua)\/.*\.(lua|txt|json)$/.test(rel) || new RegExp(`^TreeData/(${atual}|legion)/.*\\.(lua|json)$`).test(rel)
+    || /^TreeData\/\d+_\d+\/tree\.lua$/.test(rel); // árvores antigas: builds de versões anteriores do jogo ainda abrem
   if (!quer) continue;
   fs.mkdirSync(path.dirname(path.join(destino, rel)), { recursive: true }); fs.copyFileSync(abs, path.join(destino, rel)); n++; bytes += fs.statSync(abs).size;
 }

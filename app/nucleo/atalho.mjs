@@ -6,6 +6,14 @@ export const atalhoValido = a => typeof a === 'string' && (SOLTA.test(a) || COMB
 const CTRL = 0x11, C = 0x43, OUTROS = [0x10, 0x12, 0x5b, 0x5c], SOLTAR = 2; // Shift, Alt e Windows atrapalham o Ctrl+C
 const espera = ms => new Promise(r => setTimeout(r, ms));
 
+// Tecla que so avisa o app (nada e enviado ao jogo). Tambem fica presa apenas com o jogo na frente.
+export function criarAviso({ atalhos, jogoNaFrente, acao, limite = 600 }) {
+  let atual = null, ligado = null, ultimo = -1e9;
+  const solta = () => { if (ligado) atalhos.unregister(ligado); ligado = null; };
+  const aperto = () => { const agora = Date.now(), segurando = agora - ultimo < limite; ultimo = agora; if (!segurando && jogoNaFrente()) acao(); };
+  return { usar(a) { solta(); atual = a; }, solta, aperto, olhar(ativo) { const quer = ativo && atual && jogoNaFrente(); if (quer && !ligado) { try { if (atalhos.register(atual, aperto)) ligado = atual; } catch {} } else if (!quer && ligado) solta(); } };
+}
+
 export function criarAtalho({ user32, atalhos, ler, aoLer, aoFalhar, jogo = 'Path of Exile 2', limite = 600 }) {
   const frente = user32.func('intptr_t __stdcall GetForegroundWindow()'), titulo = user32.func('int __stdcall GetWindowTextW(intptr_t janela, _Out_ uint16_t *texto, int max)');
   const tecla = user32.func('void __stdcall keybd_event(uint8_t vk, uint8_t scan, uint32_t flags, uintptr_t extra)'), apertada = user32.func('int16_t __stdcall GetAsyncKeyState(int vk)'), seq = user32.func('uint32_t __stdcall GetClipboardSequenceNumber()');

@@ -29,6 +29,11 @@ export class Motor {
   }
   async pedir(op, dados = {}) {
     await this.iniciar();
+    if (op !== 'carregar') return this.envia(op, dados);
+    // Uma build que quebra o PoB2 o deixa quebrado: o processo recomeca limpo para a proxima
+    const p = this.p; try { return await this.envia(op, dados); } catch (e) { if (this.p === p) { this.p = this.pronto = null; } p.kill(); throw e; }
+  }
+  envia(op, dados) {
     const id = ++this.n;
     return new Promise((ok, falha) => {
       const t = setTimeout(() => { this.pend.delete(id); falha(new Error('MOTOR_DEMOROU')); this.p?.kill(); }, this.limiteMs);
