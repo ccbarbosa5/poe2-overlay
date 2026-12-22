@@ -33,7 +33,7 @@ const pt = {
     codeSub: "Cole uma build que você já tem.",
     ninjaT: "Copie seu código do poe.ninja",
     ninja1: "No poe.ninja, clique em Connect e entre com a sua conta do Path of Exile.",
-    ninja2: "Clique em POE 2 Characters , no nome do seu personagem e no botão de copiar.",
+    ninja2: "Clique em POE 2 Characters, no nome do seu personagem e no botão de copiar.",
     ninjaNote: "O login é feito no site, e este app nunca vê sua senha. Seu perfil do poe.ninja começa público; dá para mudar nas configurações de lá.",
     pasteHere: "Cole aqui.",
     ninja2b: "Aperte o botão de copiar. Pronto: o resto é automático.",
