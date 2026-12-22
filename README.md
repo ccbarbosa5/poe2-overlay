@@ -85,7 +85,7 @@ The public list there only shows high-level characters, but your own profile sho
 <details>
 <summary><b>Shortcuts, position and updates</b></summary>
 
-All in **Settings**: pick another key to check items, change the **I equipped this** shortcut, or click **Move** and drag the verdict wherever you like. The app looks for new versions by itself, and **Update now** appears when one is ready.
+All in **Settings**: pick another key to check items, change the **I equipped this** shortcut, or click **Move** and drag the verdict wherever you like. **Alt+Q** closes the verdict right away, and **Time on screen** can keep it there until you close it. The app looks for new versions by itself, and **Update now** appears when one is ready.
 
 </details>
 

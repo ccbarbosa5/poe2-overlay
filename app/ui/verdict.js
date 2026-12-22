@@ -36,7 +36,7 @@ function verdict(r, T, shown) {
   const cols = worth ? [side('damage', T.damage), side('survival', T.survival)].filter(Boolean) : [];
   const sides = worth && r.sides?.length > 1 ? r.sides : null;
   return el('div', { className: `pn ver ${r.color ?? 'neutral'}${groups.length > 3 ? ' dense' : ''}` }, el('div', { className: 'den' },
-    el('div', { className: 'header' }, r.slot && el('div', { className: 'slot' }, picture(r.slot, r.piece)), el('div', {}, el('div', { className: 'name ' + (r.rarity ?? ''), textContent: name }), base && el('div', { className: 'name base ' + (r.rarity ?? ''), textContent: base }))),
+    el('div', { className: 'header' }, r.slot && el('div', { className: 'slot' }, picture(r.slot, r.piece)), el('div', {}, el('div', { className: 'name ' + (r.rarity ?? ''), textContent: name }), base && el('div', { className: 'name base ' + (r.rarity ?? ''), textContent: base })), r.closeKey && el('div', { className: 'closes' }, el('span', { className: 'hotkey', textContent: r.closeKey }), T.ui.closes)),
     el('div', { className: 'divider' }, el('i')), el('div', { className: 'tit', textContent: r.title }), r.sub && el('div', { className: 'sub', textContent: r.sub }),
     sides ? pair(r, sides, T, has) : [cols.length > 0 && el('div', { className: 'cols' }, cols),
     groups.map(g => el('div', { className: 'det' + (DOUBLES.includes(g) && det[g].length > 1 ? ' double' : '') }, el('h3', { textContent: T.group[g] }), det[g].map(l => el('div', {}, el('span', { textContent: l.name }), el('span', { className: 'm', textContent: val(l.to, l.f) }), el('b', { className: tone(l.to - l.from), textContent: signed(l.to - l.from) })))))],

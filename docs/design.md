@@ -58,6 +58,10 @@
 ## New in 0.7.0
 - An item that fits in two or three places (rings, one-handed weapons, second weapon set, jewels) gets one full column per place: worn item, damage, survival and every stat turned on. Warnings say which place they are about, and so does the "I equipped this" line.
 
+## New in 0.8.0
+- **Alt+Q** (can be changed) closes the verdict. The key is held only while a verdict is on screen, whatever program is in front, and nothing is sent to the game.
+- Time on screen goes up to 60 seconds, or "Until I close it". If another program owns the key, the verdict still closes by itself after a minute.
+
 ## Rules
 - **Any build:** the damage measured is the character's main skill or the sum of the minions, whichever is higher. The user can change it.
 - **Connection:** the user pastes a build link or code (the app doesn't grab it by itself), or picks a build saved in PoB2 on the PC (the file is followed).

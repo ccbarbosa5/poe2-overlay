@@ -6,12 +6,13 @@ export const validShortcut = a => typeof a === 'string' && (SINGLE.test(a) || CO
 const CTRL = 0x11, C = 0x43, OTHERS = [0x10, 0x12, 0x5b, 0x5c], RELEASE = 2; // Shift, Alt and Windows get in the way of Ctrl+C
 const wait = ms => new Promise(r => setTimeout(r, ms));
 
+export const CLOSE_KEYS = ['Alt+Q', 'Alt+W', 'Alt+X']; // closes the verdict; the first one the user doesn't use for something else
 // Key that only tells the app something (nothing is sent to the game). Also held only while the game is in front.
 export function createNotifyKey({ shortcuts, gameInFront, action, limit = 600 }) {
   let current = null, registered = null, last = -1e9;
   const release = () => { if (registered) shortcuts.unregister(registered); registered = null; };
   const onPress = () => { const now = Date.now(), holding = now - last < limit; last = now; if (!holding && gameInFront()) action(); };
-  return { use(a) { release(); current = a; }, release, onPress, watch(active) { const want = active && current && gameInFront(); if (want && !registered) { try { if (shortcuts.register(current, onPress)) registered = current; } catch {} } else if (!want && registered) release(); } };
+  return { use(a) { release(); current = a; }, release, onPress, held: () => !!registered, watch(active) { const want = active && current && gameInFront(); if (want && !registered) { try { if (shortcuts.register(current, onPress)) registered = current; } catch {} } else if (!want && registered) release(); } };
 }
 
 export function createShortcut({ user32, shortcuts, read, onRead, onFail, game = 'Path of Exile 2', limit = 600 }) {

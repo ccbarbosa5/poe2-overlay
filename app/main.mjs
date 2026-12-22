@@ -9,7 +9,7 @@ import { OPTIONS, LEVELS, levelOf } from './core/details.mjs';
 import { readGuide } from './core/guide.mjs';
 import { nameInGame } from './core/game.mjs';
 import { compare } from './core/compare.mjs';
-import { validShortcut, createShortcut, createNotifyKey } from './core/shortcut.mjs';
+import { validShortcut, createShortcut, createNotifyKey, CLOSE_KEYS } from './core/shortcut.mjs';
 import { WIDTH, overlayCorner, positionOf } from './core/position.mjs';
 import { createUpdater } from './core/update.mjs';
 import { createLog, buildReport } from './core/log.mjs';
@@ -25,9 +25,9 @@ for (const k of ['uncaughtException', 'unhandledRejection']) process.on(k, e => 
 
 // ------------------------------------------------------------ settings
 const data = (...p) => path.join(app.getPath('userData'), ...p);
-const DEFAULTS = { language: 'en', shown: LEVELS.simple, setupDone: false, hints: 0, enabled: true, seconds: 10, scenario: 'boss', mainSkill: null, spectre: null, source: null, when: null, noticed: false, name: '', nameFrom: null, page: null, shortcut: null, equipShortcut: 'Alt+E', pos: null };
+const DEFAULTS = { language: 'en', shown: LEVELS.simple, setupDone: false, hints: 0, enabled: true, seconds: 10, scenario: 'boss', mainSkill: null, spectre: null, source: null, when: null, noticed: false, name: '', nameFrom: null, page: null, shortcut: null, equipShortcut: 'Alt+E', closeShortcut: null, pos: null };
 let cfg = { ...DEFAULTS }, build = null, guide = null, recent = [], sample = null, guideError = null, savedPage = null, moving = false, waiting = false, comp = null, compN = 0, undo = null, measuring = 0, status = 'empty', error = null, requestId = 0, updater = null, quitting = false, listed = new Set();
-const readCfg = () => { try { cfg = { ...DEFAULTS, ...JSON.parse(fs.readFileSync(data('settings.json'), 'utf8')) }; } catch {} if (!(cfg.language in TEXTS)) cfg.language = 'en'; cfg.shown = Array.isArray(cfg.shown) ? OPTIONS.filter(o => cfg.shown.includes(o)) : LEVELS.simple; guide = readJson('guide.json', null); recent = readJson('recent.json', []); };
+const readCfg = () => { try { cfg = { ...DEFAULTS, ...JSON.parse(fs.readFileSync(data('settings.json'), 'utf8')) }; } catch {} if (!(cfg.language in TEXTS)) cfg.language = 'en'; cfg.shown = Array.isArray(cfg.shown) ? OPTIONS.filter(o => cfg.shown.includes(o)) : LEVELS.simple; cfg.closeShortcut ??= CLOSE_KEYS.find(k => k !== cfg.shortcut && k !== cfg.equipShortcut); guide = readJson('guide.json', null); recent = readJson('recent.json', []); };
 const readJson = (n, d) => { try { return JSON.parse(fs.readFileSync(data(n), 'utf8')) ?? d; } catch { return d; } };
 const write = (name, t) => { fs.mkdirSync(app.getPath('userData'), { recursive: true }); fs.writeFileSync(data(name + '.tmp'), t);
   for (let i = 0; ; i++) try { fs.renameSync(data(name + '.tmp'), data(name)); break; } catch (e) { if (i >= 15 || !['EPERM', 'EACCES', 'EBUSY'].includes(e.code)) throw e; Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 40); } // an antivirus may hold the file for a moment
@@ -148,7 +148,7 @@ async function item(text, example = false) {
   } finally { measuring--; }
 }
 const hotkeyFor = r => r.slot && !r.same && !r.justEquipped && r.color !== 'bad' ? cfg.equipShortcut : null;
-let seq = null, lastSeq = 0, shortcut = null, equipKey = null;
+let seq = null, lastSeq = 0, shortcut = null, equipKey = null, closeKey = null, showing = false;
 const noItem = () => display({ type: 'notice', title: T().noItem }, 3);
 async function watchCopy() { // only opens the clipboard when it changes
   const s = seq(); if (s === lastSeq) return; lastSeq = s; if (cfg.shortcut && !waiting) return; // with a custom shortcut, the app reads only when the user presses it
@@ -196,13 +196,17 @@ function createOverlay() {
 }
 function display(r, seconds) {
   if (!overlay || overlay.isDestroyed() || moving) return;
-  overlay.webContents.send('result', r, forScreen(T()), cfg.shown);
-  clearTimeout(hideTimer); hideTimer = setTimeout(() => overlay.hide(), seconds * 1000);
+  showing = true; closeKey?.watch(true); const key = closeKey?.held() ? cfg.closeShortcut : null;
+  overlay.webContents.send('result', { ...r, closeKey: key }, forScreen(T()), cfg.shown);
+  clearTimeout(hideTimer); if (seconds || !key) hideTimer = setTimeout(hide, (seconds || 60) * 1000); // 0: stays until closed, but never without a key that closes it
 }
+function hide() { clearTimeout(hideTimer); showing = false; closeKey?.release(); if (overlay && !overlay.isDestroyed()) overlay.hide(); }
+function closePressed() { if (!showing || moving) return; if (measuring) requestId++; hide(); } // closed while measuring: that verdict doesn't come back
 ipcMain.on('height', (e, h) => {
   if (e.sender !== overlay?.webContents || !(h > 0 && h < 2000)) return;
   const a = screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).bounds;
   overlay.setBounds({ ...overlayCorner(a, cfg.pos, Math.ceil(h)), width: WIDTH, height: Math.ceil(h) });
+  if (!showing && !moving) return; // closed before it was drawn
   if (!overlay.isVisible()) overlay.showInactive();
   overlay.moveTop();
 });
@@ -210,7 +214,7 @@ ipcMain.on('height', (e, h) => {
 function move(yes) {
   if (yes === moving || !overlay || overlay.isDestroyed()) return;
   clearTimeout(hideTimer); moving = yes; overlay.setIgnoreMouseEvents(!yes);
-  if (yes) overlay.webContents.send('move', recent[0] ?? sample ?? { type: 'notice', title: T().ui.moveExample }, forScreen(T()), cfg.shown); else overlay.hide();
+  if (yes) overlay.webContents.send('move', recent[0] ?? sample ?? { type: 'notice', title: T().ui.moveExample }, forScreen(T()), cfg.shown); else hide();
   notify();
 }
 const screenOf = b => screen.getDisplayMatching(b).bounds;
@@ -235,7 +239,7 @@ function menu() {
 // Self-check: runs at startup, after each character change and after errors. If the engine gives a wrong answer, it is restarted once.
 let health = { engine: null, character: null, copy: null, shortcuts: null, files: null }, copyOk = true, checking = null, repairs = 0;
 const checkUp = () => checking ??= (async () => {
-  const h = { copy: typeof seq?.() === 'number' && copyOk, shortcuts: [cfg.equipShortcut, cfg.shortcut].filter(Boolean).every(a => globalShortcut.isRegistered(a) || shortcut?.free(a)), character: status === 'ready' ? true : null };
+  const h = { copy: typeof seq?.() === 'number' && copyOk, shortcuts: [cfg.equipShortcut, cfg.shortcut, cfg.closeShortcut].filter(Boolean).every(a => globalShortcut.isRegistered(a) || shortcut?.free(a)), character: status === 'ready' ? true : null };
   try { write('check', 'ok'); fs.rmSync(data('check')); h.files = true; } catch { h.files = false; }
   try { if (status === 'ready') { const { before, now } = await enqueue(() => engine.request('verify')); h.engine = before.dps === now.dps && before.stats.TotalEHP === now.stats.TotalEHP; h.character = build.dps > 0; } else h.engine = !!(await enqueue(() => engine.request('version'))).version; } catch (e) { log.add('ERROR check', e); h.engine = false; }
   health = h; log.add(Object.values(h).includes(false) ? 'CHECK FAILED' : 'check', h); return h;
@@ -246,17 +250,22 @@ async function report() {
   const text = buildReport({ version: app.getVersion(), system: `Windows ${process.getSystemVersion()}, ${app.getLocale()}, screens ${screens}, up ${Math.round(process.uptime() / 60)} min, update ${updater?.state.phase ?? 'off'}`, checks: health, cfg, build, worn, recent, guide, events: log.tail(60) }, secrets());
   clipboard.writeText(text); lastSeq = seq(); return true;
 }
-const RULES = { name: v => typeof v === 'string' && v.length <= 40, setupDone: v => v === true, shown: v => Array.isArray(v) && v.every(x => OPTIONS.includes(x)), language: v => v in TEXTS, enabled: v => typeof v === 'boolean', seconds: v => [5, 10, 15, 20].includes(v), scenario: v => ['boss', 'maps'].includes(v), mainSkill: v => build?.skills.some(h => h.key === v), spectre: v => typeof v === 'string' && v.length < 200 };
+const RULES = { name: v => typeof v === 'string' && v.length <= 40, setupDone: v => v === true, shown: v => Array.isArray(v) && v.every(x => OPTIONS.includes(x)), language: v => v in TEXTS, enabled: v => typeof v === 'boolean', seconds: v => [5, 10, 15, 20, 30, 60, 0].includes(v), scenario: v => ['boss', 'maps'].includes(v), mainSkill: v => build?.skills.some(h => h.key === v), spectre: v => typeof v === 'string' && v.length < 200 };
 async function setOption(k, v) {
   if (k === 'startup') { if (app.isPackaged) app.setLoginItemSettings({ openAtLogin: !!v, ...LOGIN }); return notify(); }
   if (k === 'equipShortcut') {
     if (!validShortcut(v) || v === 'Ctrl+C') return;
-    if (v === cfg.shortcut || !shortcut.free(v)) { error = T().errors.SHORTCUT; return notify(); }
+    if ([cfg.shortcut, cfg.closeShortcut].includes(v) || !shortcut.free(v)) { error = T().errors.SHORTCUT; return notify(); }
     error = null; cfg.equipShortcut = v; equipKey.use(v); saveCfg(); return notify();
+  }
+  if (k === 'closeShortcut') {
+    if (!validShortcut(v) || v === 'Ctrl+C' || v === cfg.closeShortcut) return;
+    if ([cfg.shortcut, cfg.equipShortcut].includes(v) || !shortcut.free(v)) { error = T().errors.SHORTCUT; return notify(); }
+    error = null; hide(); cfg.closeShortcut = v; closeKey.use(v); saveCfg(); return notify();
   }
   if (k === 'shortcut') { // null goes back to the game's Ctrl+C
     if (v !== null && !validShortcut(v)) return; if (v === 'Ctrl+C') v = null;
-    if (v && (v === cfg.equipShortcut || !shortcut.free(v))) { error = T().errors.SHORTCUT; return notify(); }
+    if (v && ([cfg.equipShortcut, cfg.closeShortcut].includes(v) || !shortcut.free(v))) { error = T().errors.SHORTCUT; return notify(); }
     error = null; cfg.shortcut = v; shortcut.use(v); lastSeq = seq(); saveCfg(); return notify();
   }
   if (!RULES[k]?.(v)) return;
@@ -287,7 +296,7 @@ ipcMain.handle('request', (e, name, ...a) => { if (e.sender !== mainWindow?.webC
 // ------------------------------------------------------------ app lifecycle
 app.on('second-instance', open);
 app.on('window-all-closed', () => {}); // stays in the tray
-app.on('before-quit', () => { quitting = true; shortcut?.release(); equipKey?.release(); engine.close(); });
+app.on('before-quit', () => { quitting = true; shortcut?.release(); equipKey?.release(); closeKey?.release(); engine.close(); });
 app.whenReady().then(async () => {
   migrate(app.getPath('userData')); readCfg(); log = createLog(data('log.txt'), secrets); log.add('START', { version: app.getVersion(), windows: process.getSystemVersion() });
   if (app.isPackaged && app.getLoginItemSettings({ args: [OLD_HIDDEN] }).openAtLogin) app.setLoginItemSettings({ openAtLogin: true, ...LOGIN });
@@ -299,6 +308,7 @@ app.whenReady().then(async () => {
   const u = require('koffi').load('user32.dll'); seq = u.func('uint32_t __stdcall GetClipboardSequenceNumber()'); lastSeq = seq();
   shortcut = createShortcut({ user32: u, shortcuts: globalShortcut, read: () => clipboard.readText(), onRead: t => typeof t === 'string' && t.length < 20000 && isItem(t) ? item(t) : noItem(), onFail: noItem }); shortcut.use(cfg.shortcut);
   equipKey = createNotifyKey({ shortcuts: globalShortcut, gameInFront: shortcut.gameInFront, action: equipPressed }); equipKey.use(cfg.equipShortcut);
+  closeKey = createNotifyKey({ shortcuts: globalShortcut, gameInFront: () => true, action: closePressed }); closeKey.use(cfg.closeShortcut); // held only while the verdict is on screen, whatever program is in front
   // what was already copied doesn't count
   setInterval(watchCopy, 150); setInterval(() => { shortcut.watch(cfg.enabled && !!cfg.shortcut); equipKey.watch(cfg.enabled && status === 'ready' && !!(undo || recent[0]?.text)); }, 250);
   if (hasBuild) { if (cfg.source?.type === 'file' && fs.existsSync(cfg.source.file) && fs.statSync(cfg.source.file).mtimeMs > (cfg.when ?? 0)) await connectFile(cfg.source.file); else await reload(); await tagTypes(); notify(); } else checkUp();
