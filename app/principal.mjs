@@ -71,10 +71,10 @@ async function item(texto) {
   }
 }
 let seq = null, ultimaSeq = 0;
-function olharCopia() { // so abre a area de transferencia quando ela muda
+async function olharCopia() { // so abre a area de transferencia quando ela muda
   const s = seq(); if (s === ultimaSeq) return; ultimaSeq = s;
-  let t; try { t = clipboard.readText(); } catch { return; }
-  if (!t || t.length > 2e6) return;
+  let t; try { t = await clipboard.readText(); } catch { return; }
+  if (typeof t !== 'string' || !t || t.length > 2e6 || s !== ultimaSeq) return;
   if (esperando && situacao !== 'lendo' && (ehCodigo(t) || (t.length < 300 && linkBruto(t.trim())))) { abrir(); return conectar(t); }
   if (cfg.ligado && t.length < 20000 && ehItem(t)) item(t);
 }

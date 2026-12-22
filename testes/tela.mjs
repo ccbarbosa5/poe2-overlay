@@ -3,7 +3,8 @@ import { app, BrowserWindow, clipboard } from 'electron';
 import { createRequire } from 'node:module'; import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path'; import zlib from 'node:zlib'; import assert from 'node:assert/strict';
 import { BUILDS, ANEL, ANEL_PT } from './builds.mjs';
 const FOTOS = path.join(import.meta.dirname, 'privado'), pasta = fs.mkdtempSync(path.join(os.tmpdir(), 'poe2ação ')); process.env.POE2_OVERLAY_DADOS = pasta; // com acento e espaco
-let texto = '', n = 1; clipboard.readText = () => texto; const copiar = t => { texto = t; n++; };
+const lerReal = clipboard.readText.bind(clipboard); let texto = '', n = 1; clipboard.readText = async () => texto; // assincrona, como a do Electron
+let solta = null; process.on('uncaughtException', e => { solta = e; }); process.on('unhandledRejection', e => { solta = e; }); const copiar = t => { texto = t; n++; };
 const k = createRequire(import.meta.url)('koffi'), real = k.load; k.load = f => f === 'user32.dll' ? { func: () => () => n } : real(f);
 const espera = async (f, o, ms = 25000) => { const fim = Date.now() + ms; for (;;) { const v = await f(); if (v) return v; if (Date.now() > fim) throw new Error('demorou: ' + o); await new Promise(r => setTimeout(r, 60)); } };
 const jan = nome => BrowserWindow.getAllWindows().find(w => w.webContents.getURL().endsWith(nome)), js = (w, s) => w.webContents.executeJavaScript(s), txt = w => js(w, 'document.body.innerText');
@@ -12,6 +13,7 @@ const codigo = x => zlib.deflateSync(x).toString('base64');
 const passo = s => console.log('ok', s);
 async function roda() { try {
   await import('../app/principal.mjs'); await app.whenReady();
+  const r = lerReal(); assert.ok(r instanceof Promise, 'a leitura real mudou de tipo'); assert.equal(typeof await r, 'string'); passo('a leitura real responde como a falsa');
   const ini = await espera(() => jan('inicio.html'), 'janela'); await espera(async () => /poe\.ninja/.test(await txt(ini)), 'tela conectar');
   await js(ini, "app.pedir('ajustar','idioma','pt')"); await espera(async () => /Esperando você/.test(await txt(ini)), 'português'); await foto(ini, '1-conectar'); passo('tela de conexão');
   copiar(ANEL); const sob = jan('sobre.html'); await espera(async () => sob.isVisible() && /Conecte seu personagem/.test(await txt(sob)), 'aviso sem personagem'); passo('item sem personagem avisa');
@@ -24,7 +26,7 @@ async function roda() { try {
   await js(ini, "app.pedir('ajustar','segundos',5)"); copiar(ANEL); await espera(async () => sob.isVisible(), 'mostra'); await espera(() => !sob.isVisible(), 'some', 14000); passo('some sozinho');
   const aj = JSON.parse(fs.readFileSync(path.join(pasta, 'ajustes.json'), 'utf8')); assert.equal(aj.idioma, 'en'); assert.ok(fs.existsSync(path.join(pasta, 'personagem.xml'))); passo('ajustes salvos');
   ini.close(); await new Promise(r => setTimeout(r, 500)); copiar(ANEL); await espera(() => sob.isVisible(), 'segue ligado'); passo('continua ligado com a janela fechada');
-  console.log('TELA OK');
+  assert.equal(solta, null); console.log('TELA OK');
 } catch (e) { console.error('FALHOU', e); process.exitCode = 1; }
 app.once('quit', () => { try { fs.rmSync(pasta, { recursive: true, force: true }); } catch {} }); app.quit(); setTimeout(() => app.exit(process.exitCode), 3000);
 }
