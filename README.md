@@ -13,6 +13,8 @@ Copie um item no Path of Exile 2 com **Ctrl+C** e veja na hora se vale a pena tr
 
 Trocou de equipamento? Clique em **Atualizar personagem** e cole o código novo. Quem usa o Path of Building (PoE2) pode escolher a build salva: o app acompanha o arquivo.
 
+O app procura versões novas sozinho. Em **Ajustes**, o botão **Atualizar agora** aparece quando há uma pronta.
+
 ## Limites
 - O personagem precisa aparecer no poe.ninja. Se não aparecer, use o Path of Building.
 - O app mede uma habilidade principal por vez, ou a soma dos lacaios. Confira em **Ajustes** se a escolhida é a sua.

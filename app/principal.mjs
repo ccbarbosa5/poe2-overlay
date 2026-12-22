@@ -5,6 +5,7 @@ import path from 'node:path';
 import { Motor } from './nucleo/motor.mjs';
 import { importar, validar, buildsDoPob, Falha } from './nucleo/importar.mjs';
 import { avaliar, ehItem } from './nucleo/avaliar.mjs';
+import { atualizador } from './nucleo/atualizar.mjs';
 import { TEXTOS, paraTela } from './nucleo/textos.mjs';
 
 const require = createRequire(import.meta.url), AQUI = import.meta.dirname;
@@ -15,7 +16,7 @@ app.setAppUserModelId('app.poe2overlay');
 // ------------------------------------------------------------ configuracoes
 const dados = (...p) => path.join(app.getPath('userData'), ...p);
 const PADRAO = { idioma: null, ligado: true, segundos: 10, cenario: 'chefe', principal: null, espectro: null, fonte: null, quando: null, avisou: false };
-let cfg = { ...PADRAO }, build = null, situacao = 'vazio', erro = null, pedido = 0, novaVersao = null, saindo = false, jaListados = new Set();
+let cfg = { ...PADRAO }, build = null, situacao = 'vazio', erro = null, pedido = 0, atu = null, saindo = false, jaListados = new Set();
 const lerCfg = () => { try { cfg = { ...PADRAO, ...JSON.parse(fs.readFileSync(dados('ajustes.json'), 'utf8')) }; } catch {} cfg.idioma ??= app.getLocale().startsWith('pt') ? 'pt' : 'en'; };
 const grava = (nome, t) => { fs.mkdirSync(app.getPath('userData'), { recursive: true }); fs.writeFileSync(dados(nome + '.tmp'), t); fs.renameSync(dados(nome + '.tmp'), dados(nome)); };
 const salvarCfg = () => grava('ajustes.json', JSON.stringify(cfg, null, 1));
@@ -27,7 +28,7 @@ const recursos = app.isPackaged ? process.resourcesPath : path.join(AQUI, '..', 
 const motor = new Motor({ pob: path.join(recursos, 'pob'), pasta: app.isPackaged ? path.join(recursos, 'motor') : path.join(AQUI, 'motor'), koffi: require.resolve('koffi') });
 let fila = Promise.resolve();
 const naFila = f => { const p = fila.then(f); fila = p.catch(() => {}); return p; };
-const estado = () => ({ situacao, erro, build, cfg, textos: paraTela(T()), novaVersao, versao: app.getVersion(), inicio: app.isPackaged && app.getLoginItemSettings().openAtLogin, empacotado: app.isPackaged });
+const estado = () => ({ situacao, erro, build, cfg, textos: paraTela(T()), atualizacao: atu?.estado ?? null, versao: app.getVersion(), inicio: app.isPackaged && app.getLoginItemSettings().openAtLogin, empacotado: app.isPackaged });
 const avisa = () => { janela?.webContents.send('estado', estado()); menu(); };
 
 // Carrega uma build; so troca a que esta em uso se a nova funcionar
@@ -128,6 +129,7 @@ async function ajustar(k, v) {
 const EXEMPLO = 'Item Class: Rings\nRarity: Rare\nExample Ring\nRuby Ring\n--------\nItem Level: 60\n--------\n+25% to Fire Resistance (implicit)\n--------\n+80 to maximum Life\n+30% to Cold Resistance\n+30% to Lightning Resistance';
 const PEDIDOS = {
   estado, ajustar, conectar: t => typeof t === 'string' && t.length < 2e6 ? conectar(t) : null,
+  procurar: () => atu?.procurar(), atualizar: () => atu?.instalar(),
   limpar: () => { erro = null; },
   ninja: () => shell.openExternal('https://poe.ninja/poe2/builds'),
   exemplo: () => item(EXEMPLO),
@@ -153,7 +155,6 @@ app.whenReady().then(async () => {
   if (temBuild) { if (cfg.fonte?.tipo === 'arquivo' && fs.existsSync(cfg.fonte.arquivo)) await conectarArquivo(cfg.fonte.arquivo); else await recarregar(); }
   if (app.isPackaged && fs.existsSync(path.join(process.resourcesPath, 'app-update.yml'))) {
     const { autoUpdater } = require('electron-updater');
-    autoUpdater.on('update-downloaded', i => { novaVersao = i.version; avisa(); }); autoUpdater.on('error', () => {});
-    autoUpdater.checkForUpdates().catch(() => {});
+    atu = atualizador(autoUpdater, avisa); atu.procurar(); setInterval(() => atu.procurar(), 6 * 36e5);
   }
 });
