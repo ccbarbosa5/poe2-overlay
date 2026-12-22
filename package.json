@@ -9,6 +9,7 @@
   "scripts": {
     "engine": "node scripts/prepare-engine.mjs",
     "start": "electron .",
+    "screenshots": "electron scripts/screenshots.mjs",
     "test": "node --test tests/*.test.mjs",
     "dist": "npm run engine && electron-builder --win --publish never"
   },

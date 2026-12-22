@@ -1,30 +1,97 @@
-# PoE2 Overlay
+<p align="center"><a href="https://github.com/ccbarbosa5/poe2-overlay/releases/latest"><img src="docs/images/banner.webp" alt="PoE2 Overlay: hover an item, press Ctrl+C and see if it beats what you wear" width="100%"></a></p>
 
-Copy an item in Path of Exile 2 with **Ctrl+C** and see right away if it is worth swapping yours.
+<p align="center">
+  <a href="https://github.com/ccbarbosa5/poe2-overlay/releases/latest"><img src="https://img.shields.io/github/v/release/ccbarbosa5/poe2-overlay?style=for-the-badge&labelColor=14110c&color=7a2411&label=version" alt="Latest version"></a>
+  <img src="https://img.shields.io/badge/Windows-x64-8f7040?style=for-the-badge&labelColor=14110c&color=8f7040" alt="Windows x64">
+  <img src="https://img.shields.io/badge/Path%20of%20Exile%202-any%20class-8f7040?style=for-the-badge&labelColor=14110c&color=8f7040" alt="Path of Exile 2, any class">
+  <img src="https://img.shields.io/badge/items%20in-English%20%7C%20Portuguese-8f7040?style=for-the-badge&labelColor=14110c&color=8f7040" alt="Items in English or Portuguese">
+</p>
 
-- Works with any class, with the game in English or Portuguese.
-- Shows what changes in your character's **damage** and **survival**.
-- Simple by default. In **Item info** you pick what shows up: life, resistances, armour, biggest hit you can take, crit, regeneration and more.
-- Takes a **guide build** (`.build` file, link or code) and tells you when an item fits it. The **Compare** tab measures each guide item on your character and shows what to improve first.
-- Nothing else to install. The app opens in English; Portuguese is in the language picker at the top of the first screen.
+<h3 align="center"><a href="https://github.com/ccbarbosa5/poe2-overlay/releases/latest">Download for Windows</a></h3>
 
-## How to use
-1. Download the installer from [Releases](https://github.com/ccbarbosa5/poe2-overlay/releases/latest) and open it. If Windows shows "Windows protected your PC", that is because the app is not digitally signed: click **More info**, then **Run anyway**.
-2. Connect your character. The app walks you through three ways: [poe.ninja](https://poe.ninja/account) (sign in on the site with your Path of Exile account, open **POE 2 Characters**, click your character and copy the code), Path of Building 2, or a link or code you already have.
-3. In the game, in **borderless windowed** mode, hover an item and press **Ctrl+C**. Prefer another key? Change it in **Settings**.
+<p align="center"><a href="#get-started">Get started</a> · <a href="#what-you-get">What you get</a> · <a href="#good-to-know">Good to know</a> · <a href="#privacy">Privacy</a> · <a href="#development">Development</a></p>
 
-**Equipped the item you just checked?** Press **Alt+E** in the game (or click **I equipped this** in the app). The next items are compared with it, without saving your character again. Press it once more to undo. You can change the shortcut in **Settings**.
+Is this item better than mine? PoE2 Overlay answers over the game, using **your** character: what you gain or lose in damage and survival, and what to watch out for.
 
-**Leveled up, changed passives or gems?** The shortcut does not cover that: click **Update gear**. If you paste the link to your character's poe.ninja page once, that button opens it directly.
+<table>
+  <tr>
+    <td width="33%" valign="top"><img src="docs/images/verdict-good.webp" alt="Verdict: replace ring 2, more damage and survival"></td>
+    <td width="33%" valign="top"><img src="docs/images/verdict-mixed.webp" alt="Verdict: only if you fix your resistances"></td>
+    <td width="33%" valign="top"><img src="docs/images/verdict-bad.webp" alt="Verdict: keep your helmet"></td>
+  </tr>
+  <tr>
+    <td align="center"><b>Swap it</b></td>
+    <td align="center"><b>It depends</b></td>
+    <td align="center"><b>Keep yours</b></td>
+  </tr>
+</table>
 
-Is the verdict in the way? In **Settings**, click **Move** and drag it wherever you like.
+## Get started
 
-To use another character, click **Change character**. If you use Path of Building (PoE2), you can pick the saved build: the app follows the file.
+1. **Install.** Download the installer from [Releases](https://github.com/ccbarbosa5/poe2-overlay/releases/latest) and open it. You don't need anything else, not even Path of Building.
+2. **Connect your character.** The app walks you through it: [poe.ninja](https://poe.ninja/account), a build saved in Path of Building 2, or a link or code you already have.
+3. **Play.** With the game in **borderless windowed** mode, hover an item and press <kbd>Ctrl</kbd>+<kbd>C</kbd>.
 
-The app checks for new versions by itself. In **Settings**, the **Update now** button appears when one is ready.
+> [!NOTE]
+> Windows may show "Windows protected your PC" because the app is not digitally signed. Click **More info**, then **Run anyway**.
 
-## Limits
-- The public list on poe.ninja only shows high-level characters. Below that, connect your account on the site: your character appears on your profile, which starts public and can be changed in the settings there. If you would rather not connect it, use Path of Building.
+Equipped the item? Press <kbd>Alt</kbd>+<kbd>E</kbd> and the next ones are compared with it. Press it again to undo.
+
+## What you get
+
+### See what to improve first
+Add a guide build and the **Compare** tab measures each of its items on your character, one at a time, from the biggest gain down. Click a piece to see both items side by side.
+
+<img src="docs/images/compare.webp" alt="Compare tab: guide items ranked by what they improve" width="100%">
+
+### Your character at a glance
+Your name, class, damage and survival, plus the last items you checked.
+
+<img src="docs/images/home.webp" alt="Home screen with the character and recent items" width="100%">
+
+### As simple or as detailed as you like
+Start with the decision alone, or turn on resistances, biggest hit you can take, crit, recovery and more.
+
+<img src="docs/images/item-info.webp" alt="Item info tab: choose what the verdict shows" width="100%">
+
+### Your guide build, always at hand
+Paste a link or code, or open a `.build` file. The verdict tells you when an item you find fits it.
+
+<img src="docs/images/guide.webp" alt="Guide build shown as an inventory" width="100%">
+
+<sub>Pictures taken from the app with a made-up character.</sub>
+
+## Good to know
+
+<details>
+<summary><b>Keeping your character up to date</b></summary>
+
+- **Swapped an item:** press <kbd>Alt</kbd>+<kbd>E</kbd> in the game, or click **I equipped this** in the app.
+- **Leveled up, changed passives or gems:** click **Update gear**. Paste the link to your poe.ninja character page once, and that button opens it directly.
+- **Path of Building (PoE2) users:** pick your saved build and the app follows the file.
+- **Another character:** click **Change character**.
+
+</details>
+
+<details>
+<summary><b>Connecting through poe.ninja</b></summary>
+
+Sign in on [poe.ninja](https://poe.ninja/account) with your Path of Exile account, open **POE 2 Characters**, click your character and copy the code. You sign in on the website; the app never sees your password.
+
+The public list there only shows high-level characters, but your own profile shows yours at any level. It starts public, and you can change that in the site's settings.
+
+</details>
+
+<details>
+<summary><b>Shortcuts, position and updates</b></summary>
+
+All in **Settings**: pick another key to check items, change the **I equipped this** shortcut, or click **Move** and drag the verdict wherever you like. The app looks for new versions by itself, and **Update now** appears when one is ready.
+
+</details>
+
+<details>
+<summary><b>Limits</b></summary>
+
 - The app measures one main skill at a time, or the sum of your minions. Check in **Character** that the right one is selected.
 - The build code does not say which Spectre you use. If you have one, pick it in **Character**.
 - The guide build does not replace your character: items are always compared with what you wear today.
@@ -32,20 +99,38 @@ The app checks for new versions by itself. In **Settings**, the **Update now** b
 - It does not price items.
 - A stat the engine does not know becomes a warning.
 
+</details>
+
 ## Privacy
+
+- **Stays on your computer.** Your character and the items you copy are not sent to anyone.
+- **Online only when needed:** to open a build link you paste and to check for new versions.
+- **Hands off the game.** It doesn't read the game's memory or click anything.
+
+<details>
+<summary><b>The details: keys, clipboard and game log</b></summary>
+
 Your character's name comes from the log the game itself writes (`logs/Client.txt`). The app only uses the level-up lines to find the name, on your computer, and keeps nothing else from that file.
 
 Your character stays on your computer. The app reads what you copy to recognise items, and sends it to no one. The internet is only used to open a build link you paste and to check for new versions. It does not read the game's memory and does not click anything. Only if you choose a custom shortcut does the app send **one Ctrl+C to the game per press**, with the game in front, and it stops following the clipboard. Without a custom shortcut it sends no keys at all. The **I equipped this** shortcut only tells the app: nothing goes to the game.
 
+</details>
+
 ## Development
-Requires Node 24 and Path of Building Community (PoE2) installed, which the engine is copied from.
+
+Requires Node 24 and [Path of Building Community (PoE2)](https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2) installed, which the engine is copied from.
 
 ```
 npm install
 npm run engine
 npm test
 npm start
-npm run dist
 ```
 
-The math uses [Path of Building Community (PoE2)](https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2). See [LICENSES.md](LICENSES.md). This project is not affiliated with Grinding Gear Games.
+`npm run dist` builds the installer, and `npm run screenshots` takes the pictures on this page again. The [design notes](docs/design.md) explain how the parts fit together.
+
+## Credits
+
+The math is done by Path of Building Community (PoE2), and the Portuguese item data is based on Exiled Exchange 2. All licenses are in [LICENSES.md](LICENSES.md).
+
+This project is not affiliated with Grinding Gear Games.
