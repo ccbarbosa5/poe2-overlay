@@ -26,3 +26,13 @@ test('Equipped shortcut: one notice per press, only with the game in front', () 
   a.use('Alt+E'); a.watch(true); assert.equal(reg['Alt+E'], undefined); game = true; a.watch(true); reg['Alt+E'](); reg['Alt+E'](); assert.equal(n, 1); a.watch(false); assert.equal(reg['Alt+E'], undefined);
 });
 test('losing on one side to win on the other "depends"', () => { const e = (color, damage, survival) => stateOf({ color, damage, survival }); assert.equal(e('good', 5, 0), 'up'); assert.equal(e('good', -5, 36), 'depends'); assert.equal(e('mixed', 0, 3), 'depends'); assert.equal(e('bad', -5, 1), 'stays'); });
+
+test('off-hand and second weapon set: from the file, from the description and from a code', async () => {
+  const slots = [['Weapon1', 'Fine Club, Wooden Club\nAdds 4 to 8 Physical Damage'], ['Weapon2', 'Big Club, Wooden Club\nAdds 40 to 80 Physical Damage'], ['Offhand2', 'Wall, Crescent Targe\n1. +50 to maximum Life']].map(([inventory_id, additional_text]) => ({ inventory_id, additional_text }));
+  const g = await readGuide(JSON.stringify({ name: 'S', skills: [], description: 'Other gear:\nWeapon Set 1 Weapon 2: Prism Guardian\nWeapon Set 2 Weapon 1: Ignored, Wooden Club', inventory_slots: slots }));
+  assert.deepEqual(g.items.map(i => [i.place, i.name.split(',')[0], i.unique]), [['Weapon 1', 'Fine Club', false], ['Weapon 1 Swap', 'Big Club', false], ['Weapon 2 Swap', 'Wall', false], ['Weapon 2', 'Prism Guardian', true]]);
+  assert.deepEqual((await m.request('types', { bases: ['Prism Guardian', 'Wooden Club'] })), { types: ['Shield', 'One Hand Mace'], isBase: [false, true] });
+  await m.request('load', { xml: BUILDS[1].xml }); const before = await m.request('verify'), c = await compare((o, d) => m.request(o, d), g, 'en');
+  for (const s of ['Weapon 1', 'Weapon 2', 'Weapon 1 Swap', 'Weapon 2 Swap']) { const l = c.places.filter(p => p.slot === s); assert.equal(l.length, 1, s); assert.notEqual(l[0].state, 'none', s); }
+  assert.equal(c.places.find(p => p.slot === 'Weapon 2').name, 'Prism Guardian'); assert.deepEqual((await m.request('verify')).now, before.now);
+});

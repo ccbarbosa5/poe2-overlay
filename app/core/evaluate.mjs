@@ -52,7 +52,7 @@ export async function evaluate(engine, original, language = 'en', guide = null, 
   const l = r.results.map(s => ({ slot: s.slot, current: s.current ?? null, same: !!s.same, displaces: !!s.displaces, where: s.displaces ? T.insteadOfShield : T.slotNames[s.jewel ? 'jewel' : s.slot] ?? s.slot, ...judge(s, r.before, r, T, leftOut.length > 0 || hidden) }));
   const sum = x => (x.damage ?? 0) + (x.survival ?? 0);
   l.sort((a, b) => a.displaces - b.displaces || b.score - a.score || sum(b) - sum(a));
-  base.guide = guideTip(guide, { name: r.name, rarity: r.rarity, text: en, slot: l[0].slot.replace(/^(Weapon \d) .+$/, '$1'), jewel: !!r.results[0].jewel }, T);
+  base.guide = guideTip(guide, { name: r.name, rarity: r.rarity, text: en, slot: l[0].slot, jewel: !!r.results[0].jewel }, T);
   const [m, ...others] = l, same = !hidden && l.find(x => x.same || (!leftOut.length && x.current === r.name && !x.damage && !x.survival && !x.warnings.length));
   if (same) return { ...base, ...same, color: 'neutral', title: T.equipped, warnings: [], others: [] };
   return { ...base, ...m, warnings: [...m.warnings, ...(hidden ? [T.hidden] : leftOut.length ? [T.incomplete] : []), ...(r.before.dps > 0 ? [] : [T.noDamage])], leftOut, others: others.slice(0, 2).map(({ where, current, damage, survival, color }) => ({ where, current, damage, survival, color })) };

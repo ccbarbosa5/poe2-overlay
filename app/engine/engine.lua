@@ -220,8 +220,16 @@ end
 function OPS.types(p) -- type of each base, to pick its picture
 	local r, byName = {}, {}
 	for k, b in pairs(data.itemBases) do byName[b.name or k] = artType(b) end
+	local isBase = {}
+	for i, b in ipairs(p.bases) do isBase[i] = byName[b] ~= nil end
+	for _, list in pairs(data.uniques) do -- a unique's name also gives its type
+		for _, raw in pairs(list) do
+			local name, base = tostring(raw):match("^%s*([^\r\n]+)\r?\n([^\r\n]+)")
+			if name and not byName[name] and byName[base] then byName[name] = byName[base] end
+		end
+	end
 	for i, b in ipairs(p.bases) do r[i] = byName[b] or false end
-	return { types = r }
+	return { types = r, isBase = isBase }
 end
 function OPS.spectres()
 	local r, seen = {}, {}
@@ -275,7 +283,7 @@ function OPS.item(p)
 		before = LIVE.before, notCalculated = notCalculated(it), results = {} }
 	local names, displaces = {}, {}
 	local wornSlot, exact = findWorn(tab, it)
-	if exact then
+	if exact and (not p.slot or wornSlot.slotName == p.slot) then
 		r.results[1] = { slot = wornSlot.slotName, current = clean(it.name), jewel = wornSlot.nodeId and true or nil, same = true, stats = LIVE.before.stats, dps = LIVE.before.dps, skill = LIVE.before.skill }
 		return r
 	end
@@ -292,6 +300,7 @@ function OPS.item(p)
 		if slot.nodeId and build.spec.allocNodes[slot.nodeId] and tab:IsItemValidForSlot(it, slot.slotName) then names[#names + 1] = slot.slotName end
 	end
 	if wornSlot and isValueInArray(names, wornSlot.slotName) then names = { wornSlot.slotName } end
+	if p.slot then names, displaces = tab.slots[p.slot] and tab:IsItemValidForSlot(it, p.slot) and { p.slot } or {}, {} end -- a guide's second set goes only there
 	for _, s in ipairs(names) do
 		local slot = tab.slots[s]
 		local old = slot.selItemId
@@ -315,7 +324,7 @@ function OPS.item(p)
 	for _, d in ipairs(r.results) do
 		if d.slot:match("^Weapon") then effect = effect or (not d.displaces and change(d)) and true or false; two = two or weaponSet(d.slot) ~= "" end
 	end
-	if two then
+	if two and not p.slot then
 		local l = {}
 		for _, d in ipairs(r.results) do
 			if not d.slot:match("^Weapon") or change(d) or (not effect and weaponSet(d.slot) == "") then l[#l + 1] = d end
@@ -325,8 +334,9 @@ function OPS.item(p)
 	return r
 end
 function OPS.wornItems() -- what the user wears today, to show beside the guide
-	local r = {}
-	for _, s in ipairs(PIECES) do
+	local r, slots = {}, { unpack(PIECES) }
+	for _, slot in ipairs(build.itemsTab.orderedSlots) do if weaponSet(slot.slotName) ~= "" and not slot.nodeId then slots[#slots + 1] = slot.slotName end end
+	for _, s in ipairs(slots) do
 		local slot = build.itemsTab.slots[s]
 		local it = slot and slot.selItemId and build.itemsTab.items[slot.selItemId]
 		if it and it.base then

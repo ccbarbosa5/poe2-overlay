@@ -115,7 +115,7 @@ async function forget() { // "Change character": deletes only what the app store
 async function setGuide(text) { try { guideError = null; const g = await readGuide(text); await tagTypes(g); write('guide.json', JSON.stringify(g)); guide = g; invalidate(); } catch (e) { log.add('ERROR guide', e); guideError = message(e); } notify(); }
 async function tagTypes(g = guide) { // type of each guide item, to pick its picture
   const l = g?.items?.filter(i => i.piece === undefined) ?? []; if (!l.length) return;
-  try { const { types } = await enqueue(() => engine.request('types', { bases: l.map(i => i.base ?? i.name.split(', ')[1] ?? '') })); l.forEach((i, n) => { i.piece = types[n] || null; }); if (g === guide) write('guide.json', JSON.stringify(g)); } catch {} // without the type, the slot's picture is used
+  try { const { types, isBase } = await enqueue(() => engine.request('types', { bases: l.map(i => i.base ?? i.name.split(', ')[1] ?? i.name.replace(/\s*\(.*\)$/, '')) })); l.forEach((i, n) => { i.piece = types[n] || null; if (i.listed && isBase[n]) i.unique = false; }); if (g === guide) write('guide.json', JSON.stringify(g)); } catch {} // without the type, the slot's picture is used
 }
 async function prepareSample() { // options preview: a real item, measured on the user's character
   if (status !== 'ready') return null;

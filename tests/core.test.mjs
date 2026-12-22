@@ -42,8 +42,8 @@ test('details: only what changes, with the engine\'s numbers', async () => {
   for (const n of Object.keys(LEVELS)) assert.equal(levelOf([...LEVELS[n]].reverse()), n); assert.equal(levelOf(['damage']), null);
 });
 test('guide build from a .build file and from a code', async () => {
-  const T = TEXTS.en, g = await readGuide(JSON.stringify({ name: 'Mine', passives: [], inventory_slots: [{ inventory_id: 'Ring1', additional_text: '<m>{<b>{Dusk Band, Ruby Ring}\n+99 to maximum Life\n+12% to Cold Resistance}' }, { inventory_id: 'Boots1', unique_name: 'Bones of Ullr' }, { inventory_id: 'Weapon2', additional_text: 'Swap' }, { inventory_id: 'Flask1', unique_name: 'X' }] }));
-  assert.deepEqual(g.items.map(i => i.slot), ['Ring', 'Boots']); await m.request('load', { xml });
+  const T = TEXTS.en, g = await readGuide(JSON.stringify({ name: 'Mine', passives: [], inventory_slots: [{ inventory_id: 'Ring1', additional_text: '<m>{<b>{Dusk Band, Ruby Ring}\n+99 to maximum Life\n+12% to Cold Resistance}' }, { inventory_id: 'Boots1', unique_name: 'Bones of Ullr' }, { inventory_id: 'Weapon2', additional_text: 'Swap, Wooden Club\n1. +9 to Strength' }, { inventory_id: 'Flask1', unique_name: 'X' }] }));
+  assert.deepEqual(g.items.map(i => i.place), ['Ring 1', 'Boots', 'Weapon 1 Swap']); await m.request('load', { xml });
   assert.equal((await evaluate(m, RING, 'en', g)).guide, T.guideStats('maximum Life, Cold Resistance')); assert.equal((await evaluate(m, RING, 'en')).guide, null);
   assert.equal(guideTip(g, { name: 'Bones of Ullr, Lattice Sandals', rarity: 'UNIQUE', slot: 'Boots', text: '' }, T), T.guideHasItem); assert.equal(guideTip(g, { name: 'Y', rarity: 'RARE', slot: 'Boots', text: '+5 to x' }, T), T.guideOther('Bones of Ullr'));
   const h = await readGuide(code); assert.equal(h.name, 'Ranger'); assert.deepEqual(h.items.map(i => [i.slot, i.name]), [['Weapon', 'Test']]);
