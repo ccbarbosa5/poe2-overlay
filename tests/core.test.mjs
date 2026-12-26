@@ -1,5 +1,5 @@
 import test, { after } from 'node:test'; import assert from 'node:assert/strict'; import path from 'node:path'; import zlib from 'node:zlib';
-import { Engine } from '../app/core/engine.mjs'; import { importBuild, rawLink } from '../app/core/import.mjs'; import { evaluate, judge, isItem } from '../app/core/evaluate.mjs'; import { TEXTS } from '../app/core/texts.mjs';
+import { Engine } from '../app/core/engine.mjs'; import { importBuild, rawLink } from '../app/core/import.mjs'; import { evaluate, judge, isItem } from '../app/core/evaluate.mjs'; import { reason } from '../app/core/why.mjs'; import { TEXTS } from '../app/core/texts.mjs';
 import { readGuide, guideTip } from '../app/core/guide.mjs'; import { LEVELS, OPTIONS, GROUPS, levelOf } from '../app/core/details.mjs';
 import { BUILDS, RING, RING_PT } from './builds.mjs';
 const R = path.resolve(import.meta.dirname, '..'), m = new Engine({ pob: path.join(R, 'resources/pob'), folder: path.join(R, 'app/engine') }), xml = BUILDS[0].xml;
@@ -48,6 +48,19 @@ test('guide build from a .build file and from a code', async () => {
   assert.equal(guideTip(g, { name: 'Bones of Ullr, Lattice Sandals', rarity: 'UNIQUE', slot: 'Boots', text: '' }, T), T.guideHasItem); assert.equal(guideTip(g, { name: 'Y', rarity: 'RARE', slot: 'Boots', text: '+5 to x' }, T), T.guideOther('Bones of Ullr'));
   const h = await readGuide(code); assert.equal(h.name, 'Ranger'); assert.deepEqual(h.items.map(i => [i.slot, i.name]), [['Weapon', 'Test']]);
   await assert.rejects(readGuide('{"a":1}'), { code: 'INVALID_GUIDE' }); await assert.rejects(readGuide('{bad'), { code: 'INVALID_GUIDE' });
+});
+test('the reason names the lines that weigh the most, and pairs the same stat on both items', () => {
+  const T = TEXTS.en, l = [{ text: '159% increased Physical Damage', dps: 60, ehp: 0 }, { text: '63% increased Physical Damage', old: true, dps: 25, ehp: 0 }, { text: '+10 to Dexterity', dps: 5, ehp: 0 }, { text: '+80 to maximum Life', old: true, dps: 0, ehp: 90 }];
+  assert.equal(reason(l, 'dps', 40, T), 'Damage goes up: 159% increased Physical Damage instead of 63% increased Physical Damage');
+  assert.equal(reason(l, 'ehp', -90, T), 'Survival goes down: without +80 to maximum Life');
+  assert.equal(reason([], 'dps', 40, T, true), 'Damage goes up: the item’s base values'); assert.equal(reason([], 'dps', 40, T), null);
+});
+test('attributes lost in the swap name the skills and gear that stop', () => {
+  const T = TEXTS.en, st = o => ({ TotalEHP: 1000, FireResist: 75, ColdResist: 75, LightningResist: 75, Str: 50, Dex: 50, Int: 60, ReqStr: 0, ReqDex: 0, ReqInt: 60, SpiritUnreserved: 0, Life: 100, EnergyShield: 0, ...o });
+  const old = { id: 'IntOld', attr: 'Int', name: 'Old Gem', n: 1 }, j = (lacking, before = [], o = {}) => judge({ slot: 'Weapon 2', current: 'Old', dps: 50, stats: st({ Int: 49 }), attrs: { Str: 50, Dex: 50, Int: 49 }, lacking, ...o }, { dps: 100, stats: st(), lacking: before }, { requiredLevel: 1, level: 10 }, T, false);
+  let r = j([{ id: 'a', attr: 'Int', name: 'Spark', n: 11 }, { id: 'b', attr: 'Int', slot: 'Helmet', name: 'Dusk Crown', n: 4 }]); assert.deepEqual(r.warnings, ['You lose 11 Intelligence and can’t use Spark and Dusk Crown']); assert.equal(r.stops, true);
+  assert.deepEqual(j([old], [old]).warnings, []);
+  assert.deepEqual(j([{ id: 'Int', attr: 'Int', supports: true, n: 5 }]).warnings, ['You lose 11 Intelligence: your support gems need 5 more']);
 });
 test('both languages have the same texts', () => { const k = (o, p = '') => Object.entries(o).flatMap(([a, v]) => typeof v === 'object' ? k(v, p + a + '.') : [p + a]); assert.deepEqual(k(TEXTS.en).sort(), k(TEXTS.pt).sort()); });
 

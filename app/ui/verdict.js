@@ -18,8 +18,8 @@ const fit = (v, max) => { v.style.zoom = 1; const h = v.offsetHeight; if (h > ma
 const val = (x, f) => (x < 0 ? '−' : '') + dec(x) + (f === 'p' ? '%' : '');
 // The item fits in two or three places: one column for each, with every number
 function pair(r, sides, T, has) {
-  const today = sides.length < 3, row = (c, name, now, cells) => el('div', { className: 'both-row ' + c }, el('div', { className: 'both-name' }, el('span', { textContent: name }), today && now != null && el('span', { className: 'm', textContent: now })), cells.map((x, i) => el('div', { className: sides[i].best ? 'both-best' : '' }, x)));
-  const main = (k, name) => has(k) && sides.some(s => s[k] != null) && row('both-main', name, has('amounts') ? dec(sides[0].amounts[k][0], 0) : null, sides.map(s => [el('b', { className: tone(s[k]), textContent: s[k] == null ? '–' : pct(s[k], T) }), has('amounts') && el('small', { textContent: dec(s.amounts[k][1], 0) })]));
+  const today = sides.length < 3, row = (c, name, now, cells) => el('div', { className: 'both-row ' + c }, el('div', { className: 'both-name' }, el('span', {}, name), today && now != null && el('span', { className: 'm', textContent: now })), cells.map((x, i) => el('div', { className: sides[i].best ? 'both-best' : '' }, x)));
+  const main = (k, name) => has(k) && sides.some(s => s[k] != null) && row('both-main', k === 'damage' && r.skill ? [name, el('small', { textContent: r.skill })] : name, has('amounts') ? dec(sides[0].amounts[k][0], 0) : null, sides.map(s => [el('b', { className: tone(s[k]), textContent: s[k] == null ? '–' : pct(s[k], T) }), has('amounts') && el('small', { textContent: dec(s.amounts[k][1], 0) })]));
   const groups = Object.keys(T.group).filter(g => has(g) && sides.some(s => s.details?.[g]));
   const list = g => { const seen = new Map(); for (const s of sides) for (const l of s.details[g] ?? []) seen.set(l.name, l); return Object.values(T.stat).filter((n, i, a) => seen.has(n) && a.indexOf(n) === i).map(n => seen.get(n)); };
   return el('div', { className: 'both' + (today ? '' : ' three'), style: `--n:${sides.length}` },
@@ -32,7 +32,7 @@ function verdict(r, T, shown) {
   const has = k => shown.includes(k), det = r.details ?? {}, worth = r.survival != null && r.score != null && r.score >= 0;
   const [name, base] = names(r), groups = worth ? Object.keys(r.sides ? Object.assign({}, ...r.sides.map(s => s.details)) : det).filter(has) : [];
   if (!r.name) return el('div', { className: 'pn ver wait ' + (r.color ?? 'neutral') }, el('div', { className: 'den' }, el('div', { className: 'tit', textContent: r.title }), r.sub && el('div', { className: 'sub', textContent: r.sub })));
-  const side = (k, n) => { const v = r[k]; if (!has(k) || v == null) return null; const [a, b] = r.amounts[k].map(x => dec(x, x < 100 ? 1 : 0)); return el('div', {}, el('span', { className: 'm', textContent: n }), el('b', { className: tone(v), textContent: pct(v, T) }), has('amounts') && el('small', { textContent: a === b ? a : fill(T.from, a, b) })); };
+  const side = (k, n) => { const v = r[k]; if (!has(k) || v == null) return null; const [a, b] = r.amounts[k].map(x => dec(x, x < 100 ? 1 : 0)); return el('div', {}, el('span', { className: 'm', textContent: n }), el('b', { className: tone(v), textContent: pct(v, T) }), k === 'damage' && r.skill && el('small', { textContent: r.skill }), has('amounts') && el('small', { textContent: a === b ? a : fill(T.from, a, b) })); };
   const cols = worth ? [side('damage', T.damage), side('survival', T.survival)].filter(Boolean) : [];
   const sides = worth && r.sides?.length > 1 ? r.sides : null;
   return el('div', { className: `pn ver ${r.color ?? 'neutral'}${groups.length > 3 ? ' dense' : ''}` }, el('div', { className: 'den' },
@@ -40,6 +40,7 @@ function verdict(r, T, shown) {
     el('div', { className: 'divider' }, el('i')), el('div', { className: 'tit', textContent: r.title }), r.sub && el('div', { className: 'sub', textContent: r.sub }),
     sides ? pair(r, sides, T, has) : [cols.length > 0 && el('div', { className: 'cols' }, cols),
     groups.map(g => el('div', { className: 'det' + (DOUBLES.includes(g) && det[g].length > 1 ? ' double' : '') }, el('h3', { textContent: T.group[g] }), det[g].map(l => el('div', {}, el('span', { textContent: l.name }), el('span', { className: 'm', textContent: val(l.to, l.f) }), el('b', { className: tone(l.to - l.from), textContent: signed(l.to - l.from) })))))],
+    worth && (r.why?.length ? r.why : r.whyWait ? [T.whyWait] : []).map(a => el('div', { className: 'note' }, ic('eye'), el('span', { className: r.why?.length ? '' : 'm', textContent: a }))),
     has('guide') && r.guide && el('div', { className: 'note' }, ic('guideL'), el('span', { textContent: r.guide })),
     has('warnings') && (r.warnings ?? []).slice(0, sides ? 6 : 4).map(a => el('div', { className: 'note' }, ic('warning'), el('span', { textContent: a }))),
     r.hotkey && el('div', { className: 'eq' }, (sides ? T.ui.equippedAsk.replace('?', () => ` (${sides.find(s => s.slot === r.slot)?.label})?`) : T.ui.equippedAsk).split('{}').flatMap((t, i) => i ? [el('span', { className: 'hotkey', textContent: r.hotkey }), t] : [t])),

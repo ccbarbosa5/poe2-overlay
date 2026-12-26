@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { Engine } from './core/engine.mjs';
 import { importBuild, validate, pobBuilds, ninjaPage, copiedBuild, Failure } from './core/import.mjs';
-import { evaluate, isItem } from './core/evaluate.mjs';
+import { evaluate, isItem } from './core/evaluate.mjs'; import { explain, hasReason } from './core/why.mjs';
 import { OPTIONS, LEVELS, levelOf } from './core/details.mjs';
 import { readGuide } from './core/guide.mjs';
 import { nameInGame } from './core/game.mjs';
@@ -82,7 +82,7 @@ let watched = null, mustRecalc = false;
 async function swapXml(xml) { build = await enqueue(() => engine.request('load', { xml, scenario: cfg.scenario, mainSkill: cfg.mainSkill, spectre: cfg.spectre })); write('character.xml', xml); invalidate(); }
 async function equip(i = 0) {
   const r = recent[i]; if (status !== 'ready' || measuring || !r?.text || r.same || r.justEquipped) return;
-  const xml = fs.readFileSync(data('character.xml'), 'utf8'), previous = { xml, recent, when: cfg.when }; measuring++;
+  const xml = fs.readFileSync(data('character.xml'), 'utf8'), previous = { xml, recent, when: cfg.when }; measuring++; requestId++; // the reason still being measured stops here
   try {
     const next = (await enqueue(() => engine.request('equip', { text: r.text, slot: r.slot }))).xml; await swapXml(validate(next));
     log.add('equipped', r.slot); undo = previous; cfg.when = Date.now(); saveCfg(); saveRecent([{ ...r, justEquipped: true }]); notify();
@@ -137,15 +137,25 @@ async function item(text, example = false) {
   try {
     const r = await enqueue(() => n === requestId ? evaluate(engine, text, cfg.language, guide, cfg.shown.includes('others')) : null); // only the last item matters
     if (!r || n !== requestId) return;
+    const days = Math.floor((Date.now() - (cfg.when ?? Date.now())) / 864e5); if (days >= 2 && !example && r.slot && cfg.source?.type !== 'file') r.warnings.push(T().oldCharacter(days)); // a file from PoB2 is followed by itself
     log.add('item', { slot: r.slot, verdict: r.title, damage: r.damage, survival: r.survival, leftOut: r.leftOut?.length || undefined, ms: Date.now() - t0 });
     const hint = !example && cfg.setupDone && cfg.hints < 5 && levelOf(cfg.shown) === 'simple'; if (hint) { cfg.hints++; saveCfg(); }
-    display({ ...r, hint, hotkey: example ? null : hotkeyFor(r) }, cfg.seconds);
-    if (r.slot && !example) { saveRecent([r, ...recent.filter(x => x.name !== r.name)].slice(0, 4)); notify(); }
+    const whyWait = !example && hasReason(r), show = { ...r, hint, hotkey: example ? null : hotkeyFor(r) };
+    display({ ...show, whyWait }, cfg.seconds);
+    if (r.slot && !example) { saveRecent([r, ...recent.filter(x => x.name !== r.name)].slice(0, 4)); notify(); if (whyWait) why(r, show, n); }
   } catch (e) {
     log.add('ERROR item', e);
     if (/^ENGINE/.test(e.message)) { display({ type: 'notice', title: message(e) }, 5); await reload(); } // restarts the engine for the next item
     else if (n === requestId) display({ type: 'notice', title: message(e) }, 5);
   } finally { measuring--; }
+}
+// The reason arrives a little after the verdict; another item, or closing, drops it
+async function why(r, show, n) {
+  let l = []; try { l = await explain((op, d) => enqueue(() => { if (n !== requestId || recent[0] !== r) throw new Error('STOPPED'); return engine.request(op, d); }), r, cfg.language); } catch (e) { if (e.message !== 'STOPPED') log.add('ERROR why', e); }
+  if (n !== requestId || recent[0] !== r) return;
+  if (l.length) { r.why = l; saveRecent(recent); notify(); }
+  const left = hideAt - Date.now(); if (showing && l.length && left > 0 && left < 5000) hideIn(5000); // time to read it
+  if (showing) overlay.webContents.send('result', { ...show, why: l, update: true, closeKey: closeKey.held() ? cfg.closeShortcut : null }, forScreen(T()), cfg.shown);
 }
 const hotkeyFor = r => r.slot && !r.same && !r.justEquipped && r.color !== 'bad' ? cfg.equipShortcut : null;
 let seq = null, lastSeq = 0, shortcut = null, equipKey = null, closeKey = null, showing = false;
@@ -198,8 +208,9 @@ function display(r, seconds) {
   if (!overlay || overlay.isDestroyed() || moving) return;
   showing = true; closeKey?.watch(true); const key = closeKey?.held() ? cfg.closeShortcut : null;
   overlay.webContents.send('result', { ...r, closeKey: key }, forScreen(T()), cfg.shown);
-  clearTimeout(hideTimer); if (seconds || !key) hideTimer = setTimeout(hide, (seconds || 60) * 1000); // 0: stays until closed, but never without a key that closes it
+  clearTimeout(hideTimer); hideAt = 0; if (seconds || !key) hideIn((seconds || 60) * 1000); // 0: stays until closed, but never without a key that closes it
 }
+let hideAt = 0; function hideIn(ms) { clearTimeout(hideTimer); hideAt = Date.now() + ms; hideTimer = setTimeout(hide, ms); }
 function hide() { clearTimeout(hideTimer); showing = false; closeKey?.release(); if (overlay && !overlay.isDestroyed()) overlay.hide(); }
 function closePressed() { if (!showing || moving) return; if (measuring) requestId++; hide(); } // closed while measuring: that verdict doesn't come back
 ipcMain.on('height', (e, h) => {

@@ -12,12 +12,14 @@ export function judge(s, before, r, T, incomplete) {
   if (s.error) return { score: -1, color: 'bad', title: T.none, warnings: [] };
   const damage = pct(s.dps, before.dps), survival = pct(s.stats.TotalEHP, before.stats.TotalEHP), d = damage ?? 0, e = survival ?? 0, a = before.stats, b = s.stats;
   // Attributes the swap leaves short: for the new item itself, or for something already worn that loses what the old item gave
-  const own = [], broken = [];
+  const own = [], broken = [], had = new Set((before.lacking ?? []).map(x => x.id)); let stops = false, short = false;
   for (const k of ['Str', 'Dex', 'Int']) {
-    if (a['Req' + k] > a[k]) continue; // already short today: the imported build is incomplete, not the swap's fault
-    const l = [...(s.lacking ?? [])].filter(x => x.attr === k).sort((x, y) => y.n - x.n), mine = l.find(x => x.slot === s.slot), other = l.find(x => x !== mine);
+    if (!before.lacking && a['Req' + k] > a[k]) continue; // already short today: the imported build is incomplete, not the swap's fault
+    const l = [...(s.lacking ?? [])].filter(x => x.attr === k && !(x.id && had.has(x.id))).sort((x, y) => y.n - x.n), mine = l.find(x => x.slot === s.slot), others = l.filter(x => x !== mine && x.name), supports = l.find(x => x !== mine && !x.name);
+    const lost = Math.round(a[k] - (s.attrs ?? b)[k]), names = [...new Set(others.map(x => x.name))].sort((x, y) => (y === before.skill?.name) - (x === before.skill?.name)); // the main skill first
     if (mine) own.push(T.missing(mine.n, T.attr[k]));
-    if (other) broken.push(other.name ? T.breaks(other.name, other.n, T.attr[k]) : T.breaksSupports(other.n, T.attr[k]));
+    if (names.length) { stops = true; broken.push(lost > 0 ? T.loses(lost, T.attr[k], names) : T.breaks(T.list(names), others[0].n, T.attr[k], names.length)); }
+    if (supports) { short = true; broken.push(lost > 0 && !names.length ? T.losesSupports(lost, supports.n, T.attr[k]) : T.breaksSupports(supports.n, T.attr[k])); }
   }
   const missing = [...own, ...broken];
   if (b.SpiritUnreserved < 0 && a.SpiritUnreserved >= 0) missing.push(T.missingSpirit);
@@ -35,7 +37,7 @@ export function judge(s, before, r, T, incomplete) {
   if (v[0] >= 3 && risk.length) v = [2, 'mixed', T.fixFirst];
   if (v[0] >= 2 && missing.length) v = [1.5, 'mixed', missing.length > broken.length ? T.notYet : T.breaksOther];
   if (incomplete && v[1] === 'good') v[1] = 'mixed';
-  return { score: v[0], color: v[1], title: v[2], damage, survival, warnings: [...missing, ...drops.map(k => T.resDrops(T.res[k], b[k]))],
+  return { stops, short, score: v[0], color: v[1], title: v[2], damage, survival, warnings: [...missing, ...drops.map(k => T.resDrops(T.res[k], b[k]))],
     otherSkill: before.skill?.key !== s.skill?.key, amounts: { damage: [before.dps, s.dps], survival: [a.TotalEHP, b.TotalEHP] }, details: buildDetails(before, s, T) };
 }
 
@@ -47,7 +49,7 @@ export async function evaluate(engine, original, language = 'en', guide = null, 
   const hidden = /^(Unidentified|Não Identificado)$/m.test(text);
   const r = await engine.request('item', { text: en, others: withOthers });
   leftOut = [...leftOut, ...r.notCalculated];
-  const base = { type: 'item', text: en, piece: r.type, name: name ?? r.name, rarity: r.rarity, base: r.base === r.name ? null : r.base };
+  const base = { type: 'item', skill: r.skill === 'minions' ? T.ui.minions : r.skill, text: en, piece: r.type, name: name ?? r.name, rarity: r.rarity, base: r.base === r.name ? null : r.base };
   if (!r.results.length) return { ...base, color: 'neutral', title: T.notGear, sub: T.notGearSub, warnings: [], others: [] };
   const l = r.results.map(s => ({ slot: s.slot, current: s.current ?? null, same: !!s.same, displaces: !!s.displaces, where: s.displaces ? T.insteadOfShield : T.slotNames[s.jewel ? 'jewel' : s.slot] ?? s.slot, ...judge(s, r.before, r, T, leftOut.length > 0 || hidden) }));
   const sum = x => (x.damage ?? 0) + (x.survival ?? 0);

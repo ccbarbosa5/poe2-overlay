@@ -75,6 +75,20 @@ local function hasSet(c)
 	return false
 end
 
+-- Damage that comes on its own (triggers, heralds) or while blocking isn't what the player builds around
+local OWN = nil -- skill group picked by whoever saved the build
+local BLOCKS = { ["Parry"] = true, ["Raise Shield"] = true, ["Resonating Shield"] = true }
+local function sideSkill(sk, gem)
+	local ef, types = sk.activeEffect.grantedEffect, sk.skillTypes or {}
+	return types[SkillType.Triggered] or types[SkillType.InbuiltTrigger] or types[SkillType.Herald] or ef.triggered or sk.skillData.triggered or sk.skillData.triggeredByUnique
+		or BLOCKS[clean(gem.gemData.name)] or gem.gemData.name:match("^Herald of") and true or false
+end
+local function countSupports(g)
+	local n = 0
+	for _, gem in ipairs(g.gemList) do if gem.enabled and gem.gemData and gem.gemData.grantedEffect.support then n = n + 1 end end
+	return n
+end
+
 -- Measures the skills. want = nil: all; "minions": minions only; any other key: just that one.
 local function skills(want)
 	local list, seen, before = {}, {}, build.mainSocketGroup
@@ -85,7 +99,7 @@ local function skills(want)
 				local ef = sk.activeEffect.grantedEffect
 				local isDefault = (gem.gemId or gem.gemData.id or ""):match("PlayerDefault") and true or nil
 				local key = clean(gem.gemData.name) .. "|" .. ef.id
-				if (sk.minion and ef.name ~= "Command" and (not want or want == "minions")) or (not sk.minion and (not want or want == key)) then
+				if (sk.minion and ef.name ~= "Command" and (not want or want == "minions" or want == key)) or (not sk.minion and (not want or want == key)) then
 					local prev = g.mainActiveSkill
 					build.mainSocketGroup, g.mainActiveSkill = i, k
 					local ok, env = pcall(calcs.buildOutput, build, "MAIN")
@@ -100,6 +114,7 @@ local function skills(want)
 							if dps > seen[key].dps then seen[key].dps = round(dps) end
 						else
 							local h = { key = key, name = clean(ef.name), isDefault = isDefault, minion = sk.minion and sk.minion.minionData.name or nil, count = sk.minion and n or nil, dps = round(dps * n),
+								main = not sideSkill(sk, gem), supports = countSupports(g), own = i == OWN and k == (g.mainActiveSkill or 1) or nil,
 								hit = round(m.AverageDamage), speed = round(m.Speed), crit = round(m.CritChance), mult = round(m.CritMultiplier) }
 							list[#list + 1] = h; seen[key] = h
 						end
@@ -113,22 +128,24 @@ local function skills(want)
 	return list
 end
 
--- Who asks for more attributes than the character has: worn items by slot, and the gems when they ask for the most (no name: the support gems, which add up)
+-- Everything worn or used that asks for more of an attribute than the character has: items by slot, skill gems by name, and the support gems, which add up
+local REFS = {} -- what each entry is, to turn it off
 local function lacking(o)
-	local r = {}
+	local r, seen = {}, {}
+	REFS = {}
+	local function add(e, ref) local id = e.attr .. (e.slot or "") .. (e.name or ""); if not seen[id] then seen[id] = true; e.id = id; r[#r + 1] = e; REFS[id] = ref end end
 	for _, k in ipairs({ "Str", "Dex", "Int" }) do
 		local has, top = o[k] or 0, o["Req" .. k] or 0
 		if top > has then
-			local found = false
-			for _, slot in ipairs(build.itemsTab.orderedSlots) do
-				local n, it = o[k .. "RequirementsOn" .. slot.slotName], build.itemsTab.items[slot.selItemId or 0]
-				if it and n and n > has and n <= top then
-					r[#r + 1] = { attr = k, slot = slot.slotName, name = clean(it.title or it.name), n = math.ceil(n - has) }
-					found = found or n == top
+			for _, x in ipairs(build.calcsTab.mainEnv.requirementsTable or {}) do
+				if (x[k] or 0) > 0 then
+					local n, e, ref = x[k], nil, nil
+					if x.source == "Item" then n = o[k .. "RequirementsOn" .. x.sourceSlot] or n; e, ref = { slot = x.sourceSlot, name = clean(x.sourceItem.title or x.sourceItem.name) }, { slot = x.sourceSlot }
+					elseif x.source == "Gem" then n = math.floor(n * (o.GlobalGemAttributeRequirements or 1)); e, ref = { name = clean(x.sourceGem.nameSpec) }, { gem = x.sourceGem }
+					elseif x.source == "Support Gems" then e = { supports = true } end
+					if e and n > has and n <= top then e.attr, e.n = k, math.ceil(n - has); add(e, ref) end
 				end
 			end
-			local s = o["Req" .. k .. "Item"]
-			if not found then r[#r + 1] = { attr = k, name = s and s.sourceGem and clean(s.sourceGem.nameSpec) or nil, n = math.ceil(top - has) } end
 		end
 	end
 	return r
@@ -166,7 +183,7 @@ local function itemGroup(slot)
 	end
 end
 local function equip(s, text)
-	local slot, it = build.itemsTab.slots[s], newItem(text)
+	local slot, it = build.itemsTab.slots[s], type(text) == "string" and newItem(text) or text
 	local old = itemGroup(s)
 	local supports = old and { unpack(old.gemList, 2) } or {}
 	local marks, gem = {}, old and old.gemList[1] -- which sets the user uses the skill in, and whether it is on
@@ -188,24 +205,62 @@ end
 
 ------------------------------------------------------------------ operations
 local OPS, LIVE = {}, nil
+-- What the swap leaves without attributes stops working in game: turns it off and measures again. Support gems are left on: which ones stop is up to the game, see OPS.worst
+local function settle(s, d)
+	local before, gone, touched, attrs = {}, {}, false, { Str = d.stats.Str, Dex = d.stats.Dex, Int = d.stats.Int }
+	for _, e in ipairs(LIVE.before.lacking) do before[e.id] = true end
+	local function off(e) return not before[e.id] and e.slot ~= s end
+	for _ = 1, 3 do
+		local l = {}
+		for _, e in ipairs(d.lacking) do if off(e) and REFS[e.id] then l[#l + 1] = e end end
+		if #l == 0 then break end
+		for _, e in ipairs(l) do
+			local x = REFS[e.id]
+			gone[#gone + 1] = e
+			if x.gem then x.gem.enabled = false else build.itemsTab.slots[x.slot]:SetSelItemId(0) end
+		end
+		for _, g in ipairs(build.skillsTab.socketGroupList) do build.skillsTab:ProcessSocketGroup(g) end
+		build.itemsTab:PopulateSlots(); frame(); touched = true
+		local own = {}
+		for _, e in ipairs(d.lacking) do if e.slot == s then own[#own + 1] = e end end
+		d = measure(LIVE.want)
+		for _, e in ipairs(own) do d.lacking[#d.lacking + 1] = e end
+	end
+	for _, e in ipairs(gone) do d.lacking[#d.lacking + 1] = e end
+	d.attrs = attrs -- what the swap itself leaves, before anything stops working
+	return d, touched
+end
 function OPS.version() return { version = launch.versionNumber } end
 function OPS.load(p)
 	LIVE = nil
 	load(p)
 	countSpectres()
+	OWN = build.mainSocketGroup
 	local list, minionDps, best = skills(), 0, nil
-	local options = {}
+	local options, each, all = {}, {}, { key = "minions", name = "Minions", main = true, supports = 0 }
 	for _, h in ipairs(list) do
-		if h.minion then minionDps = minionDps + h.dps
+		if h.minion then
+			minionDps = minionDps + h.dps; all.supports, all.own = math.max(all.supports, h.supports), all.own or h.own
+			if h.dps > 0 then each[#each + 1] = h end
 		elseif h.dps > 0 then options[#options + 1] = h end
 	end
-	if minionDps > 0 then options[#options + 1] = { key = "minions", name = "Minions", dps = round(minionDps) } end
+	if minionDps > 0 then all.dps = round(minionDps); options[#options + 1] = all end
 	table.sort(options, function(a, b) -- the weapon's basic attack only counts when there is no other skill
 		if (a.isDefault or false) ~= (b.isDefault or false) then return not a.isDefault end
 		return a.dps > b.dps
 	end)
+	-- The main skill: one the player uses, with about as many supports as the best supported one. Among those, the one the build was saved on, if it does real damage, or the strongest
+	local most, auto, own = 0, nil, nil
+	for _, h in ipairs(options) do if h.main and not h.isDefault then most = math.max(most, h.supports) end end
+	for _, h in ipairs(options) do
+		if h.main and not h.isDefault and h.supports >= most - 1 then
+			auto = auto or h
+			if h.own and h.dps >= auto.dps * 0.25 then own = own or h end
+		end
+	end
+	if #each > 1 then table.sort(each, function(a, b) return a.dps > b.dps end); for _, h in ipairs(each) do options[#options + 1] = h end end
 	for _, h in ipairs(options) do if h.key == p.mainSkill then best = h end end
-	best = best or options[1]
+	best = best or own or auto or options[1]
 	local spectreName
 	for _, g in ipairs(build.skillsTab.socketGroupList) do
 		local gem = mainGem(g)
@@ -280,7 +335,7 @@ function OPS.item(p)
 	if not LIVE then error("NO_BUILD") end
 	local it, tab = newItem(p.text), build.itemsTab
 	local r = { name = clean(it.name), base = it.baseName, rarity = it.rarity, type = artType(it.base), requiredLevel = it.requirements and it.requirements.level or 0, level = build.characterLevel,
-		before = LIVE.before, notCalculated = notCalculated(it), results = {} }
+		skill = LIVE.want == "minions" and "minions" or LIVE.before.skill and LIVE.before.skill.name or nil, before = LIVE.before, notCalculated = notCalculated(it), results = {} }
 	local names, displaces = {}, {}
 	local wornSlot, exact = findWorn(tab, it)
 	if exact and (not p.slot or wornSlot.slotName == p.slot) then
@@ -306,10 +361,11 @@ function OPS.item(p)
 		local old = slot.selItemId
 		local current = old and old ~= 0 and tab.items[old]
 		local ok, err = pcall(equip, s, p.text)
-		local d = ok and measure(LIVE.want) or { error = clean(err) }
+		local d, touched = ok and measure(LIVE.want) or { error = clean(err) }, false
+		if ok then d, touched = settle(s, d) end
 		d.slot, d.current, d.jewel, d.displaces = s, current and clean(current.name) or nil, slot.nodeId and true or nil, displaces[s]
 		r.results[#r.results + 1] = d
-		if ok and not s:match("Weapon") and not slot.nodeId then
+		if ok and not touched and not s:match("Weapon") and not slot.nodeId then
 			local n = slot.selItemId
 			slot:SetSelItemId(old or 0)
 			if n ~= old and tab.items[n] then tab:DeleteItem(tab.items[n]) end
@@ -331,6 +387,78 @@ function OPS.item(p)
 		end
 		if #l > 0 then r.results = l end
 	end
+	return r
+end
+-- Support gems short of an attribute: how low the damage could go if the ones that matter most stopped
+function OPS.worst(p)
+	equip(p.slot, p.text)
+	local d, before = measure(LIVE.want), {}
+	for _, e in ipairs(LIVE.before.lacking) do before[e.id] = true end
+	local worst = d.dps
+	for _, e in ipairs(d.lacking) do
+		if e.supports and not before[e.id] and d.skill then
+			local color, losses = ({ Str = 1, Dex = 2, Int = 3 })[e.attr], {}
+			for _, g in ipairs(build.skillsTab.socketGroupList) do
+				local gem = mainGem(g)
+				if gem and g.enabled and d.skill.key:sub(1, #clean(gem.gemData.name) + 1) == clean(gem.gemData.name) .. "|" then
+					for _, x in ipairs(g.gemList) do
+						if x.enabled and x.gemData and x.gemData.grantedEffect.support and x.gemData.grantedEffect.color == color then
+							x.enabled = false; build.skillsTab:ProcessSocketGroup(g); frame()
+							losses[#losses + 1] = { x = x, g = g, dps = measure(LIVE.want).dps }
+							x.enabled = true; build.skillsTab:ProcessSocketGroup(g)
+						end
+					end
+				end
+			end
+			table.sort(losses, function(a, b) return a.dps < b.dps end)
+			for n = 1, math.min(#losses, math.ceil(e.n / 5)) do losses[n].x.enabled = false; build.skillsTab:ProcessSocketGroup(losses[n].g) end -- each support asks for 5
+			if #losses > 0 then frame(); worst = math.min(worst, measure(LIVE.want).dps) end
+			for _, l in ipairs(losses) do l.x.enabled = true; build.skillsTab:ProcessSocketGroup(l.g) end
+		end
+	end
+	local before = LIVE.before.dps
+	load(LIVE.p)
+	return { dps = d.dps, worst = worst, before = before }
+end
+-- Which lines explain the change: takes each one out of the new item, then out of the worn one, and measures. In short steps, so another item can cut in
+local WHY, AFTER = nil, nil
+function OPS.why(p)
+	local tab = build.itemsTab
+	if p.first then
+		if WHY then load(LIVE.p); tab = build.itemsTab end
+		local old = tab.items[tab.slots[p.slot].selItemId or 0]
+		WHY = { slot = p.slot, probes = {}, r = {} }
+		local function list(raw, isOld)
+			local it, l = newItem(raw), {}
+			for _, kind in ipairs({ "enchantModLines", "runeModLines", "implicitModLines", "explicitModLines" }) do
+				for n, ml in ipairs(it[kind] or {}) do
+					local text = clean(itemLib.applyRange(ml.line, ml.range or 0.5, ml.valueScalar))
+					if it:CheckModLineVariant(ml) and not ml.extra and not ml.bonded and not text:match("^Grants Skill") and not text:match("^Bonded:") then l[#l + 1] = { raw = raw, kind = kind, n = n, text = text, old = isOld } end
+				end
+			end
+			return l
+		end
+		local new, worn = list(p.text), old and list(old:BuildRaw(), true) or {}
+		for _, a in ipairs(new) do for _, b in ipairs(worn) do if not a.skip and not b.skip and a.text == b.text then a.skip, b.skip = true, true end end end -- the same line on both changes nothing
+		for _, l in ipairs({ new, worn }) do for _, x in ipairs(l) do if not x.skip then WHY.probes[#WHY.probes + 1] = x end end end
+		equip(p.slot, p.text); WHY.full = measure(LIVE.want)
+		local it = newItem(p.text)
+		WHY.base = (it.base.weapon or it.base.armour) and true or nil
+		if WHY.full.dps == 0 and LIVE.before.dps > 0 then WHY.stops = LIVE.before.skill and LIVE.before.skill.name or ""; if WHY.full.stats.TotalEHP == LIVE.before.stats.TotalEHP then WHY.probes = {} end end
+	end
+	if not WHY then error("NO_WHY") end
+	local t0 = os.clock()
+	while #WHY.probes > 0 and os.clock() - t0 < 0.3 do
+		local x = table.remove(WHY.probes, 1)
+		local it = newItem(x.raw)
+		table.remove(it[x.kind], x.n); it:BuildModList()
+		equip(WHY.slot, it)
+		local d, base = measure(LIVE.want), x.old and LIVE.before or WHY.full
+		WHY.r[#WHY.r + 1] = { text = x.text, old = x.old, dps = base.dps - d.dps, ehp = base.stats.TotalEHP - d.stats.TotalEHP }
+	end
+	if #WHY.probes > 0 then return { more = true } end
+	local r = { lines = WHY.r, base = WHY.base, stops = WHY.stops, dps = WHY.full.dps - LIVE.before.dps, ehp = WHY.full.stats.TotalEHP - LIVE.before.stats.TotalEHP }
+	AFTER = function() load(LIVE.p); WHY = nil end -- answers first, then puts the build back
 	return r
 end
 function OPS.wornItems() -- what the user wears today, to show beside the guide
@@ -377,8 +505,11 @@ emit(json.encode({ ready = true, version = launch.versionNumber }))
 for line in io.stdin:lines() do
 	local req = json.decode(line)
 	if req then
-		local ok, r = xpcall(function() return (OPS[req.op] or error("unknown op"))(req) end,
+		local ok, r = xpcall(function()
+			if WHY and req.op ~= "why" then WHY = nil; if req.op ~= "load" then load(LIVE.p) end end
+			return (OPS[req.op] or error("unknown op"))(req) end,
 			function(e) return clean(e) .. "\n" .. debug.traceback("", 2):sub(1, 900) end)
 		emit(json.encode({ id = req.id, ok = ok, r = ok and r or nil, error = not ok and r or nil }))
+		if AFTER then local f = AFTER; AFTER = nil; f() end
 	end
 end

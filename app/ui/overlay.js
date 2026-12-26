@@ -13,5 +13,5 @@ for (const n of ['pointerup', 'pointercancel']) document.addEventListener(n, () 
 window.app.result((r, T, shown) => {
   setLang(T);
   const v = verdict(r, T, shown); c.replaceChildren(v); fit(v, screen.availHeight - 40); window.app.height(v.getBoundingClientRect().height + 8);
-  if (r.type !== 'calculating') v.classList.add('fresh'); // after measuring: the entrance changes the size
+  if (r.type !== 'calculating' && !r.update) v.classList.add('fresh'); // after measuring: the entrance changes the size
 });

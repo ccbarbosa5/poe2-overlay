@@ -62,6 +62,13 @@
 - **Alt+Q** (can be changed) closes the verdict. The key is held only while a verdict is on screen, whatever program is in front, and nothing is sent to the game.
 - Time on screen goes up to 60 seconds, or "Until I close it". If another program owns the key, the verdict still closes by itself after a minute.
 
+## New in 0.9.0
+- Main skill: found on 42 advanced builds of every class. Damage that comes by itself (triggers, heralds) or while blocking no longer becomes the main skill. Among the skills with about as many supports as the best supported one, the app takes the one the build was saved on, if it does at least a quarter of the strongest one's damage, or else the strongest. The verdict shows the name of the skill it measured, and the settings also list each minion on its own.
+- Attributes: what a swap leaves without attributes (skills, gear) is turned off before measuring, for each place the item fits. The verdict says how much is lost and what stops. Shortages the character already had don't count.
+- Support gems share one requirement and the game picks which ones stop, so they stay on in the main number; a second line gives the worst case.
+- Reason: after the verdict, the engine takes each line out of the new item and of the worn one, measures, and the overlay names the one or two that weigh the most. It runs in steps of 0.3 s, so another item or "I equipped this" can cut in.
+- A character stored more than two days ago gets a reminder, except when it comes from a PoB2 file, which is followed by itself.
+
 ## Rules
 - **Any build:** the damage measured is the character's main skill or the sum of the minions, whichever is higher. The user can change it.
 - **Connection:** the user pastes a build link or code (the app doesn't grab it by itself), or picks a build saved in PoB2 on the PC (the file is followed).
