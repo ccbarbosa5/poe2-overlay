@@ -1,7 +1,7 @@
 // Opens the real app with temporary data and a fake clipboard (yours isn't touched). Usage: electron tests/app.mjs
 import { app, BrowserWindow, clipboard, globalShortcut, screen, shell } from 'electron';
 import { createRequire } from 'node:module'; import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path'; import zlib from 'node:zlib'; import assert from 'node:assert/strict';
-import { BUILDS, RING, RING_PT } from './builds.mjs';
+import './hidden.mjs'; import { BUILDS, RING, RING_PT } from './builds.mjs';
 const SHOTS = path.resolve(import.meta.dirname, 'private', process.env.SHOTS ?? '.'), folder = fs.mkdtempSync(path.join(os.tmpdir(), 'poe2ção ')); process.env.POE2_OVERLAY_DATA = folder; const logFile = path.join(folder, 'Client.txt'); if (!process.env.XML) process.env.POE2_OVERLAY_LOG = logFile; // with an accent and a space
 const readReal = clipboard.readText.bind(clipboard); let text = '', n = 1; clipboard.readText = async () => text; // async, like Electron's
 let uncaught = null; process.on('uncaughtException', e => { uncaught = e; }); process.on('unhandledRejection', e => { uncaught = e; }); const copy = t => { text = t; n++; };

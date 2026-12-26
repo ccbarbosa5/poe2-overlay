@@ -1,5 +1,5 @@
 // Takes the README pictures from the real app, with a made-up character. Usage: electron scripts/screenshots.mjs
-import { app, BrowserWindow, clipboard, globalShortcut } from 'electron';
+import { app, BrowserWindow, clipboard, globalShortcut } from 'electron'; import '../tests/hidden.mjs';
 import { createRequire } from 'node:module'; import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path'; import { pathToFileURL } from 'node:url';
 const ROOT = path.resolve(import.meta.dirname, '..'), OUT = path.join(ROOT, 'docs/images'), folder = fs.mkdtempSync(path.join(os.tmpdir(), 'poe2shots'));
 process.env.POE2_OVERLAY_DATA = folder; let seq = 1; const koffi = createRequire(import.meta.url)('koffi'), load = koffi.load;
