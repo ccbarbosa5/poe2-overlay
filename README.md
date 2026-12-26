@@ -60,7 +60,9 @@ The **Compare** tab adds common item stats to your character, one at a time, and
 ### Your guide build, always at hand
 Paste a link or code, or open a `.build` file. The verdict tells you when an item you find fits it.
 
-The **Guide** tab also shows the guide's skills, with the supports you have and the ones still missing, and its passive tree over yours: what you already took, the next points in order, and your points the guide doesn't use.
+The **Guide** tab also shows the guide's skills, with the supports you have and the ones still missing, and its passive tree over yours: what you already took, the next points in order, and your points the guide doesn't use. Missing gems are measured on your character and numbered, so you know which one to get first.
+
+**Loot filter** makes a filter for the game: the newest [NeverSink](https://github.com/NeverSinkDev/NeverSink-Filter-for-PoE2) filter, at the strictness you pick, with the guide's uniques and bases you still lack highlighted. It is saved as a separate file and never changes your other filters.
 
 Keep up to 5 guides, such as the campaign and endgame variations of the same build, and change between them with one click. When a guide's file or link changes, the app updates it and shows which pieces are different.
 
@@ -119,7 +121,7 @@ Open **Settings**. The app checks itself and shows what is working. Click **Copy
 ## Privacy
 
 - **Stays on your computer.** Your character and the items you copy are not sent to anyone.
-- **Online only when needed:** to open a build link you paste and to check for new versions.
+- **Online only when needed:** to open a build link you paste, to check for new versions, and to download NeverSink's filter when you ask for a loot filter.
 - **Hands off the game.** It doesn't read the game's memory or click anything.
 - **Problem reports are yours to send.** The app keeps a small diary of what it did on your PC. It goes nowhere unless you copy the report and paste it yourself.
 
@@ -128,7 +130,7 @@ Open **Settings**. The app checks itself and shows what is working. Click **Copy
 
 Your character's name comes from the log the game itself writes (`logs/Client.txt`). The app only uses the level-up lines to find the name, on your computer, and keeps nothing else from that file.
 
-Your character stays on your computer. The app reads what you copy to recognise items, and sends it to no one. The internet is only used to open a build link you paste and to check for new versions. It does not read the game's memory and does not click anything. Only if you choose a custom shortcut does the app send **one Ctrl+C to the game per press**, with the game in front, and it stops following the clipboard. Without a custom shortcut it sends no keys at all. The **I equipped this** shortcut only tells the app: nothing goes to the game.
+Your character stays on your computer. The app reads what you copy to recognise items, and sends it to no one. The internet is only used to open a build link you paste, to check for new versions, and to download NeverSink's filter when you ask for a loot filter. It does not read the game's memory and does not click anything. Only if you choose a custom shortcut does the app send **one Ctrl+C to the game per press**, with the game in front, and it stops following the clipboard. Without a custom shortcut it sends no keys at all. The **I equipped this** shortcut only tells the app: nothing goes to the game.
 
 </details>
 
@@ -147,6 +149,6 @@ npm start
 
 ## Credits
 
-The math is done by Path of Building Community (PoE2), and the Portuguese item data is based on Exiled Exchange 2. All licenses are in [LICENSES.md](LICENSES.md).
+The math is done by Path of Building Community (PoE2), and the Portuguese item data is based on Exiled Exchange 2. The loot filter is based on NeverSink's. All licenses are in [LICENSES.md](LICENSES.md).
 
 This project is not affiliated with Grinding Gear Games.

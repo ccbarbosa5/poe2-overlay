@@ -8,7 +8,7 @@ import { evaluate, isItem } from './core/evaluate.mjs'; import { explain, hasRea
 import { OPTIONS, LEVELS, levelOf } from './core/details.mjs';
 import { readGuide } from './core/guide.mjs'; import { originOf, checksAlone, canCheck, changedPlaces, isDue } from './core/follow.mjs'; import { stored, put, remove, shortNames, MAX_GUIDES } from './core/guides.mjs';
 import { nameInGame } from './core/game.mjs';
-import { compare } from './core/compare.mjs'; import { advise } from './core/advice.mjs'; import { stagesOf, planSkills, planTree } from './core/plan.mjs';
+import { compare } from './core/compare.mjs'; import { advise } from './core/advice.mjs'; import { wantedDrops, makeFilter, download, saveFilter } from './core/filter.mjs'; import { cleanSettings, cleanRecent } from './core/settings.mjs'; import { gemOrder } from './core/gems.mjs'; import { stagesOf, planSkills, planTree } from './core/plan.mjs';
 import { validShortcut, createShortcut, createNotifyKey, CLOSE_KEYS } from './core/shortcut.mjs';
 import { WIDTH, overlayCorner, positionOf } from './core/position.mjs';
 import { createUpdater } from './core/update.mjs';
@@ -25,9 +25,9 @@ for (const k of ['uncaughtException', 'unhandledRejection']) process.on(k, e => 
 
 // ------------------------------------------------------------ settings
 const data = (...p) => path.join(app.getPath('userData'), ...p);
-const DEFAULTS = { language: 'en', shown: LEVELS.simple, setupDone: false, hints: 0, enabled: true, seconds: 10, scenario: 'boss', mainSkill: null, spectre: null, source: null, when: null, noticed: false, name: '', nameFrom: null, page: null, lastCode: null, shortcut: null, equipShortcut: 'Alt+E', closeShortcut: null, pos: null };
+const DEFAULTS = { language: 'en', shown: LEVELS.simple, setupDone: false, hints: 0, enabled: true, seconds: 10, scenario: 'boss', mainSkill: null, spectre: null, source: null, when: null, noticed: false, name: '', nameFrom: null, page: null, lastCode: null, shortcut: null, equipShortcut: 'Alt+E', closeShortcut: null, pos: null, filterLevel: null, filterMade: null };
 let cfg = { ...DEFAULTS }, build = null, guide = null, guides = [], recent = [], sample = null, guideError = null, savedPage = null, moving = false, waiting = false, comp = null, compN = 0, tree = null, advice = null, adviceKey = null, explaining = 0, undo = null, measuring = 0, status = 'empty', error = null, requestId = 0, updater = null, quitting = false, listed = new Set();
-const readCfg = () => { try { cfg = { ...DEFAULTS, ...JSON.parse(fs.readFileSync(data('settings.json'), 'utf8')) }; } catch {} if (!(cfg.language in TEXTS)) cfg.language = 'en'; cfg.shown = Array.isArray(cfg.shown) ? OPTIONS.filter(o => cfg.shown.includes(o)) : LEVELS.simple; cfg.closeShortcut ??= CLOSE_KEYS.find(k => k !== cfg.shortcut && k !== cfg.equipShortcut); ({ guides, guide } = stored(readJson('guides.json', []), readJson('guide.json', null))); recent = readJson('recent.json', []); };
+const readCfg = () => { cfg = cleanSettings(readJson('settings.json', {}), DEFAULTS); if (cfg.when == null) try { cfg.when = fs.statSync(data('character.xml')).mtimeMs; } catch {} if (!(cfg.language in TEXTS)) cfg.language = 'en'; cfg.shown = Array.isArray(cfg.shown) ? OPTIONS.filter(o => cfg.shown.includes(o)) : LEVELS.simple; cfg.closeShortcut ??= CLOSE_KEYS.find(k => k !== cfg.shortcut && k !== cfg.equipShortcut); ({ guides, guide } = stored(readJson('guides.json', []), readJson('guide.json', null))); recent = cleanRecent(readJson('recent.json', [])); };
 const readJson = (n, d) => { try { return JSON.parse(fs.readFileSync(data(n), 'utf8')) ?? d; } catch { return d; } };
 const write = (name, t) => { fs.mkdirSync(app.getPath('userData'), { recursive: true }); fs.writeFileSync(data(name + '.tmp'), t);
   for (let i = 0; ; i++) try { fs.renameSync(data(name + '.tmp'), data(name)); break; } catch (e) { if (i >= 15 || !['EPERM', 'EACCES', 'EBUSY'].includes(e.code)) throw e; Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 40); } // an antivirus may hold the file for a moment
@@ -43,7 +43,7 @@ const resources = app.isPackaged ? process.resourcesPath : path.join(HERE, '..',
 const engine = new Engine({ pob: path.join(resources, 'pob'), folder: app.isPackaged ? path.join(resources, 'engine') : path.join(HERE, 'engine'), koffi: require.resolve('koffi') });
 let queue = Promise.resolve();
 const enqueue = f => { const p = queue.then(f); queue = p.catch(() => {}); return p; };
-const state = () => ({ status, error, guideError, savedPage, moving, health, build, cfg, guide, guides: shortNames(guides.map(g => g.name)).map((name, i) => ({ id: guides[i].id, name })), guidesFull: guides.length >= MAX_GUIDES, guideCheck, guideAlone: checksAlone(guide?.source), recent, sample, comp, advice, turn: compN, undo: !!undo, options: OPTIONS, level: levelOf(cfg.shown), levels: Object.keys(LEVELS), texts: forScreen(T()), update: updater?.state ?? null, version: app.getVersion(), startup: app.isPackaged && app.getLoginItemSettings(LOGIN).openAtLogin, packaged: app.isPackaged });
+const state = () => ({ status, error, guideError, savedPage, moving, health, build, cfg, guide, guides: shortNames(guides.map(g => g.name)).map((name, i) => ({ id: guides[i].id, name })), guidesFull: guides.length >= MAX_GUIDES, guideCheck, guideAlone: checksAlone(guide?.source), recent, sample, comp, advice, gemsDone, filterLevel: filterLevel(), turn: compN, undo: !!undo, options: OPTIONS, level: levelOf(cfg.shown), levels: Object.keys(LEVELS), texts: forScreen(T()), update: updater?.state ?? null, version: app.getVersion(), startup: app.isPackaged && app.getLoginItemSettings(LOGIN).openAtLogin, packaged: app.isPackaged });
 const notify = () => { mainWindow?.webContents.send('state', state()); menu(); };
 
 const invalidate = () => { sample = comp = tree = null; compN++; }; // what was measured is no longer valid
@@ -123,6 +123,21 @@ async function findAdvice(key) {
     const r = await advise(async (op, d) => { while (measuring || explaining || Date.now() - lastItem < 5000) await new Promise(r => setTimeout(r, 200)); return enqueue(async () => { if (!current()) throw new Error('STOPPED'); slow(true); try { return await engine.request(op, d); } finally { slow(false); } }); }, b, (done, total) => { if (!current()) return false; if (done !== advice?.done) { advice = { done, total }; notify(); } });
     if (r && current()) { advice = r; write('advice.json', JSON.stringify({ key, advice })); log.add('advice', { ms: Date.now() - t0, damage: r.damage.length, survival: r.survival.length }); notify(); }
   } catch (e) { if (e.message !== 'STOPPED') { log.add('ERROR advice', e); if (key === adviceKey) advice = { failed: true }; if (/^ENGINE/.test(e.message)) await enqueue(() => engine.request('load', { xml: fs.readFileSync(data('character.xml'), 'utf8'), scenario: cfg.scenario, mainSkill: cfg.mainSkill, spectre: cfg.spectre })).catch(() => {}); notify(); } }
+}
+// Loot filter: what would be highlighted, and making it when the user asks
+const drops = async () => { const g = guide; if (!g || status !== 'ready') return null; const name = i => String(i.name).split(',')[0].trim(); const { bases } = await enqueue(() => engine.request('bases', { items: g.items.map(i => ({ name: name(i), base: i.base ?? undefined, unique: !!i.unique })) })), { items: worn } = await enqueue(() => engine.request('wornItems')); return wantedDrops(g.items, worn, bases); };
+const filterLevel = () => cfg.filterLevel ?? (build?.level >= 65 ? 2 : 1), filterFolder = () => process.env.POE2_OVERLAY_FILTERS ?? path.join(app.getPath('documents'), 'My Games', 'Path of Exile 2');
+async function createFilter() {
+  try { const d = await drops(); if (!d) return { error: T().errors.NO_BUILD }; const { text, version } = makeFilter(await download(filterLevel()), d), name = saveFilter(filterFolder(), text); cfg.filterMade = { name, version, level: filterLevel(), when: Date.now() }; saveCfg(); log.add('filter', { version, level: filterLevel(), uniques: d.uniques.length, bases: d.rares.length }); notify(); return { name }; }
+  catch (e) { log.add('ERROR filter', e); return { error: message(e) }; }
+}
+// Which missing gem comes first: asked by the Skills screen, one gem at a time, so a copied item never waits for it
+let orderN = 0, gemsDone = null;
+async function order(skills) {
+  if (status !== 'ready' || !Array.isArray(skills)) return null; const n = ++orderN, b = build, current = () => n === orderN && b === build && status === 'ready';
+  try {
+    return await gemOrder(async (op, d) => { while (measuring || explaining) await new Promise(r => setTimeout(r, 100)); return enqueue(() => { if (!current()) throw new Error('STOPPED'); return engine.request(op, d); }); }, b, skills, (done, total) => { if (!current()) return false; gemsDone = { done, total }; notify(); });
+  } catch (e) { if (e.message === 'STOPPED') return null; log.add('ERROR gems', e); if (/^ENGINE/.test(e.message)) await enqueue(() => engine.request('load', { xml: fs.readFileSync(data('character.xml'), 'utf8'), scenario: cfg.scenario, mainSkill: cfg.mainSkill, spectre: cfg.spectre })).catch(() => {}); return { failed: true }; }
 }
 // The guide's skills and passive tree beside the character's
 async function follow() {
@@ -324,7 +339,7 @@ async function report() {
   const text = buildReport({ version: app.getVersion(), system: `Windows ${process.getSystemVersion()}, ${app.getLocale()}, screens ${screens}, up ${Math.round(process.uptime() / 60)} min, update ${updater?.state.phase ?? 'off'}`, checks: health, cfg, build, worn, recent, guide, events: log.tail(60) }, secrets());
   clipboard.writeText(text); lastSeq = seq(); return true;
 }
-const RULES = { name: v => typeof v === 'string' && v.length <= 40, setupDone: v => v === true, shown: v => Array.isArray(v) && v.every(x => OPTIONS.includes(x)), language: v => v in TEXTS, enabled: v => typeof v === 'boolean', seconds: v => [5, 10, 15, 20, 30, 60, 0].includes(v), scenario: v => ['boss', 'maps'].includes(v), mainSkill: v => build?.skills.some(h => h.key === v), spectre: v => typeof v === 'string' && v.length < 200 };
+const RULES = { name: v => typeof v === 'string' && v.length <= 40, setupDone: v => v === true, shown: v => Array.isArray(v) && v.every(x => OPTIONS.includes(x)), language: v => v in TEXTS, enabled: v => typeof v === 'boolean', seconds: v => [5, 10, 15, 20, 30, 60, 0].includes(v), scenario: v => ['boss', 'maps'].includes(v), mainSkill: v => build?.skills.some(h => h.key === v), spectre: v => typeof v === 'string' && v.length < 200, filterLevel: v => Number.isInteger(v) && v >= 0 && v <= 6 };
 async function setOption(k, v) {
   if (k === 'startup') { if (app.isPackaged) app.setLoginItemSettings({ openAtLogin: !!v, ...LOGIN }); return notify(); }
   if (k === 'equipShortcut') {
@@ -353,7 +368,7 @@ const REQUESTS = {
   wait: v => { waiting = v === true; }, report, issue: () => shell.openExternal('https://github.com/ccbarbosa5/poe2-overlay/issues/new?template=problem.yml'),
   clearErrors: () => { error = guideError = savedPage = null; notify(); },
   ninja: () => shell.openExternal('https://poe.ninja/account'), page: () => cfg.page && shell.openExternal(cfg.page), move: v => move(v === true),
-  example: () => item(EXAMPLE, true), preview: prepareSample, forget, compare: compareGuide, follow, advise: () => advice?.failed && adviseSoon(), equip: i => Number.isInteger(i) ? equip(i) : null, unequip,
+  example: () => item(EXAMPLE, true), preview: prepareSample, forget, compare: compareGuide, follow, order, drops, createFilter, advise: () => advice?.failed && adviseSoon(), equip: i => Number.isInteger(i) ? equip(i) : null, unequip,
   level: n => Object.hasOwn(LEVELS, n) ? setOption('shown', LEVELS[n]) : null,
   showAgain: i => { const r = recent[i]; if (r) display({ ...r, hotkey: i === 0 ? hotkeyFor(r) : null }, cfg.seconds); },
   guide: (t, replacing) => typeof t === 'string' && t.length < 5e6 ? setGuides([[() => t, originOf(t)]], replacing === true) : null, useGuide,

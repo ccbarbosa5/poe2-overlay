@@ -13,8 +13,8 @@ export function planSkills(skills, mine, nameOf) {
   return skills.map(s => {
     const wants = s.supports.filter(x => overlaps(x, s)), score = m => wants.filter(x => m.supports.some(y => tierOf(y.id)[0] === tierOf(x.id)[0])).length;
     const own = free.filter(m => m.id === s.id).sort((a, b) => score(b) - score(a))[0]; if (own) free.splice(free.indexOf(own), 1);
-    const supports = wants.map(x => { const [base, tier] = tierOf(x.id), y = own?.supports.find(z => tierOf(z.id)[0] === base); return { name: nameOf(x.id), state: !y ? 'missing' : tierOf(y.id)[1] < tier ? 'lower' : 'have' }; });
-    return { name: nameOf(s.id), from: s.from, to: s.to, state: !own ? 'missing' : supports.every(x => x.state === 'have') ? 'have' : 'partial', supports, extra: own ? own.supports.filter(y => !wants.some(x => tierOf(x.id)[0] === tierOf(y.id)[0])).map(y => y.name) : [] };
+    const supports = wants.map(x => { const [base, tier] = tierOf(x.id), y = own?.supports.find(z => tierOf(z.id)[0] === base); return { id: x.id, has: y?.id, name: nameOf(x.id), state: !y ? 'missing' : tierOf(y.id)[1] < tier ? 'lower' : 'have' }; });
+    return { id: s.id, group: own?.group, worn: own?.supports.length ?? 0, name: nameOf(s.id), from: s.from, to: s.to, state: !own ? 'missing' : supports.every(x => x.state === 'have') ? 'have' : 'partial', supports, extra: own ? own.supports.filter(y => !wants.some(x => tierOf(x.id)[0] === tierOf(y.id)[0])).map(y => ({ id: y.id, name: y.name })) : [] };
   });
 }
 

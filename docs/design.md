@@ -82,10 +82,15 @@
 ## New in 0.11.1
 - A code copied from poe.ninja that is the same character as the last one (level, passives, skills and gear) no longer counts as an update: the app says the site is out of date and how to refresh it, and keeps what was equipped since. The update steps always mention **Refresh character**.
 
+## New in 0.12.0
+- Which gem first (`core/gems.mjs`, engine `tryGem`): on the Skills screen, each missing support, lower tier or whole skill is put on the character by itself, measured and taken out. The ones that help get a number, usable ones first; the others say there is no gain that can be measured. A skill with five supports swaps out one the guide doesn't use. Spectres and companions are not measured as new skills, because the guide doesn't say which monster.
+- Loot filter (`core/filter.mjs`, engine `bases`): the newest NeverSink filter for PoE 2 (MIT), downloaded when the user presses the button, kept whole, with two rules on top: guide uniques and guide rare bases the player doesn't wear. Saved as `PoE2 Overlay.filter` in the game's folder; a file the app didn't make is never replaced. Bases PoB2 doesn't know are left out, because the game refuses a filter with an unknown name.
+- Fixed: charms lost after measuring a belt with fewer charm slots; builds without some attribute lists didn't open; a currency or gem copied with the game in English said the calculation stopped; a character from a newer game version opened as another class with no damage, and is now refused with an explanation; damaged settings or history files no longer break the home screen (`core/settings.mjs`). Jewels are measured faster.
+
 ## Rules
 - **Any build:** the damage measured is the character's main skill or the sum of the minions, whichever is higher. The user can change it.
 - **Connection:** the user pastes a build link or code (the app doesn't grab it by itself), or picks a build saved in PoB2 on the PC (the file is followed).
 - **GGG login:** only once the app has its own registration. PoB2's login uses the "Path of Building" identity and won't be reused.
-- **Privacy:** data stays on the PC. The internet is used to download the link the user pasted and to check for new versions.
+- **Privacy:** data stays on the PC. The internet is used to download the link the user pasted, to check for new versions and, when the user asks for a loot filter, to download NeverSink's.
 - Without a custom shortcut, the app only reads the clipboard and sends no keys. With one, it sends one Ctrl+C per press, only with the game in front.
 - What the engine doesn't calculate becomes a warning, never a made-up number.

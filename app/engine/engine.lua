@@ -22,8 +22,21 @@ end
 local function isSpectre(gem) return gem.gemData and gem.gemData.name:match("Spectre") end
 local function untyped(gem) return not (gem.skillMinion and data.minions[gem.skillMinion]) end
 
+-- Some sites leave these attributes out when they are empty, and PoB2 stops without them
+local function complete(xml)
+	return (xml:gsub("<AttributeOverride([^>]*)>", function(a)
+		local close = a:match("/%s*$") and "/" or ""
+		a = a:gsub("/%s*$", "")
+		for _, k in ipairs({ "strNodes", "dexNodes", "intNodes" }) do if not a:find(k .. "=", 1, true) then a = a .. " " .. k .. '=""' end end
+		return "<AttributeOverride" .. a .. close .. ">"
+	end))
+end
 local function load(p)
-	loadBuildFromXML(p.xml, "app")
+	-- A build from a game version newer than this engine would load as another class with no damage
+	local target = p.xml:match('<Build [^>]-targetVersion="([^"]*)"')
+	if target and target ~= liveTargetVersion then error("NEWER_VERSION", 0) end
+	for v in p.xml:gmatch('<Spec [^>]-treeVersion="([^"]*)"') do if not treeVersions[v] then error("NEWER_VERSION", 0) end end
+	loadBuildFromXML(complete(p.xml), "app")
 	if __mainObject__.promptMsg then
 		local m = clean(__mainObject__.promptMsg); __mainObject__.promptMsg = nil
 		error("PoB2: " .. m)
@@ -174,7 +187,7 @@ end
 ------------------------------------------------------------------ items
 local function newItem(raw)
 	local it = new("Item"):Item(raw)
-	if not it.base then error("UNKNOWN_ITEM") end
+	if not it.base then error("UNKNOWN_ITEM", 0) end
 	it:BuildModList()
 	return it
 end
@@ -343,7 +356,7 @@ local function findWorn(tab, it)
 	return almost, false
 end
 function OPS.item(p)
-	if not LIVE then error("NO_BUILD") end
+	if not LIVE then error("NO_BUILD", 0) end
 	local it, tab = newItem(p.text), build.itemsTab
 	local r = { name = clean(it.name), base = it.baseName, rarity = it.rarity, type = artType(it.base), requiredLevel = it.requirements and it.requirements.level or 0, level = build.characterLevel,
 		skill = LIVE.want == "minions" and "minions" or LIVE.before.skill and LIVE.before.skill.name or nil, before = LIVE.before, notCalculated = notCalculated(it), results = {} }
@@ -371,17 +384,32 @@ function OPS.item(p)
 		local slot = tab.slots[s]
 		local old = slot.selItemId
 		local current = old and old ~= 0 and tab.items[old]
+		local charms = {} -- a belt with fewer charm slots takes charms off
+		for i = 1, 6 do local c = tab.slots["Charm " .. i]; if c then charms[c] = { c.selItemId, c.active } end end
 		local ok, err = pcall(equip, s, p.text)
 		local d, touched = ok and measure(LIVE.want) or { error = clean(err) }, false
 		if ok then d, touched = settle(s, d) end
 		d.slot, d.current, d.jewel, d.displaces = s, current and clean(current.name) or nil, slot.nodeId and true or nil, displaces[s]
 		r.results[#r.results + 1] = d
-		if ok and not touched and not s:match("Weapon") and not slot.nodeId then
+		local back = ok and not touched and not s:match("Weapon")
+		if back then
 			local n = slot.selItemId
 			slot:SetSelItemId(old or 0)
+			for c, v in pairs(charms) do
+				if c.selItemId ~= v[1] and c ~= slot then
+					c:SetSelItemId(v[1]); c.active = v[2]; tab.activeItemSet[c.slotName].active = v[2]
+					if c.controls.activate then c.controls.activate.state = v[2] end
+				end
+			end
 			if n ~= old and tab.items[n] then tab:DeleteItem(tab.items[n]) end
 			tab:PopulateSlots(); frame()
-		else -- weapons and jewels touch gems and the tree: reload to be safe
+			if slot.nodeId then -- a jewel may change the tree: only trusted if the build measures exactly the same
+				local n = measure(LIVE.want)
+				back = n.dps == LIVE.before.dps
+				for k, v in pairs(LIVE.before.stats) do back = back and n.stats[k] == v end
+			end
+		end
+		if not back then -- weapons touch gems: reload to be safe
 			load(LIVE.p); tab = build.itemsTab
 		end
 	end
@@ -457,7 +485,7 @@ function OPS.why(p)
 		WHY.base = (it.base.weapon or it.base.armour) and true or nil
 		if WHY.full.dps == 0 and LIVE.before.dps > 0 then WHY.stops = LIVE.before.skill and LIVE.before.skill.name or ""; if WHY.full.stats.TotalEHP == LIVE.before.stats.TotalEHP then WHY.probes = {} end end
 	end
-	if not WHY then error("NO_WHY") end
+	if not WHY then error("NO_WHY", 0) end
 	local t0 = os.clock()
 	while #WHY.probes > 0 and os.clock() - t0 < 0.3 do
 		local x = table.remove(WHY.probes, 1)
@@ -521,19 +549,69 @@ end
 -- The names of the guide's gems, and the skills the character uses with their supports
 local function gemKey(id) return tostring(id or ""):match("([^/]+)$") end
 local function gemName(d) return clean(d.name):gsub(": ?{0}", "") .. "" end
+local BYKEY
+local function byKeys()
+	if not BYKEY then
+		BYKEY = {}
+		for id, d in pairs(data.gems) do BYKEY[gemKey(id)] = BYKEY[gemKey(id)] or d; BYKEY[gemKey(d.gameId)] = d end
+	end
+	return BYKEY
+end
 function OPS.gems(p)
-	local byKey, names, mine = {}, {}, {}
-	for id, d in pairs(data.gems) do byKey[gemKey(id)] = byKey[gemKey(id)] or d; byKey[gemKey(d.gameId)] = d end
+	local byKey, names, mine = byKeys(), {}, {}
 	for i, id in ipairs(p.ids) do names[i] = byKey[id] and gemName(byKey[id]) or false end
-	for _, g in ipairs(build.skillsTab.socketGroupList) do
+	for i, g in ipairs(build.skillsTab.socketGroupList) do
 		local gem = mainGem(g)
 		if gem and g.enabled and gem.gemData.gameId then
 			local s = {}
 			for _, x in ipairs(g.gemList) do if x.gemData and x.gemData.grantedEffect.support then s[#s + 1] = { id = gemKey(x.gemData.gameId), name = gemName(x.gemData) } end end
-			mine[#mine + 1] = { id = gemKey(gem.gemData.gameId), name = gemName(gem.gemData), level = gem.level, supports = s, granted = g.source and true or nil }
+			mine[#mine + 1] = { id = gemKey(gem.gemData.gameId), name = gemName(gem.gemData), level = gem.level, group = i, supports = s, granted = g.source and true or nil }
 		end
 	end
 	return { names = names, mine = mine }
+end
+-- One more gem on the character, measured and taken out: a support on a skill (in place of 'out'), or a whole skill with its supports
+function OPS.tryGem(p)
+	local tab, byKey = build.skillsTab, byKeys()
+	local function gem(key)
+		local d = byKey[key]
+		if not d then return end
+		local level, levels = 1, d.grantedEffect.levels
+		if not d.grantedEffect.support then for l = 2, 20 do if levels[l] and (levels[l].levelRequirement or 0) <= build.characterLevel then level = l end end end
+		return { gemId = d.id, nameSpec = d.name, level = level, quality = 0, enabled = true, count = 1, enableGlobal1 = true, enableGlobal2 = true, corrupted = false }
+	end
+	local g, kept = p.group and tab.socketGroupList[p.group], nil
+	if p.group then
+		local new = {}
+		for _, k in ipairs(type(p.add) == "table" and p.add or { p.add }) do new[#new + 1] = gem(k) end
+		if not g or #new == 0 then return { failed = true } end
+		kept, g.gemList = g.gemList, {}
+		for _, x in ipairs(kept) do if not (p.out and x.gemData and gemKey(x.gemData.gameId) == p.out) then g.gemList[#g.gemList + 1] = x end end
+		for _, x in ipairs(new) do g.gemList[#g.gemList + 1] = x end
+	else
+		local new = gem(p.skill)
+		if not new or byKey[p.skill].name:match("Spectre") or byKey[p.skill].name:match("^Companion") then return { failed = true } end -- the guide doesn't say which monster
+		g = { label = "", enabled = true, gemList = { new }, mainActiveSkill = 1, mainActiveSkillCalcs = 1 }
+		for _, k in ipairs(p.supports or {}) do g.gemList[#g.gemList + 1] = gem(k) end
+		table.insert(tab.socketGroupList, g)
+	end
+	local ok, d = pcall(function() tab:ProcessSocketGroup(g); frame(); return measure(LIVE.want) end)
+	if kept then g.gemList = kept; tab:ProcessSocketGroup(g) else table.remove(tab.socketGroupList) end
+	frame(); countSpectres()
+	return ok and d or { failed = true }
+end
+function OPS.bases(p) -- the base type of each item of the guide, only if the game has it
+	local r, known = {}, function(b) local l = b and data.itemBasesByName[b]; return l and l[1] and not l[1].hidden and b end
+	for i, x in ipairs(p.items) do
+		local base = known(x.base)
+		if x.unique and not base then
+			for _, l in pairs(data.uniques) do for _, raw in pairs(l) do
+				if not base and type(raw) == "string" and raw:match("^%s*([^\r\n]+)") == x.name then for line in raw:gmatch("[^\r\n]+") do base = base or known(line) end end
+			end end
+		end
+		r[i] = base or false
+	end
+	return { bases = r }
 end
 function OPS.unique(p) -- text of a unique item by name, with average values
 	for _, list in pairs(data.uniques) do
@@ -544,7 +622,7 @@ function OPS.unique(p) -- text of a unique item by name, with average values
 	return {}
 end
 function OPS.equip(p) -- the user equipped the item in game: returns the build with it
-	if not LIVE then error("NO_BUILD") end
+	if not LIVE then error("NO_BUILD", 0) end
 	equip(p.slot, p.text)
 	return { xml = build:SaveDB("app") }
 end

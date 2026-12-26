@@ -66,11 +66,12 @@ function guideForm() { return panel(replaces() ? u.guideReplace : u.guideT, erro
 function guideItems() {
   if (guideView === 'skills') return panel(null, guideViews(), ...skillsView());
   if (guideView === 'tree') return panel(null, guideViews(), ...treeView());
+  if (guideView === 'filter') return panel(null, guideViews(), ...filterView());
   const g = E.guide; return panel(null, guideViews(), g.items.length ? inventory(g.items) : el('p', { textContent: u.guideEmpty }));
 }
 // The skills and the passive tree of the guide, with what the character already has marked
 const segments = (name, list, on, pick) => el('div', { className: 'sets', style: 'margin:0', role: 'group', ariaLabel: name }, list.map(([k, t]) => { const b = bt(t, () => pick(k), 'pq' + (k === on ? ' on' : ''), { id: 'view' + k }); b.setAttribute('aria-pressed', k === on); return b; }));
-const guideViews = () => segments(u.tabGuide, [['items', u.viewItems], ['skills', u.viewSkills], ['tree', u.viewTree]], guideView, k => { guideView = k; stage = null; render(); });
+const guideViews = () => segments(u.tabGuide, [['items', u.viewItems], ['skills', u.viewSkills], ['tree', u.viewTree], ['filter', u.viewFilter]], guideView, k => { guideView = k; stage = null; render(); });
 const planKey = () => [E.guide?.id, E.guide?.checked, E.turn].join();
 function loadPlan() { // asks once for each guide and character
   const k = planKey(); if (planFor === k || E.status !== 'ready') return; planFor = k; plan = null;
@@ -78,11 +79,40 @@ function loadPlan() { // asks once for each guide and character
 }
 const waitPlan = () => { loadPlan(); return !plan ? el('p', { className: 'm', role: 'status', style: 'text-align:center;margin-top:120px', textContent: T.calculating }) : plan.failed ? el('div', { style: 'text-align:center;margin-top:120px' }, el('p', { style: 'margin-bottom:14px', textContent: u.compFailed }), bt(u.tryAgain, () => { planFor = null; render(); }, 'pr')) : plan.old ? el('p', { style: 'text-align:center;margin:120px 40px 0', textContent: u.planOld }) : null; };
 const stageNow = () => plan.stages[stage ?? plan.now], stageName = s => s.from === 1 && s.to === 100 ? u.stageAll : fill(u.stage, s.from, s.to);
+// The order to get the missing gems in, measured once for each stage
+let orders = new Map();
+const orderKey = () => planFor + '|' + (stage ?? plan.now);
+function loadOrder(s) {
+  const k = orderKey(); if (orders.has(k)) return orders.get(k);
+  if (!s.skills.some(x => x.state !== 'have')) return {};
+  for (const x of orders.keys()) if (!x.startsWith(planFor + '|')) orders.delete(x); orders.set(k, null); P('order', s.skills).catch(() => ({ failed: true })).then(r => { if (!orders.has(k)) return; if (r) orders.set(k, r); else orders.delete(k); if (r && guideView === 'skills') render(); });
+  return null;
+}
+const gains = x => [Math.abs(x.damage) >= .1 && `${u.damage} ${pct(x.damage, T)}`, Math.abs(x.survival) >= .1 && `${u.survivalLabel} ${pct(x.survival, T)}`].filter(Boolean).join(', ');
+const needsOf = x => x.needs.map(e => fill(u.gemNeeds, e.n, T.attr?.[e.attr] ?? e.attr)).join(', ');
+function gemFirst(s, order) { // left column: what to get first
+  const l = Object.entries(order).filter(([, x]) => x.order).sort((a, b) => a[1].order - b[1].order).slice(0, 8), nameAt = k => { const [i, n] = k.split('.'); return n == null ? [s.skills[i].name, u.gemWhole] : [s.skills[i].supports[n].name, fill(u.gemIn, s.skills[i].name)]; };
+  const insteadOf = x => x.instead && s.skills.flatMap(k => k.extra).find(y => y.id === x.instead)?.name;
+  return l.length ? [el('h2', { style: 'margin:16px 0 8px;font-size:20px', textContent: u.gemsFirst }), el('div', { className: 'next' }, l.map(([k, x]) => { const [n, where] = nameAt(k), b = el('div', { className: 'gem' }, el('b', { textContent: x.order }), el('div', {}, el('b', { textContent: n }), el('p', { textContent: where + (insteadOf(x) ? `, ${fill(u.gemInstead, insteadOf(x))}` : '') }), el('p', { className: 'v', textContent: gains(x) }), x.needs.length > 0 && el('p', { className: 'd', textContent: needsOf(x) }))); b.dataset.gem = k; return b; })), el('p', { className: 'm', style: 'font-size:15px;margin-top:8px', textContent: u.gemsNote })]
+    : [el('p', { className: 'm', style: 'margin-top:14px', textContent: u.gemsNone })];
+}
 function skillsView() {
   const w = waitPlan(); if (w) return [w]; const s = stageNow(); if (!s) return [el('p', { style: 'text-align:center;margin-top:120px', textContent: u.noSkills })];
-  const chip = (t, k, tip) => el('span', { className: 'chip ' + k, title: tip }, k === 'have' ? ic('ok') : k === 'missing' ? ic('close') : k === 'lower' ? ic('warning') : null, t);
+  const order = loadOrder(s) ?? {}, num = k => order[k]?.order && el('b', { className: 'n', textContent: order[k].order }), tipOf = (k, t) => { const x = order[k]; return !x || x.failed ? t : [t, x.order || x.damage + x.survival <= -.5 ? gains(x) : u.gemSmall, needsOf(x)].filter(Boolean).join('. '); };
+  const chip = (t, k, tip, n) => el('span', { className: 'chip ' + k, title: tip }, n || null, k === 'have' ? ic('ok') : k === 'missing' ? ic('close') : k === 'lower' ? ic('warning') : null, t);
   return [plan.stages.length > 1 && el('div', { style: 'display:flex;align-items:center;gap:12px;justify-content:center' }, el('span', { className: 'm', textContent: u.stageLabel }), dropdown(u.stageLabel, plan.stages.map((x, i) => [i, stageName(x) + (i === plan.now ? ` (${u.stageNow})` : '')]), stage ?? plan.now, v => { stage = +v; render(); })),
-    ...s.skills.map(k => { const e = el('div', { className: 'sk' }, el('h3', {}, k.name, el('small', { className: { have: 'v', partial: 'd', missing: 'x' }[k.state], textContent: { have: u.skillHave, partial: u.skillPartial, missing: u.skillMissing }[k.state] })), (k.supports.length > 0 || k.extra.length > 0) && el('div', { className: 'chips' }, k.supports.map(x => chip(x.name, x.state, { have: u.chipHave, lower: u.chipLower, missing: u.chipMissing }[x.state])), k.extra.map(x => chip(fill(u.chipExtra, x), 'extra', u.chipExtraTip)))); e.dataset.skill = k.state; return e; })];
+    ...s.skills.map((k, i) => { const e = el('div', { className: 'sk' }, el('h3', {}, num(`${i}`), k.name, el('small', { className: { have: 'v', partial: 'd', missing: 'x' }[k.state], textContent: { have: u.skillHave, partial: u.skillPartial, missing: u.skillMissing }[k.state] })), (k.supports.length > 0 || k.extra.length > 0) && el('div', { className: 'chips' }, k.supports.map((x, n) => chip(x.name, x.state, tipOf(`${i}.${n}`, { have: u.chipHave, lower: u.chipLower, missing: u.chipMissing }[x.state]), num(`${i}.${n}`))), k.extra.map(x => chip(fill(u.chipExtra, x.name), 'extra', u.chipExtraTip)))); e.dataset.skill = k.state; return e; })];
+}
+// Loot filter: NeverSink's, with what the guide has and the character doesn't on top
+let drop = null, dropFor = null, making = false, filterError = null;
+function filterView() {
+  const k = planKey(); if (dropFor !== k && E.status === 'ready') { dropFor = k; drop = null; P('drops').catch(() => null).then(r => { if (dropFor === k) { drop = r ?? { uniques: [], rares: [] }; if (guideView === 'filter') render(); } }); }
+  if (!drop) return [el('p', { className: 'm', role: 'status', style: 'text-align:center;margin-top:120px', textContent: T.calculating })];
+  const chips = l => el('div', { className: 'chips' }, l.map(x => el('span', { className: 'chip drop' }, x.name ? `${x.name} (${x.base})` : x.base))), made = E.cfg.filterMade, sect = (t, l) => l.length > 0 && el('div', { className: 'sk' }, el('h3', {}, t), chips(l));
+  const make = bt(making ? u.filterMaking : made ? u.filterAgain : u.filterMake, () => { making = true; filterError = null; render(); P('createFilter').catch(() => ({ error: u.compFailed })).then(r => { making = false; filterError = r?.error ?? null; render(); }); }, 'pr', { id: 'makeFilter' }); make.disabled = making;
+  return [el('p', { textContent: u.filterSub }), error(filterError), el('div', { style: 'display:flex;align-items:center;gap:12px' }, el('span', { textContent: u.filterLevelLabel }), dropdown(u.filterLevelLabel, Object.values(u.filterLevels).map((t, i) => [i, t]), E.filterLevel, v => A('filterLevel', +v)), el('span', { style: 'margin-left:auto' }, make)),
+    made && el('div', { className: 'sk done' }, el('h3', {}, ic('ok'), fill(u.filterDone, made.name)), el('p', { style: 'margin-top:5px', textContent: fill(u.filterHow, made.name) })),
+    sect(u.filterUniques, drop.uniques), sect(u.filterBases, drop.rares), !drop.uniques.length && !drop.rares.length && el('p', { textContent: u.filterNothing }), el('p', { className: 'm', style: 'font-size:15px;line-height:1.35', textContent: u.filterNote })];
 }
 function treeView() {
   const w = waitPlan(); if (w) return [w]; if (!plan.plan.goal.length) return [el('p', { style: 'text-align:center;margin-top:120px', textContent: u.noTree })];
@@ -90,8 +120,9 @@ function treeView() {
   return [passiveTree(plan, u), el('div', { className: 'leg' }, leg(TREE_COLORS.have, u.treeHave), leg(TREE_COLORS.next, u.treeNext), leg(TREE_COLORS.missing, u.treeMissing), plan.plan.extra.length > 0 && leg(TREE_COLORS.extra, u.treeExtra))];
 }
 function guideProgress() { // left column: how far along, and what comes next
+  if (guideView === 'filter') return null;
   if (!plan || plan.failed || plan.old) return null;
-  if (guideView === 'skills') { const s = stageNow(); return s && el('p', { role: 'status', style: 'font-size:18px;line-height:1.4', textContent: fill(u.skillsDone, s.skills.filter(k => k.state === 'have').length, s.skills.length) }); }
+  if (guideView === 'skills') { const s = stageNow(); if (!s) return null; const order = loadOrder(s); return el('div', {}, el('p', { role: 'status', style: 'font-size:18px;line-height:1.4', textContent: fill(u.skillsDone, s.skills.filter(k => k.state === 'have').length, s.skills.length) }), s.skills.some(k => k.state !== 'have') && (!order ? el('p', { className: 'm', style: 'margin-top:14px', role: 'status', textContent: u.gemsWait + (E.gemsDone ? ` ${fill(u.gemsStep, E.gemsDone.done, E.gemsDone.total)}` : '') }) : order.failed ? el('p', { className: 'm', style: 'margin-top:14px', textContent: u.compFailed }) : gemFirst(s, order))); }
   const p = plan.plan, byId = new Map(plan.nodes.map(n => [n.id, n])); if (!p.goal.length) return null;
   return el('div', {}, el('p', { role: 'status', style: 'font-size:18px;margin-bottom:10px', textContent: fill(u.treeDone, p.have.length, p.goal.length) }), el('div', { className: 'bar', style: 'margin:0 0 14px' }, el('i', { style: `width:${100 * p.have.length / p.goal.length}%` })),
     p.next.length > 0 && el('h2', { style: 'margin-bottom:8px;font-size:20px', textContent: u.nextPoints }), el('div', { className: 'next' }, p.next.slice(0, 10).map((id, i) => { const n = byId.get(id), b = el('button', { onclick: () => treeFocus(id) }, el('b', { textContent: i + 1 }), el('div', {}, el('b', { textContent: n.name }), el('p', { textContent: n.lines.join(', ') }))); b.dataset.next = id; return b; })), p.extra.length > 0 && el('p', { className: 'm', style: 'font-size:15px;margin-top:8px', textContent: fill(u.extraPoints, p.extra.length) }));

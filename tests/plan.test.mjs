@@ -1,6 +1,6 @@
 import test, { after } from 'node:test'; import assert from 'node:assert/strict'; import path from 'node:path'; import zlib from 'node:zlib';
 import { Engine } from '../app/core/engine.mjs'; import { TEXTS } from '../app/core/texts.mjs'; import { effects } from '../app/core/effects.mjs'; import { advise, wanted } from '../app/core/advice.mjs'; import { evaluate } from '../app/core/evaluate.mjs';
-import { stagesOf, planSkills, planTree } from '../app/core/plan.mjs'; import { readGuide } from '../app/core/guide.mjs'; import { sameness } from '../app/core/import.mjs'; import { BUILDS, RING } from './builds.mjs';
+import { stagesOf, planSkills, planTree } from '../app/core/plan.mjs'; import { readGuide } from '../app/core/guide.mjs'; import { gemOrder, gemSteps } from '../app/core/gems.mjs'; import { cleanSettings, cleanRecent } from '../app/core/settings.mjs'; import { sameness } from '../app/core/import.mjs'; import { BUILDS, RING } from './builds.mjs';
 const R = path.resolve(import.meta.dirname, '..'), m = new Engine({ pob: path.join(R, 'resources/pob'), folder: path.join(R, 'app/engine') }), T = TEXTS.en; after(() => m.close());
 const stats = o => ({ SpiritUnreserved: 10, ManaUnreserved: 100, LifeUnreserved: 900, PowerChargesMax: 3, FrenzyChargesMax: 3, EnduranceChargesMax: 3, EnemyCurseLimit: 1, MovementSpeedMod: 1.3, StunThreshold: 1000, ...o });
 const side = (o = {}, skill = {}, more = {}) => ({ stats: stats(o), skill: { key: 'a', name: 'Arc', dps: 100, manaCost: 50, lifeCost: 0, projectiles: 5, radius: 2, ...skill }, minions: [], spectres: [], spirit: [], ...more });
@@ -37,7 +37,7 @@ test('guide skills: stages by level, supports by tier, and what only the player 
   assert.deepEqual(stagesOf(g, 80), { stages: [{ from: 1, to: 14 }, { from: 15, to: 100 }], now: 1 }); assert.equal(stagesOf(g, 3).now, 0); assert.equal(stagesOf([], 3).now, 0); assert.equal(stagesOf([{ from: 60, to: 100 }], 20).now, 0);
   const mine = [{ id: 'SkillGemArc', name: 'Arc', supports: [] }, { id: 'SkillGemArc', name: 'Arc', supports: [{ id: 'SupportGemRage', name: 'Rage I' }, { id: 'SupportGemMuster', name: 'Muster' }] }];
   const [arc, orb] = planSkills(g.slice(1), mine, k => k.replace(/^.*Gem/, ''));
-  assert.deepEqual(arc.supports, [{ name: 'RageTwo', state: 'lower' }, { name: 'Heft', state: 'missing' }]); assert.deepEqual(arc.extra, ['Muster']); assert.equal(arc.state, 'partial'); assert.equal(orb.state, 'missing');
+  assert.deepEqual(arc.supports.map(({ name, state }) => ({ name, state })), [{ name: 'RageTwo', state: 'lower' }, { name: 'Heft', state: 'missing' }]); assert.deepEqual(arc.extra.map(x => x.name), ['Muster']); assert.equal(arc.state, 'partial'); assert.equal(orb.state, 'missing');
 });
 test('guide passives: done, next in an order that can be taken, and what is not in the guide', () => {
   const n = (id, links, o = {}) => ({ id, key: 'k' + id, links, type: 'Normal', x: 0, y: 0, name: 'n' + id, lines: [], ...o }), nodes = [n(1, [2], { type: 'ClassStart', own: true }), n(2, [3, 6], { own: true }), n(3, [4]), n(4, [5]), n(5, []), n(6, [], { own: true }), n(7, [], { quest: true, own: true })];
@@ -57,4 +57,37 @@ test('two copies of the same character are recognised, and any change is noticed
   const x = BUILDS[0].xml, more = x.replace(/(<Build\b[^>]*?\blevel=")(\d+)/, (_, a, l) => a + (+l + 1)); assert.notEqual(more, x);
   assert.equal(sameness(x), sameness(x.replace('<PathOfBuilding2>', '<PathOfBuilding2>\n<Notes>hi</Notes>'))); assert.notEqual(sameness(x), sameness(more));
   const spec = n => `<Build level="5"/><Spec nodes="${n}"/>`; assert.equal(sameness(spec('1,2')), sameness(spec('2,1'))); assert.notEqual(sameness(spec('1,2')), sameness(spec('1,2,3')));
+});
+test('missing gems are ordered by what they give, usable ones first, and the small ones get no number', async () => {
+  const skills = [{ id: 'A', group: 1, worn: 2, state: 'partial', extra: [], supports: [{ id: 'S1', state: 'missing' }, { id: 'S2', state: 'have' }, { id: 'S3', state: 'missing' }, { id: 'S5', state: 'missing' }] }, { id: 'B', group: 2, worn: 5, state: 'partial', extra: [{ id: 'X' }, { id: 'Y' }], supports: [{ id: 'S4', state: 'missing' }, { id: 'S6Two', has: 'S6', state: 'lower' }] }, { id: 'C', state: 'missing', extra: [], supports: [{ id: 'Z', state: 'missing' }] }];
+  assert.deepEqual(gemSteps(skills).map(s => s.key), ['0.0', '0.2', '0.3', '1.0', '1.1', '2']);
+  const dps = { S1: 110, S3: 100.2, S5: 150, S4X: 90, S4Y: 120, S6TwoS6: 105 }, asked = [], stats = { TotalEHP: 1000, SpiritUnreserved: 10 };
+  const r = await gemOrder(async (op, d) => { const k = (d.add ?? d.skill) + (d.out ?? ''); if (Array.isArray(d.add)) return { dps: 101, stats }; asked.push(k); return k === 'C' ? { failed: true } : { dps: dps[k], stats, lacking: k === 'S5' ? [{ id: 'Int|', supports: true, attr: 'Int', n: 12 }] : [] }; }, { dps: 100, stats, lacking: [] }, skills);
+  assert.deepEqual(asked, ['S1', 'S3', 'S5', 'S4X', 'S4Y', 'S6TwoS6', 'C']); assert.deepEqual(Object.entries(r).map(([k, x]) => [k, x.order]).sort(), [['0.0', 2], ['0.2', undefined], ['0.3', 4], ['1.0', 1], ['1.1', 3], ['2', undefined]]);
+  assert.equal(r['1.0'].instead, 'Y'); assert.equal(r['1.1'].instead, null); assert.deepEqual(r['0.3'].needs, [{ n: 12, attr: 'Int' }]);
+  assert.equal(await gemOrder(async () => ({ failed: true }), { dps: 1, stats }, skills, () => false), null);
+});
+test('a gem is measured on the real character and taken out again', async () => {
+  const b = BUILDS.find(x => x.skill === 'Fireball'); await m.request('load', { xml: b.xml }); const { mine } = await m.request('gems', { ids: [] }), f = mine.find(x => x.name === 'Fireball'); assert.ok(f.group);
+  const x = await m.request('tryGem', { group: f.group, add: 'SupportGemElementalFocus' }), w = await m.request('tryGem', { skill: 'SkillGemFlameWall', supports: ['SupportGemArcaneSurge'] }), v = await m.request('verify');
+  assert.ok(x.dps > v.before.dps, `${x.dps} ${v.before.dps}`); assert.ok(w.stats); assert.deepEqual(v.now, v.before); assert.equal((await m.request('tryGem', { group: f.group, add: 'nothing' })).failed, true); assert.deepEqual((await m.request('gems', { ids: [] })).mine, mine);
+});
+test('a belt with fewer charm slots gives the charms back after it is measured', async () => {
+  const b = BUILDS[0]; await m.request('load', { xml: b.xml });
+  await m.request('item', { text: 'Rarity: Rare\nOld Belt\nHeavy Belt\n--------\nItem Level: 80\n--------\n+50 to maximum Life' }); const v = await m.request('verify'); assert.deepEqual(v.now, v.before);
+});
+test('only bases the game has go to the filter', async () => {
+  assert.deepEqual((await m.request('bases', { items: [{ name: 'Dire Crown', base: 'Twilight Tiara' }, { name: 'Headhunter', unique: true }, { name: 'Nope', unique: true }, { name: 'X', base: 'Made Up' }, { name: 'Y' }] })).bases, ['Twilight Tiara', 'Heavy Belt', false, false, false]);
+});
+test('problems keep their code, so the app can explain them, and a newer game version is refused', async () => {
+  const b = BUILDS[0]; await m.request('load', { xml: b.xml }); const code = p => p.then(() => null, e => e.message.match(/^[A-Z_]+/)?.[0]);
+  assert.equal(await code(m.request('item', { text: 'Rarity: Currency\nExalted Orb\n--------\nStack Size: 3/20' })), 'UNKNOWN_ITEM');
+  assert.equal(await code(m.request('load', { xml: b.xml.replace(/treeVersion="[^"]*"/, 'treeVersion="9_9"') })), 'NEWER_VERSION'); assert.equal((await m.request('load', { xml: b.xml })).className, b.xml.match(/className="([^"]*)"/)[1]);
+  for (const k of ['UNKNOWN_ITEM', 'NEWER_VERSION', 'NO_BUILD']) assert.ok(TEXTS.pt.errors[k] && TEXTS.en.errors[k]);
+});
+test('damaged settings and history go back to what works, and good ones are kept', () => {
+  const d = { language: 'en', seconds: 10, when: null, equipShortcut: 'Alt+E', closeShortcut: null, source: null, name: '', pos: null }, good = { language: 'pt', seconds: 0, when: 5, equipShortcut: 'F4', closeShortcut: 'Alt+Q', source: { type: 'file', file: 'a' }, name: 'A', pos: { x: 1, y: 2 } };
+  assert.deepEqual(cleanSettings(good, d), good); for (const x of [null, [], 'a', 5]) assert.deepEqual(cleanSettings(x, d), d);
+  assert.deepEqual(cleanSettings({ seconds: 'x', when: 'yesterday', equipShortcut: {}, closeShortcut: 5, source: 'x', name: 7, pos: 'left' }, d), d);
+  const r = { name: 'Ring', title: 'Keep' }; assert.deepEqual(cleanRecent([null, 5, { name: 3 }, r]), [r]); assert.deepEqual(cleanRecent({}), []);
 });

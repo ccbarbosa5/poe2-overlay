@@ -4,10 +4,10 @@ const newId = l => String(Math.max(0, ...l.map(g => +g.id || 0)) + 1);
 const same = (a, b) => a.source?.type === b.source?.type && (b.source?.type === 'file' ? a.source.file === b.source.file : b.source?.type === 'link' && a.source.url === b.source.url);
 // What was stored: up to 0.9.0 there was only the guide in use
 export function stored(list, inUse) {
-  const l = (Array.isArray(list) ? list : []).filter(g => g?.id && Array.isArray(g.items)).slice(0, MAX_GUIDES);
+  const named = g => typeof g.name === 'string' ? g : { ...g, name: 'Build' }, l = (Array.isArray(list) ? list : []).filter(g => g?.id && Array.isArray(g.items)).slice(0, MAX_GUIDES).map(named);
   if (!Array.isArray(inUse?.items)) return { guides: l, guide: l[0] ?? null };
   const i = l.findIndex(g => g.id === inUse.id); if (i >= 0) return { guides: l, guide: l[i] };
-  const g = { ...inUse, id: newId(l) }; return { guides: [g, ...l].slice(0, MAX_GUIDES), guide: g };
+  const g = named({ ...inUse, id: newId(l) }); return { guides: [g, ...l].slice(0, MAX_GUIDES), guide: g };
 }
 // Adds a guide, or puts it in the place of another: the one being replaced, or one from the same file or link. null when it is full.
 export function put(guides, g, replaceId = null) {

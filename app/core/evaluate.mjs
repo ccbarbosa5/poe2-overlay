@@ -6,7 +6,9 @@ import { guideTip } from './guide.mjs';
 import { effects } from './effects.mjs';
 import { wanted } from './advice.mjs';
 
-export const isItem = t => /^(Rarity|Raridade): /m.test(t) && /^-{4,}$/m.test(t);
+// Items from the game in other languages count too: the answer says which languages work, instead of nothing happening
+const RARITY = /^(Rarity|Raridade|Seltenheit|Rareté|Rareza|Редкость|ความหายาก|아이템 희귀도|レアリティ|稀有度)\s?[:：]/m;
+export const isItem = t => RARITY.test(t) && /^-{4,}$/m.test(t.replace(/\r/g, ''));
 const pct = (d, a) => a > 0 ? Math.round((d / a - 1) * 1000) / 10 : null;
 
 export function judge(s, before, r, T, incomplete) {
