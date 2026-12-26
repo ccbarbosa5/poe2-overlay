@@ -67,6 +67,7 @@
 - Attributes: what a swap leaves without attributes (skills, gear) is turned off before measuring, for each place the item fits. The verdict says how much is lost and what stops. Shortages the character already had don't count.
 - Support gems share one requirement and the game picks which ones stop, so they stay on in the main number; a second line gives the worst case.
 - Reason: after the verdict, the engine takes each line out of the new item and of the worn one, measures, and the overlay names the one or two that weigh the most. It runs in steps of 0.3 s, so another item or "I equipped this" can cut in.
+- Guide build: the app remembers where it came from. A file is followed all the time; a link is read again when the app opens and once a day; a pasted code can't be followed. The overlay and the guide tab say which pieces changed. If the file or the link can't be read, the stored copy stays. pobb.in and pastebin ask programs not to read builds on their own (robots.txt), so there it happens only when the user presses "Check now".
 - A character stored more than two days ago gets a reminder, except when it comes from a PoB2 file, which is followed by itself.
 
 ## Rules

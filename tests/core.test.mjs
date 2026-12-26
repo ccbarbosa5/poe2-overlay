@@ -1,5 +1,5 @@
 import test, { after } from 'node:test'; import assert from 'node:assert/strict'; import path from 'node:path'; import zlib from 'node:zlib';
-import { Engine } from '../app/core/engine.mjs'; import { importBuild, rawLink } from '../app/core/import.mjs'; import { evaluate, judge, isItem } from '../app/core/evaluate.mjs'; import { reason } from '../app/core/why.mjs'; import { TEXTS } from '../app/core/texts.mjs';
+import { Engine } from '../app/core/engine.mjs'; import { importBuild, rawLink } from '../app/core/import.mjs'; import { evaluate, judge, isItem } from '../app/core/evaluate.mjs'; import { originOf, checksAlone, canCheck, changedPlaces, isDue, DAY } from '../app/core/follow.mjs'; import { reason } from '../app/core/why.mjs'; import { TEXTS } from '../app/core/texts.mjs';
 import { readGuide, guideTip } from '../app/core/guide.mjs'; import { LEVELS, OPTIONS, GROUPS, levelOf } from '../app/core/details.mjs';
 import { BUILDS, RING, RING_PT } from './builds.mjs';
 const R = path.resolve(import.meta.dirname, '..'), m = new Engine({ pob: path.join(R, 'resources/pob'), folder: path.join(R, 'app/engine') }), xml = BUILDS[0].xml;
@@ -61,6 +61,14 @@ test('attributes lost in the swap name the skills and gear that stop', () => {
   let r = j([{ id: 'a', attr: 'Int', name: 'Spark', n: 11 }, { id: 'b', attr: 'Int', slot: 'Helmet', name: 'Dusk Crown', n: 4 }]); assert.deepEqual(r.warnings, ['You lose 11 Intelligence and can’t use Spark and Dusk Crown']); assert.equal(r.stops, true);
   assert.deepEqual(j([old], [old]).warnings, []);
   assert.deepEqual(j([{ id: 'Int', attr: 'Int', supports: true, n: 5 }]).warnings, ['You lose 11 Intelligence: your support gems need 5 more']);
+});
+test('the guide is followed by where it came from, and says which pieces changed', () => {
+  assert.deepEqual(originOf(' https://poe.ninja/poe2/pob/1a2b '), { type: 'link', url: 'https://poe.ninja/poe2/pob/1a2b' }); assert.deepEqual(originOf('eNabc'), { type: 'code' }); assert.deepEqual(originOf('{"skills":[]}'), { type: 'code' });
+  assert.equal(checksAlone({ type: 'file' }), true); assert.equal(checksAlone({ type: 'code' }), false); assert.equal(checksAlone(undefined), false);
+  const link = url => ({ type: 'link', url }); assert.equal(checksAlone(link('https://maxroll.gg/poe2/pob/abc')), true); for (const u of ['https://pobb.in/abc', 'https://pastebin.com/abc']) { assert.equal(checksAlone(link(u)), false); assert.equal(canCheck(link(u)), true); }
+  const g = { source: link('https://poe.ninja/poe2/pob/1a'), checked: 0 }; assert.equal(isDue(g, DAY), true); assert.equal(isDue(g, DAY - 1), false); assert.equal(isDue({ ...g, source: link('https://pobb.in/a') }, DAY), false);
+  const i = (place, name, lines = []) => ({ slot: place.replace(/ \d$/, ''), place, name, base: null, lines }), a = [i('Ring 1', 'A'), i('Ring 2', 'B', ['+1 Life']), i('Belt', 'C')];
+  assert.deepEqual(changedPlaces(a, a.map(x => ({ ...x, piece: 'Ring', unique: false }))), []); assert.deepEqual(changedPlaces(a, [i('Ring 1', 'A'), i('Ring 2', 'B', ['+2 Life']), i('Boots', 'D')]), ['Ring 2', 'Boots', 'Belt']);
 });
 test('both languages have the same texts', () => { const k = (o, p = '') => Object.entries(o).flatMap(([a, v]) => typeof v === 'object' ? k(v, p + a + '.') : [p + a]); assert.deepEqual(k(TEXTS.en).sort(), k(TEXTS.pt).sort()); });
 

@@ -66,7 +66,16 @@ function guideItems() {
   const g = E.guide; return panel(g.name, g.items.length ? inventory(g.items) : el('p', { textContent: u.guideEmpty }));
 }
 const guideButtons = () => E.guide && !replacingGuide && el('div', { style: 'display:flex;gap:10px' }, bt(u.guideReplace, () => { replacingGuide = true; render(); }, 'pq'), bt(u.guideRemove, () => P('noGuide'), 'pq'));
-const guideScreen = () => [column(u.tabGuide, u.guideSub, replacingGuide ? bt(u.back, () => { replacingGuide = false; P('clearErrors'); render(); }, 'pq') : guideButtons()), E.guide && !replacingGuide ? guideItems() : guideForm()];
+const place = s => (T.slotNames[s] ?? s).replace(/^(o|a|os|as|um|uma|your) /, '').replace(/^./, c => c.toUpperCase());
+function guideSource() { // where the guide came from, how it is followed, and what changed last
+  const g = E.guide; if (!g || replacingGuide) return null; const s = g.source, c = E.guideCheck, line = (t, k = 'm') => el('p', { className: k, style: 'font-size:16px;line-height:1.35', textContent: t });
+  return el('div', { id: 'follow', role: 'status', style: 'display:flex;flex-direction:column;gap:12px;align-items:flex-start;margin-top:24px' },
+    g.changed && line(fill(u.guideChanged, new Date(g.changed.when).toLocaleDateString(locale()), g.changed.places.map(place).join(', ')), 'v'),
+    line(!s ? u.guideOld : s.type === 'file' ? fill(u.guideFile, s.file.split(/[\\/]/).pop()) : s.type === 'code' ? u.guideCode : E.guideAlone ? u.guideLink : u.guideByHand),
+    (s?.type === 'file' || s?.type === 'link') && bt(c === 'checking' ? u.guideChecking : u.guideCheck, () => P('checkGuide'), 'pq', { disabled: c === 'checking' }),
+    c === 'done' && line(u.guideSame), c === 'failed' && line(u.guideFailed, 'x'));
+}
+const guideScreen = () => [column(u.tabGuide, u.guideSub, replacingGuide ? bt(u.back, () => { replacingGuide = false; P('clearErrors'); render(); }, 'pq') : guideButtons(), guideSource()), E.guide && !replacingGuide ? guideItems() : guideForm()];
 // ---------------------------------------------------------------- compare with the guide
 const COLOR = { up: 'up', depends: 'trade' }, CELLS = { ...PLACES, Amulet: [376, 49, 77, 67], 'Ring 1': [149, 126, 77, 67], 'Ring 2': [376, 126, 77, 67], 'Ring 3': [149, 49, 77, 67] };
 const gain = l => (l.damage ?? 0) >= (l.survival ?? 0) ? [l.damage, u.damageShort] : [l.survival, u.survivalShort];
@@ -162,7 +171,7 @@ function render() {
   const name = reading ? 'reading' : settingUp && showSettings ? 'settings' : settingUp ? 'p' + step + (step === 1 ? source : '') : updating ? 'connect' + source : tab + replacingGuide + (pickedPiece ?? '');
   const waits = !reading && source !== 'pob' && (settingUp ? step === 1 && !showSettings : updating); if (waits !== waited) P('wait', waited = waits);
   const screens = { Home: homeScreen, Character: characterScreen, Guide: guideScreen, Compare: compareScreen, Info: infoScreen, Settings: settingsScreen };
-  const body = reading ? [el('div', { className: 'abs', style: 'left:52px;top:300px;width:600px' }, el('h1', { className: 'k', role: 'status', textContent: u.reading }))] : settingUp && showSettings ? [...settingsScreen(), el('div', { className: 'steps' }, bt(u.back, () => { showSettings = false; recording = null; P('clearErrors'); render(); }, 'pr'))] : settingUp ? [...(step === 1 ? connect() : step === 2 ? [column(u.tabGuide, u.guideSub, guideButtons()), E.guide && !replacingGuide ? guideItems() : guideForm()] : tryScreen()), steps()] : updating ? [...connect(), el('div', { className: 'steps' }, bt(u.back, () => { updating = false; P('clearErrors'); render(); }, 'pq'))] : screens[tab]();
+  const body = reading ? [el('div', { className: 'abs', style: 'left:52px;top:300px;width:600px' }, el('h1', { className: 'k', role: 'status', textContent: u.reading }))] : settingUp && showSettings ? [...settingsScreen(), el('div', { className: 'steps' }, bt(u.back, () => { showSettings = false; recording = null; P('clearErrors'); render(); }, 'pr'))] : settingUp ? [...(step === 1 ? connect() : step === 2 ? [column(u.tabGuide, u.guideSub, guideButtons(), guideSource()), E.guide && !replacingGuide ? guideItems() : guideForm()] : tryScreen()), steps()] : updating ? [...connect(), el('div', { className: 'steps' }, bt(u.back, () => { updating = false; P('clearErrors'); render(); }, 'pq'))] : screens[tab]();
   const focus = document.activeElement?.id || document.activeElement?.dataset?.op, scroll = document.querySelector('.panel .den')?.scrollTop;
   $('m').className = name === before ? '' : 'enter'; $('m').replaceChildren(...body.flat().filter(Boolean)); if (asking) $('m').append(question());
   document.body.className = reading || (!settingUp && !updating && tab === 'Home') ? 'cover' : 'side';
@@ -177,7 +186,7 @@ for (const [o, e] of [[window, 'focus'], [window, 'blur'], [document, 'visibilit
 window.app.state(e => {
   if (E?.status === 'reading' && e.status === 'ready' && !e.error) { updating = false; pasted = ''; }
   if (e.savedPage && !E?.savedPage) pasted = '';
-  if (E && e.guide && JSON.stringify(e.guide) !== JSON.stringify(E.guide)) { replacingGuide = false; pastedGuide = ''; }
+  if (E && e.guide && JSON.stringify([e.guide.items, e.guide.name, e.guide.source]) !== JSON.stringify([E.guide?.items, E.guide?.name, E.guide?.source])) { replacingGuide = false; pastedGuide = ''; }
   if (e.recent[0] && e.recent[0].name !== E?.recent[0]?.name) tried = names(e.recent[0])[0];
   const asks = !e.sample && !e.recent[0] && e.status === 'ready' && (E?.sample || E?.status === 'reading') && (tab === 'Info' || step === 3);
   if (!e.comp?.places) pickedPiece = null;

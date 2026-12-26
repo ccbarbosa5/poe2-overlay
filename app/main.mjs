@@ -6,7 +6,7 @@ import { Engine } from './core/engine.mjs';
 import { importBuild, validate, pobBuilds, ninjaPage, copiedBuild, Failure } from './core/import.mjs';
 import { evaluate, isItem } from './core/evaluate.mjs'; import { explain, hasReason } from './core/why.mjs';
 import { OPTIONS, LEVELS, levelOf } from './core/details.mjs';
-import { readGuide } from './core/guide.mjs';
+import { readGuide } from './core/guide.mjs'; import { originOf, checksAlone, canCheck, changedPlaces, isDue } from './core/follow.mjs';
 import { nameInGame } from './core/game.mjs';
 import { compare } from './core/compare.mjs';
 import { validShortcut, createShortcut, createNotifyKey, CLOSE_KEYS } from './core/shortcut.mjs';
@@ -43,7 +43,7 @@ const resources = app.isPackaged ? process.resourcesPath : path.join(HERE, '..',
 const engine = new Engine({ pob: path.join(resources, 'pob'), folder: app.isPackaged ? path.join(resources, 'engine') : path.join(HERE, 'engine'), koffi: require.resolve('koffi') });
 let queue = Promise.resolve();
 const enqueue = f => { const p = queue.then(f); queue = p.catch(() => {}); return p; };
-const state = () => ({ status, error, guideError, savedPage, moving, health, build, cfg, guide, recent, sample, comp, undo: !!undo, options: OPTIONS, level: levelOf(cfg.shown), levels: Object.keys(LEVELS), texts: forScreen(T()), update: updater?.state ?? null, version: app.getVersion(), startup: app.isPackaged && app.getLoginItemSettings(LOGIN).openAtLogin, packaged: app.isPackaged });
+const state = () => ({ status, error, guideError, savedPage, moving, health, build, cfg, guide, guideCheck, guideAlone: checksAlone(guide?.source), recent, sample, comp, undo: !!undo, options: OPTIONS, level: levelOf(cfg.shown), levels: Object.keys(LEVELS), texts: forScreen(T()), update: updater?.state ?? null, version: app.getVersion(), startup: app.isPackaged && app.getLoginItemSettings(LOGIN).openAtLogin, packaged: app.isPackaged });
 const notify = () => { mainWindow?.webContents.send('state', state()); menu(); };
 
 const invalidate = () => { sample = comp = null; compN++; }; // what was measured is no longer valid
@@ -112,7 +112,27 @@ async function forget() { // "Change character": deletes only what the app store
   cfg = { ...cfg, mainSkill: null, spectre: null, source: null, when: null, setupDone: false, name: '', nameFrom: null, page: null }; watchBuild(); saveCfg(); saveRecent([]);
   fs.rmSync(data('character.xml'), { force: true }); log.clear(); build = error = undo = null; invalidate(); status = 'empty'; requestId++; notify();
 }
-async function setGuide(text) { try { guideError = null; const g = await readGuide(text); await tagTypes(g); write('guide.json', JSON.stringify(g)); guide = g; invalidate(); } catch (e) { log.add('ERROR guide', e); guideError = message(e); } notify(); }
+async function setGuide(text, source = originOf(text)) { try { guideError = guideCheck = null; const g = { ...await readGuide(text), source, checked: Date.now() }; await tagTypes(g); write('guide.json', JSON.stringify(g)); guide = g; watchGuide(); invalidate(); } catch (e) { log.add('ERROR guide', e); guideError = message(e); } notify(); }
+const readGuideFile = file => { if (fs.statSync(file).size >= 5e6) throw new Error('TOO_BIG'); return fs.readFileSync(file, 'utf8').replace(/^\uFEFF/, '') || '{'; };
+// The guide may change where it came from: reads it again and says which pieces are different. If anything goes wrong, the stored copy stays.
+let guideCheck = null, checkingGuide = false, watchedGuide = null;
+async function checkGuide(byHand = false) {
+  const old = guide, s = old?.source; if (checkingGuide || !canCheck(s) || (!byHand && !checksAlone(s))) return;
+  checkingGuide = true; if (byHand) { guideCheck = 'checking'; notify(); }
+  try {
+    const g = { ...await readGuide(s.type === 'file' ? readGuideFile(s.file) : s.url), source: s, checked: Date.now(), changed: old.changed }; await tagTypes(g);
+    if (guide !== old) { guideCheck = null; return; } // replaced or removed meanwhile
+    if (!g.items.length && old.items.length) throw new Error('EMPTY_GUIDE');
+    const places = changedPlaces(old.items, g.items); if (places.length) g.changed = { when: Date.now(), places };
+    const other = JSON.stringify([g.name, g.items]) !== JSON.stringify([old.name, old.items]); write('guide.json', JSON.stringify(g)); guide = g; if (other) invalidate(); guideCheck = byHand ? 'done' : null;
+    if (places.length) { log.add('guide updated', places.length); const l = places.map(p => (T().slotNames[p] ?? p).replace(/^(o|a|os|as|um|uma|your) /, '')); if (!showing && !measuring) display({ type: 'notice', color: 'good', title: T().guideUpdated, sub: T().list(l).replace(/^./, c => c.toUpperCase()) }, 6); }
+  } catch (e) { log.add('ERROR guide check', e); guideCheck = byHand ? 'failed' : null; } finally { checkingGuide = false; notify(); }
+}
+function watchGuide() { // a file is followed all the time; links once a day
+  const next = guide?.source?.type === 'file' ? guide.source.file : null; if (next === watchedGuide) return;
+  if (watchedGuide) fs.unwatchFile(watchedGuide, guideMoved); watchedGuide = next; if (next) fs.watchFile(next, { interval: 2000 }, guideMoved);
+}
+const guideMoved = (a, b) => { if (a.mtimeMs && a.mtimeMs !== b.mtimeMs) setTimeout(checkGuide, 500); };
 async function tagTypes(g = guide) { // type of each guide item, to pick its picture
   const l = g?.items?.filter(i => i.piece === undefined) ?? []; if (!l.length) return;
   try { const { types, isBase } = await enqueue(() => engine.request('types', { bases: l.map(i => i.base ?? i.name.split(', ')[1] ?? i.name.replace(/\s*\(.*\)$/, '')) })); l.forEach((i, n) => { i.piece = types[n] || null; if (i.listed && isBase[n]) i.unique = false; }); if (g === guide) write('guide.json', JSON.stringify(g)); } catch {} // without the type, the slot's picture is used
@@ -124,10 +144,11 @@ async function prepareSample() { // options preview: a real item, measured on th
 function watchBuild() { // build saved in PoB2: follows the file
   const next = cfg.source?.type === 'file' ? cfg.source.file : null;
   if (next === watched) return;
-  if (watched) fs.unwatchFile(watched);
+  if (watched) fs.unwatchFile(watched, buildMoved);
   watched = next;
-  if (next) fs.watchFile(next, { interval: 2000 }, (a, b) => { if (a.mtimeMs && a.mtimeMs !== b.mtimeMs) setTimeout(() => connectFile(next), 500); });
+  if (next) fs.watchFile(next, { interval: 2000 }, buildMoved);
 }
+const buildMoved = (a, b) => { if (a.mtimeMs && a.mtimeMs !== b.mtimeMs) setTimeout(() => watched && connectFile(watched), 500); };
 
 // ------------------------------------------------------------ copied item
 async function item(text, example = false) {
@@ -294,8 +315,8 @@ const REQUESTS = {
   level: n => Object.hasOwn(LEVELS, n) ? setOption('shown', LEVELS[n]) : null,
   showAgain: i => { const r = recent[i]; if (r) display({ ...r, hotkey: i === 0 ? hotkeyFor(r) : null }, cfg.seconds); },
   guide: t => typeof t === 'string' && t.length < 5e6 ? setGuide(t) : null,
-  guideFile: async () => { const r = await dialog.showOpenDialog(mainWindow, { filters: [{ name: 'Build', extensions: ['build', 'xml'] }], properties: ['openFile'] }); if (r.canceled) return; let t = ''; try { if (fs.statSync(r.filePaths[0]).size < 5e6) t = fs.readFileSync(r.filePaths[0], 'utf8'); } catch {} await setGuide(t.replace(/^\uFEFF/, '') || '{'); },
-  noGuide: () => { guide = guideError = null; invalidate(); fs.rmSync(data('guide.json'), { force: true }); notify(); },
+  guideFile: async () => { const r = await dialog.showOpenDialog(mainWindow, { filters: [{ name: 'Build', extensions: ['build', 'xml'] }], properties: ['openFile'] }); if (r.canceled) return; const file = r.filePaths[0]; let t = '{'; try { t = readGuideFile(file); } catch {} await setGuide(t, { type: 'file', file }); }, checkGuide: () => checkGuide(true),
+  noGuide: () => { guide = guideError = guideCheck = null; watchGuide(); invalidate(); fs.rmSync(data('guide.json'), { force: true }); notify(); },
   minimize: () => mainWindow.minimize(), close: () => mainWindow.close(),
   spectres: () => enqueue(() => engine.request('spectres')),
   builds: () => { const l = pobBuilds(app.getPath('documents')).slice(0, 30); listed = new Set(l.map(b => b.file)); return l; },
@@ -323,6 +344,7 @@ app.whenReady().then(async () => {
   // what was already copied doesn't count
   setInterval(watchCopy, 150); setInterval(() => { shortcut.watch(cfg.enabled && !!cfg.shortcut); equipKey.watch(cfg.enabled && status === 'ready' && !!(undo || recent[0]?.text)); }, 250);
   if (hasBuild) { if (cfg.source?.type === 'file' && fs.existsSync(cfg.source.file) && fs.statSync(cfg.source.file).mtimeMs > (cfg.when ?? 0)) await connectFile(cfg.source.file); else await reload(); await tagTypes(); notify(); } else checkUp();
+  watchGuide(); checkGuide(); setInterval(() => { if (isDue(guide)) checkGuide(); }, 36e5);
   if (app.isPackaged && fs.existsSync(path.join(process.resourcesPath, 'app-update.yml'))) {
     const { autoUpdater } = require('electron-updater');
     let phase; updater = createUpdater(autoUpdater, () => { if (updater && updater.state.phase !== phase) { phase = updater.state.phase; log.add('update', phase); } notify(); }); autoUpdater.on('error', e => log.add('ERROR update', e)); updater.check(); setInterval(() => updater.check(), 6 * 36e5);
