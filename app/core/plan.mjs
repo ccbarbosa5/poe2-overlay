@@ -1,0 +1,32 @@
+// The guide's skills and passive points beside the character's: what is done and what comes next.
+const TIERS = ['', 'Two', 'Three', 'Four', 'Five'], tierOf = id => { const m = id.match(/(Two|Three|Four|Five)$/); return m ? [id.slice(0, -m[0].length), TIERS.indexOf(m[0]) + 1] : [id, 1]; };
+const overlaps = (x, s) => x.from <= s.to && x.to >= s.from;
+
+// Guides split by level ("1 to 9", "10 to 14") become stages; the one for the character's level comes first
+export function stagesOf(skills, level) {
+  const l = [...new Map(skills.map(s => [`${s.from}-${s.to}`, { from: s.from, to: s.to }])).values()].sort((a, b) => a.from - b.from || a.to - b.to);
+  let now = l.findLastIndex(s => s.from <= level && s.to >= level); if (now < 0) now = Math.max(0, l.findLastIndex(s => s.from <= level));
+  return { stages: l, now };
+}
+export function planSkills(skills, mine, nameOf) {
+  const free = [...mine];
+  return skills.map(s => {
+    const wants = s.supports.filter(x => overlaps(x, s)), score = m => wants.filter(x => m.supports.some(y => tierOf(y.id)[0] === tierOf(x.id)[0])).length;
+    const own = free.filter(m => m.id === s.id).sort((a, b) => score(b) - score(a))[0]; if (own) free.splice(free.indexOf(own), 1);
+    const supports = wants.map(x => { const [base, tier] = tierOf(x.id), y = own?.supports.find(z => tierOf(z.id)[0] === base); return { name: nameOf(x.id), state: !y ? 'missing' : tierOf(y.id)[1] < tier ? 'lower' : 'have' }; });
+    return { name: nameOf(s.id), from: s.from, to: s.to, state: !own ? 'missing' : supports.every(x => x.state === 'have') ? 'have' : 'partial', supports, extra: own ? own.supports.filter(y => !wants.some(x => tierOf(x.id)[0] === tierOf(y.id)[0])).map(y => y.name) : [] };
+  });
+}
+
+const START = /Start$/;
+export function planTree(passives, nodes, level) {
+  const byKey = new Map(), byId = new Map(); for (const n of nodes) { byId.set(n.id, n); byKey.set(String(n.id), n); if (n.key) byKey.set(n.key, n); }
+  const near = new Map(nodes.map(n => [n.id, []])); for (const n of nodes) for (const l of n.links) if (near.has(l)) { near.get(n.id).push(l); near.get(l).push(n.id); }
+  const counts = n => n && !n.quest && !START.test(n.type), goal = new Map(); let unknown = 0;
+  for (const p of passives) { const n = byKey.get(p.id); if (!n) { unknown++; continue; } if (counts(n) && p.to >= level) goal.set(n.id, p); } // points the guide drops before this level are left out
+  const own = new Set(nodes.filter(n => n.own).map(n => n.id)), have = [...goal.keys()].filter(id => own.has(id)), extra = [...own].filter(id => counts(byId.get(id)) && !goal.has(id));
+  // The order to take them: the guide's, but always one that touches what is already taken
+  const left = [...goal].filter(([id]) => !own.has(id)).sort((a, b) => a[1].order - b[1].order), taken = new Set(own), next = [];
+  while (left.length) { let i = left.findIndex(([id]) => near.get(id).some(x => taken.has(x))); if (i < 0) i = 0; const [[id]] = left.splice(i, 1); taken.add(id); next.push(id); }
+  return { goal: [...goal.keys()], have, next, extra, unknown };
+}

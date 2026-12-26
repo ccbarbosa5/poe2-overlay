@@ -11,6 +11,11 @@ const brief = (s, n = 200) => typeof s === 'string' ? s.replace(/[\u0000-\u001f]
 const template = l => l.replace(/\([\d.,–-]+\)/g, '').replace(/\s*\((?:implicit|rune|enchant|crafted|fractured|desecrated|augmented)\)\s*$/i, '').replace(/[+-]?\d+(?:\.\d+)?/g, '#').trim().toLowerCase();
 const label = l => l.replace(/\([\d.,–-]+\)/g, '').replace(/^[+-]?\d+(?:\.\d+)?%?\s*(?:to|of)?\s*/, '').trim();
 
+// Skills and passive points. A guide may give each one a range of levels: "from 15 to 29, use this"
+const LAST = 100, range = x => { const [a, b] = Array.isArray(x?.level_interval) ? x.level_interval : []; return { from: +a > 1 ? +a : 1, to: +b > 0 ? +b : LAST }; };
+const gemId = s => String(s ?? '').split('/').pop().slice(0, 80), objects = l => (Array.isArray(l) ? l : []).map(x => typeof x === 'string' ? { id: x } : x).filter(x => x && typeof x === 'object' && x.id != null);
+function skillsOf(b) { return objects(b.skills).slice(0, 120).map(s => ({ id: gemId(s.id), ...range(s), supports: objects(s.support_skills).slice(0, 8).map(x => ({ id: gemId(x.id), ...range(x) })) })); }
+function passivesOf(b) { return objects(b.passives).slice(0, 400).map((p, i) => ({ id: String(p.id).slice(0, 80), ...range(p), order: +(String(p.additional_text ?? '').match(/\bStep #(\d+)/i)?.[1] ?? 1000 + i) })); }
 function fromBuild(t) {
   let b; try { b = JSON.parse(t); } catch { throw new Failure('INVALID_GUIDE'); }
   if (!Array.isArray(b?.passives) && !Array.isArray(b?.inventory_slots) && !Array.isArray(b?.skills)) throw new Failure('INVALID_GUIDE');
@@ -27,7 +32,7 @@ function fromBuild(t) {
     const where = `Weapon ${hand}${SETS[set]}`, name = brief(text.replace(/<[^<>{}]+>\{|[{}]/g, '')); if (!name || items.some(i => i.place === where)) continue;
     items.push({ slot: 'Weapon', place: where, name, base: name.split(', ')[1] ?? null, unique: !name.includes(', '), listed: true, lines: [] });
   }
-  return { name: brief(b.name, 80) || 'Build', items };
+  return { name: brief(b.name, 80) || 'Build', items, skills: skillsOf(b), passives: passivesOf(b) };
 }
 function fromXml(xml) {
   const at = (tag, k) => entities(tag.match(new RegExp(`\\b${k}="([^"]*)"`))?.[1] ?? ''), rawItems = new Map(), items = [];
@@ -38,8 +43,15 @@ function fromXml(xml) {
     const r = l.findIndex(x => /^Rarity:/.test(x)), i = l.findIndex(x => /^Implicits:/.test(x));
     items.push({ slot, place: name, name: brief(l[r + 1]), base: brief(l[r + 2]) || null, unique: /UNIQUE|RELIC/.test(l[r] ?? ''), raw: r < 0 ? undefined : l.slice(r).join('\n').slice(0, 5000), lines: i < 0 ? [] : l.slice(i + 1).map(x => brief(x.replace(/\{[^}]*\}/g, ''))).filter(Boolean).slice(0, 30) });
   }
+  const specs = [...xml.matchAll(/<Spec\b[^>]*>/g)], spec = specs[+(xml.match(/<Tree\b[^>]*activeSpec="(\d+)"/)?.[1] ?? 1) - 1] ?? specs[0], everyLevel = { from: 1, to: LAST };
+  const passives = (spec ? at(spec[0], 'nodes') : '').split(',').filter(x => /^\d+$/.test(x)).slice(0, 400).map((id, i) => ({ id, ...everyLevel, order: 1000 + i })); // the file doesn't say in which order
+  const skillSets = [...xml.matchAll(/<SkillSet\b([^>]*)>([\s\S]*?)<\/SkillSet>/g)], skillSet = skillSets.find(j => at(j[1], 'id') === xml.match(/<Skills\b[^>]*activeSkillSet="(\d+)"/)?.[1]) ?? skillSets[0], skills = [];
+  for (const [, tag, body] of (skillSet?.[2] ?? xml.match(/<Skills\b[^>]*>([\s\S]*?)<\/Skills>/)?.[1] ?? '').matchAll(/<Skill\b([^>]*[^/>])>([\s\S]*?)<\/Skill>/g)) {
+    const gems = [...body.matchAll(/<Gem\b[^>]*>/g)].map(([g]) => ({ id: gemId(at(g, 'gemId')), off: at(g, 'enabled') === 'false' })).filter(g => g.id && !g.off), isSupport = g => /^SupportGem/.test(g.id), main = gems.filter(g => !isSupport(g));
+    if (at(tag, 'enabled') !== 'false' && !(at(tag, 'source') && !gems.some(isSupport))) for (const g of main) skills.push({ id: g.id, ...everyLevel, supports: gems.filter(isSupport).slice(0, 8).map(x => ({ id: x.id, ...everyLevel })) });
+  }
   const b = xml.match(/<Build\b[^>]*>/)?.[0] ?? '', asc = at(b, 'ascendClassName');
-  return { name: asc && asc !== 'None' ? asc : at(b, 'className') || 'Build', items };
+  return { name: asc && asc !== 'None' ? asc : at(b, 'className') || 'Build', items, skills: skills.slice(0, 120), passives };
 }
 export async function readGuide(text, search) { const t = text.trim(); return t.startsWith('{') ? fromBuild(t) : fromXml(await importBuild(t, search)); }
 

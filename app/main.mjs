@@ -1,6 +1,6 @@
 import { app, BrowserWindow, globalShortcut, Tray, Menu, ipcMain, clipboard, shell, dialog, screen, nativeImage } from 'electron';
 import { createRequire } from 'node:module';
-import fs from 'node:fs';
+import fs from 'node:fs'; import os from 'node:os'; import { createHash } from 'node:crypto';
 import path from 'node:path';
 import { Engine } from './core/engine.mjs';
 import { importBuild, validate, pobBuilds, ninjaPage, copiedBuild, Failure } from './core/import.mjs';
@@ -8,7 +8,7 @@ import { evaluate, isItem } from './core/evaluate.mjs'; import { explain, hasRea
 import { OPTIONS, LEVELS, levelOf } from './core/details.mjs';
 import { readGuide } from './core/guide.mjs'; import { originOf, checksAlone, canCheck, changedPlaces, isDue } from './core/follow.mjs'; import { stored, put, remove, shortNames, MAX_GUIDES } from './core/guides.mjs';
 import { nameInGame } from './core/game.mjs';
-import { compare } from './core/compare.mjs';
+import { compare } from './core/compare.mjs'; import { advise } from './core/advice.mjs'; import { stagesOf, planSkills, planTree } from './core/plan.mjs';
 import { validShortcut, createShortcut, createNotifyKey, CLOSE_KEYS } from './core/shortcut.mjs';
 import { WIDTH, overlayCorner, positionOf } from './core/position.mjs';
 import { createUpdater } from './core/update.mjs';
@@ -26,7 +26,7 @@ for (const k of ['uncaughtException', 'unhandledRejection']) process.on(k, e => 
 // ------------------------------------------------------------ settings
 const data = (...p) => path.join(app.getPath('userData'), ...p);
 const DEFAULTS = { language: 'en', shown: LEVELS.simple, setupDone: false, hints: 0, enabled: true, seconds: 10, scenario: 'boss', mainSkill: null, spectre: null, source: null, when: null, noticed: false, name: '', nameFrom: null, page: null, shortcut: null, equipShortcut: 'Alt+E', closeShortcut: null, pos: null };
-let cfg = { ...DEFAULTS }, build = null, guide = null, guides = [], recent = [], sample = null, guideError = null, savedPage = null, moving = false, waiting = false, comp = null, compN = 0, undo = null, measuring = 0, status = 'empty', error = null, requestId = 0, updater = null, quitting = false, listed = new Set();
+let cfg = { ...DEFAULTS }, build = null, guide = null, guides = [], recent = [], sample = null, guideError = null, savedPage = null, moving = false, waiting = false, comp = null, compN = 0, tree = null, advice = null, adviceKey = null, explaining = 0, undo = null, measuring = 0, status = 'empty', error = null, requestId = 0, updater = null, quitting = false, listed = new Set();
 const readCfg = () => { try { cfg = { ...DEFAULTS, ...JSON.parse(fs.readFileSync(data('settings.json'), 'utf8')) }; } catch {} if (!(cfg.language in TEXTS)) cfg.language = 'en'; cfg.shown = Array.isArray(cfg.shown) ? OPTIONS.filter(o => cfg.shown.includes(o)) : LEVELS.simple; cfg.closeShortcut ??= CLOSE_KEYS.find(k => k !== cfg.shortcut && k !== cfg.equipShortcut); ({ guides, guide } = stored(readJson('guides.json', []), readJson('guide.json', null))); recent = readJson('recent.json', []); };
 const readJson = (n, d) => { try { return JSON.parse(fs.readFileSync(data(n), 'utf8')) ?? d; } catch { return d; } };
 const write = (name, t) => { fs.mkdirSync(app.getPath('userData'), { recursive: true }); fs.writeFileSync(data(name + '.tmp'), t);
@@ -43,10 +43,10 @@ const resources = app.isPackaged ? process.resourcesPath : path.join(HERE, '..',
 const engine = new Engine({ pob: path.join(resources, 'pob'), folder: app.isPackaged ? path.join(resources, 'engine') : path.join(HERE, 'engine'), koffi: require.resolve('koffi') });
 let queue = Promise.resolve();
 const enqueue = f => { const p = queue.then(f); queue = p.catch(() => {}); return p; };
-const state = () => ({ status, error, guideError, savedPage, moving, health, build, cfg, guide, guides: shortNames(guides.map(g => g.name)).map((name, i) => ({ id: guides[i].id, name })), guidesFull: guides.length >= MAX_GUIDES, guideCheck, guideAlone: checksAlone(guide?.source), recent, sample, comp, undo: !!undo, options: OPTIONS, level: levelOf(cfg.shown), levels: Object.keys(LEVELS), texts: forScreen(T()), update: updater?.state ?? null, version: app.getVersion(), startup: app.isPackaged && app.getLoginItemSettings(LOGIN).openAtLogin, packaged: app.isPackaged });
+const state = () => ({ status, error, guideError, savedPage, moving, health, build, cfg, guide, guides: shortNames(guides.map(g => g.name)).map((name, i) => ({ id: guides[i].id, name })), guidesFull: guides.length >= MAX_GUIDES, guideCheck, guideAlone: checksAlone(guide?.source), recent, sample, comp, advice, turn: compN, undo: !!undo, options: OPTIONS, level: levelOf(cfg.shown), levels: Object.keys(LEVELS), texts: forScreen(T()), update: updater?.state ?? null, version: app.getVersion(), startup: app.isPackaged && app.getLoginItemSettings(LOGIN).openAtLogin, packaged: app.isPackaged });
 const notify = () => { mainWindow?.webContents.send('state', state()); menu(); };
 
-const invalidate = () => { sample = comp = null; compN++; }; // what was measured is no longer valid
+const invalidate = () => { sample = comp = tree = null; compN++; }; // what was measured is no longer valid
 // Loads a build; only replaces the one in use if the new one works
 const saveRecent = l => { recent = l; write('recent.json', JSON.stringify(l)); };
 async function load(xml, source, keep = false) {
@@ -65,7 +65,7 @@ async function load(xml, source, keep = false) {
     status = before === 'ready' ? 'ready' : 'empty'; error = message(e);
     if (before === 'ready') await enqueue(() => engine.request('load', { xml: fs.readFileSync(data('character.xml'), 'utf8'), scenario: cfg.scenario, mainSkill: cfg.mainSkill, spectre: cfg.spectre })).then(b => { build = b; }, () => {});
   }
-  notify(); if (status === 'ready') findName(); checkUp();
+  notify(); if (status === 'ready') { findName(); adviseSoon(); } checkUp();
 }
 // Character name: comes from the game's log, unless the user typed another one
 async function findName() {
@@ -79,7 +79,7 @@ const connect = async text => { const p = ninjaPage(text); if (p) { Object.assig
 const connectFile = async (file, keep = true) => { let xml; try { xml = validate(fs.readFileSync(file, 'utf8')); } catch (e) { error = e instanceof Failure ? message(e) : T().errors.FILE; return notify(); } await load(xml, { type: 'file', file }, keep); };
 let watched = null, mustRecalc = false;
 // "I equipped this": puts the recent item in the stored build, without going through poe.ninja. The same shortcut undoes it.
-async function swapXml(xml) { build = await enqueue(() => engine.request('load', { xml, scenario: cfg.scenario, mainSkill: cfg.mainSkill, spectre: cfg.spectre })); write('character.xml', xml); invalidate(); }
+async function swapXml(xml) { build = await enqueue(() => engine.request('load', { xml, scenario: cfg.scenario, mainSkill: cfg.mainSkill, spectre: cfg.spectre })); write('character.xml', xml); invalidate(); adviseSoon(); }
 async function equip(i = 0) {
   const r = recent[i]; if (status !== 'ready' || measuring || !r?.text || r.same || r.justEquipped) return;
   const xml = fs.readFileSync(data('character.xml'), 'utf8'), previous = { xml, recent, when: cfg.when }; measuring++; requestId++; // the reason still being measured stops here
@@ -90,6 +90,7 @@ async function equip(i = 0) {
   } catch (e) { log.add('ERROR equip', e); await enqueue(() => engine.request('load', { xml, scenario: cfg.scenario, mainSkill: cfg.mainSkill, spectre: cfg.spectre })).then(b => { build = b; }, () => {}); notify(); display({ type: 'notice', color: 'bad', title: T().equipFailed }, 5); } finally { measuring--; }
 }
 async function unequip() {
+  for (let i = 0; measuring && i < 200; i++) await new Promise(r => setTimeout(r, 50)); // an item still being measured finishes first
   if (!undo || measuring) return; const d = undo; measuring++;
   try { await swapXml(d.xml); undo = null; cfg.when = d.when; saveCfg(); saveRecent(d.recent); notify(); display({ type: 'notice', title: T().undone }, 4); } catch (e) { log.add('ERROR undo', e); error = message(e); notify(); } finally { measuring--; }
 }
@@ -107,6 +108,29 @@ async function compareGuide() {
     const r = await compare((op, d) => enqueue(() => { if (n !== compN) throw new Error('STOPPED'); return engine.request(op, d); }), guide, cfg.language, (done, total) => { if (n !== compN) return false; comp = { done, total }; notify(); });
     if (r && n === compN) { comp = r; notify(); }
   } catch (e) { if (n === compN) { log.add('ERROR compare', e); comp = { failed: true, places: [], improve: [] }; if (/^ENGINE/.test(e.message)) await enqueue(() => engine.request('load', { xml: fs.readFileSync(data('character.xml'), 'utf8'), scenario: cfg.scenario, mainSkill: cfg.mainSkill, spectre: cfg.spectre })).catch(() => {}); notify(); } }
+}
+// What to improve first: measured in the background, one line at a time and at low priority, so the game and the copied items go first. Kept until the character changes.
+let adviceTimer = null, lastItem = 0; const slow = v => { try { os.setPriority(engine.p.pid, v ? os.constants.priority.PRIORITY_BELOW_NORMAL : os.constants.priority.PRIORITY_NORMAL); } catch {} };
+function adviseSoon() {
+  let xml; try { xml = fs.readFileSync(data('character.xml'), 'utf8'); } catch { return; }
+  const key = createHash('sha1').update([xml, cfg.scenario, cfg.mainSkill, cfg.spectre, app.getVersion()].join('|')).digest('hex'); if (key === adviceKey && advice && !advice.failed) return;
+  adviceKey = key; const kept = readJson('advice.json', null); advice = kept?.key === key ? kept.advice : null; notify();
+  clearTimeout(adviceTimer); if (!advice) adviceTimer = setTimeout(() => findAdvice(key), 1500);
+}
+async function findAdvice(key) {
+  const current = () => key === adviceKey && status === 'ready', b = build; if (!current()) return; const t0 = Date.now(); advice = { done: 0, total: 1 }; notify();
+  try {
+    const r = await advise(async (op, d) => { while (measuring || explaining || Date.now() - lastItem < 5000) await new Promise(r => setTimeout(r, 200)); return enqueue(async () => { if (!current()) throw new Error('STOPPED'); slow(true); try { return await engine.request(op, d); } finally { slow(false); } }); }, b, (done, total) => { if (!current()) return false; if (done !== advice?.done) { advice = { done, total }; notify(); } });
+    if (r && current()) { advice = r; write('advice.json', JSON.stringify({ key, advice })); log.add('advice', { ms: Date.now() - t0, damage: r.damage.length, survival: r.survival.length }); notify(); }
+  } catch (e) { if (e.message !== 'STOPPED') { log.add('ERROR advice', e); if (key === adviceKey) advice = { failed: true }; if (/^ENGINE/.test(e.message)) await enqueue(() => engine.request('load', { xml: fs.readFileSync(data('character.xml'), 'utf8'), scenario: cfg.scenario, mainSkill: cfg.mainSkill, spectre: cfg.spectre })).catch(() => {}); notify(); } }
+}
+// The guide's skills and passive tree beside the character's
+async function follow() {
+  const g = guide; if (!g || status !== 'ready') return null; if (!g.skills && !g.passives) return { old: true };
+  tree ??= enqueue(() => engine.request('tree')); const { nodes } = await tree, skills = g.skills ?? [], ids = [...new Set(skills.flatMap(s => [s.id, ...s.supports.map(x => x.id)]))];
+  const { names, mine } = await enqueue(() => engine.request('gems', { ids })), byId = new Map(ids.map((k, i) => [k, names[i]])), nameOf = k => byId.get(k) || k.replace(/^(Skill|Support)Gem/, '').replace(/([a-z])([A-Z])/g, '$1 $2');
+  const { stages, now } = stagesOf(skills, build.level);
+  return { nodes, plan: planTree(g.passives ?? [], nodes, build.level), stages: stages.map(s => ({ ...s, skills: planSkills(skills.filter(x => x.from === s.from && x.to === s.to), mine, nameOf) })), now };
 }
 async function forget() { // "Change character": deletes only what the app stored about it
   cfg = { ...cfg, mainSkill: null, spectre: null, source: null, when: null, setupDone: false, name: '', nameFrom: null, page: null }; watchBuild(); saveCfg(); saveRecent([]);
@@ -170,7 +194,7 @@ async function item(text, example = false) {
   if (status === 'empty') return display({ type: 'notice', title: T().errors.NO_BUILD }, 5);
   display({ type: 'calculating', title: T().calculating }, 60); measuring++;
   try {
-    const r = await enqueue(() => n === requestId ? evaluate(engine, text, cfg.language, guide, cfg.shown.includes('others')) : null); // only the last item matters
+    const r = await enqueue(() => n === requestId ? evaluate(engine, text, cfg.language, guide, cfg.shown.includes('others'), advice) : null); // only the last item matters
     if (!r || n !== requestId) return;
     const days = Math.floor((Date.now() - (cfg.when ?? Date.now())) / 864e5); if (days >= 2 && !example && r.slot && cfg.source?.type !== 'file') r.warnings.push(T().oldCharacter(days)); // a file from PoB2 is followed by itself
     log.add('item', { slot: r.slot, verdict: r.title, damage: r.damage, survival: r.survival, leftOut: r.leftOut?.length || undefined, ms: Date.now() - t0 });
@@ -182,11 +206,11 @@ async function item(text, example = false) {
     log.add('ERROR item', e);
     if (/^ENGINE/.test(e.message)) { display({ type: 'notice', title: message(e) }, 5); await reload(); } // restarts the engine for the next item
     else if (n === requestId) display({ type: 'notice', title: message(e) }, 5);
-  } finally { measuring--; }
+  } finally { measuring--; if (!example) lastItem = Date.now(); }
 }
 // The reason arrives a little after the verdict; another item, or closing, drops it
 async function why(r, show, n) {
-  let l = []; try { l = await explain((op, d) => enqueue(() => { if (n !== requestId || recent[0] !== r) throw new Error('STOPPED'); return engine.request(op, d); }), r, cfg.language); } catch (e) { if (e.message !== 'STOPPED') log.add('ERROR why', e); }
+  let l = []; explaining++; try { l = await explain((op, d) => enqueue(() => { if (n !== requestId || recent[0] !== r) throw new Error('STOPPED'); return engine.request(op, d); }), r, cfg.language); } catch (e) { if (e.message !== 'STOPPED') log.add('ERROR why', e); } finally { explaining--; }
   if (n !== requestId || recent[0] !== r) return;
   if (l.length) { r.why = l; saveRecent(recent); notify(); }
   const left = hideAt - Date.now(); if (showing && l.length && left > 0 && left < 5000) hideIn(5000); // time to read it
@@ -325,7 +349,7 @@ const REQUESTS = {
   wait: v => { waiting = v === true; }, report, issue: () => shell.openExternal('https://github.com/ccbarbosa5/poe2-overlay/issues/new?template=problem.yml'),
   clearErrors: () => { error = guideError = savedPage = null; notify(); },
   ninja: () => shell.openExternal('https://poe.ninja/account'), page: () => cfg.page && shell.openExternal(cfg.page), move: v => move(v === true),
-  example: () => item(EXAMPLE, true), preview: prepareSample, forget, compare: compareGuide, equip: i => Number.isInteger(i) ? equip(i) : null, unequip,
+  example: () => item(EXAMPLE, true), preview: prepareSample, forget, compare: compareGuide, follow, advise: () => advice?.failed && adviseSoon(), equip: i => Number.isInteger(i) ? equip(i) : null, unequip,
   level: n => Object.hasOwn(LEVELS, n) ? setOption('shown', LEVELS[n]) : null,
   showAgain: i => { const r = recent[i]; if (r) display({ ...r, hotkey: i === 0 ? hotkeyFor(r) : null }, cfg.seconds); },
   guide: (t, replacing) => typeof t === 'string' && t.length < 5e6 ? setGuides([[() => t, originOf(t)]], replacing === true) : null, useGuide,

@@ -3,6 +3,8 @@ import { isPortuguese, translate } from '../translation/pt.mjs';
 import { TEXTS } from './texts.mjs';
 import { buildDetails } from './details.mjs';
 import { guideTip } from './guide.mjs';
+import { effects } from './effects.mjs';
+import { wanted } from './advice.mjs';
 
 export const isItem = t => /^(Rarity|Raridade): /m.test(t) && /^-{4,}$/m.test(t);
 const pct = (d, a) => a > 0 ? Math.round((d / a - 1) * 1000) / 10 : null;
@@ -22,7 +24,7 @@ export function judge(s, before, r, T, incomplete) {
     if (supports) { short = true; broken.push(lost > 0 && !names.length ? T.losesSupports(lost, supports.n, T.attr[k]) : T.breaksSupports(supports.n, T.attr[k])); }
   }
   const missing = [...own, ...broken];
-  if (b.SpiritUnreserved < 0 && a.SpiritUnreserved >= 0) missing.push(T.missingSpirit);
+  const fx = effects(before, s, T); missing.push(...fx.stops);
   if (r.requiredLevel > r.level) missing.unshift(T.level(r.requiredLevel));
   const drops = ['FireResist', 'ColdResist', 'LightningResist'].filter(k => b[k] < 75 && b[k] < a[k]);
   const risk = drops.filter(k => a[k] - b[k] >= 15 || b[k] < 0);
@@ -35,13 +37,13 @@ export function judge(s, before, r, T, incomplete) {
   else if (Math.min(d, e) <= -2 * Math.max(d, e)) v = [0, 'bad', T.keepYours(where)];
   else v = [2, 'mixed', d > 0 ? T.onlyDamage : T.onlySurvival];
   if (v[0] >= 3 && risk.length) v = [2, 'mixed', T.fixFirst];
-  if (v[0] >= 2 && missing.length) v = [1.5, 'mixed', missing.length > broken.length ? T.notYet : T.breaksOther];
+  if (v[0] >= 2 && missing.length) v = [1.5, 'mixed', own.length || r.requiredLevel > r.level ? T.notYet : broken.length ? T.breaksOther : T.losesSkill];
   if (incomplete && v[1] === 'good') v[1] = 'mixed';
-  return { stops, short, score: v[0], color: v[1], title: v[2], damage, survival, warnings: [...missing, ...drops.map(k => T.resDrops(T.res[k], b[k]))],
+  return { stops, short, score: v[0], color: v[1], title: v[2], damage, survival, gains: fx.won, warnings: [...missing, ...fx.lost, ...drops.map(k => T.resDrops(T.res[k], b[k]))],
     otherSkill: before.skill?.key !== s.skill?.key, amounts: { damage: [before.dps, s.dps], survival: [a.TotalEHP, b.TotalEHP] }, details: buildDetails(before, s, T) };
 }
 
-export async function evaluate(engine, original, language = 'en', guide = null, withOthers = false) {
+export async function evaluate(engine, original, language = 'en', guide = null, withOthers = false, advice = null) {
   const T = TEXTS[language], text = original.replace(/\r/g, '');
   if (!/^(Rarity|Raridade): /m.test(text)) throw new Error('LANGUAGE');
   let en = text, leftOut = [], name;
@@ -64,7 +66,9 @@ export async function evaluate(engine, original, language = 'en', guide = null, 
     if (m.score <= 1 && sides.some(x => x.score === 0)) m.title = T.keepAll;
     const all = [...new Set(sides.flatMap(x => x.warnings))];
     m.warnings = all.map(w => { const who = sides.filter(x => x.warnings.includes(w)); return who.length === sides.length ? w : `${who.map(label).join(', ')}: ${w}`; });
+    m.gains = [...new Set(sides.flatMap(x => x.gains))].map(w => { const who = sides.filter(x => x.gains.includes(w)); return who.length === sides.length ? w : `${who.map(label).join(', ')}: ${w}`; });
     base.sides = sides.map(x => ({ slot: x.slot, label: label(x), current: x.current, best: x === m && x.score >= 2, damage: x.damage, survival: x.survival, amounts: x.amounts, details: x.details, otherSkill: x.otherSkill }));
   }
-  return { ...base, ...m, warnings: [...m.warnings, ...(hidden ? [T.hidden] : leftOut.length ? [T.incomplete] : []), ...(r.before.dps > 0 ? [] : [T.noDamage])], leftOut, others: others.slice(0, 2).map(({ where, current, damage, survival, color }) => ({ where, current, damage, survival, color })) };
+  const onList = r.results[0].jewel ? [] : wanted(advice, en);
+  return { ...base, ...m, gains: [...(onList.length ? [T.wanted(onList.join(', '))] : []), ...(m.gains ?? [])], warnings: [...m.warnings, ...(hidden ? [T.hidden] : leftOut.length ? [T.incomplete] : []), ...(r.before.dps > 0 ? [] : [T.noDamage])], leftOut, others: others.slice(0, 2).map(({ where, current, damage, survival, color }) => ({ where, current, damage, survival, color })) };
 }

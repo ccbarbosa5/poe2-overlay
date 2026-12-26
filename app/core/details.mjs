@@ -4,11 +4,11 @@ const R = k => [k, s => s.stats[k + 'ResistTotal'], P], S = (k, f = N, m = v => 
 export const GROUPS = {
   life: [S('Life'), S('EnergyShield'), S('Mana'), S('Spirit')],
   resist: [R('Fire'), R('Cold'), R('Lightning'), R('Chaos')],
-  defences: [S('Armour'), S('Evasion'), S('PhysicalDamageReduction', P), S('EvadeChance', P), S('EffectiveBlockChance', P)],
+  defences: [S('Armour'), S('Evasion'), S('PhysicalDamageReduction', P), S('EvadeChance', P), S('EffectiveBlockChance', P), S('DeflectChance', P), S('Ward'), S('StunThreshold')],
   hits: ['Physical', 'Fire', 'Cold', 'Lightning', 'Chaos'].map(k => S(k + 'MaximumHitTaken')),
-  offence: [H('hit', N), H('speed', 'd'), H('crit', P), H('mult', P, v => (v - 1) * 100)],
-  recovery: [S('LifeRegenRecovery', 'd'), S('ManaRegenRecovery', 'd'), S('EnergyShieldRecharge', 'd')],
-  attributes: [S('Str'), S('Dex'), S('Int'), S('MovementSpeedMod', P, v => (v - 1) * 100)],
+  offence: [H('hit', N), H('speed', 'd'), H('crit', P), H('mult', P, v => (v - 1) * 100), H('chance', P), H('projectiles', 'd'), H('radius', 'd')],
+  recovery: [S('LifeRegenRecovery', 'd'), S('ManaRegenRecovery', 'd'), S('EnergyShieldRecharge', 'd'), S('LifeLeechGainRate', 'd')],
+  attributes: [S('Str'), S('Dex'), S('Int'), S('MovementSpeedMod', P, v => (v - 1) * 100), S('EffectiveLootRarityMod', P, v => (v - 1) * 100)],
 };
 export const BASIC = ['damage', 'survival', 'warnings', 'guide'];
 export const OPTIONS = [...BASIC, 'amounts', ...Object.keys(GROUPS), 'others'];

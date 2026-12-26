@@ -54,8 +54,13 @@ Start with the decision alone, or turn on resistances, biggest hit you can take,
 
 <img src="docs/images/item-info.webp" alt="Item info tab: choose what the verdict shows" width="100%">
 
+### Know what to improve first
+The **Compare** tab adds common item stats to your character, one at a time, and ranks what helps your damage and your survival the most. Problems come first (resistances below 75%, missing attributes), and Spirit goals are exact: how much you need for one more minion and what it gives. When an item you copy has something from the list, the verdict says so.
+
 ### Your guide build, always at hand
 Paste a link or code, or open a `.build` file. The verdict tells you when an item you find fits it.
+
+The **Guide** tab also shows the guide's skills, with the supports you have and the ones still missing, and its passive tree over yours: what you already took, the next points in order, and your points the guide doesn't use.
 
 Keep up to 5 guides, such as the campaign and endgame variations of the same build, and change between them with one click. When a guide's file or link changes, the app updates it and shows which pieces are different.
 

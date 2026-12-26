@@ -46,10 +46,13 @@ end
 local STATS = { "Life", "EnergyShield", "Mana", "Spirit", "SpiritUnreserved", "Armour", "Evasion", "FireResist", "ColdResist", "LightningResist", "ChaosResist",
 	"TotalEHP", "MovementSpeedMod", "FireResistTotal", "ColdResistTotal", "LightningResistTotal", "ChaosResistTotal",
 	"PhysicalDamageReduction", "EvadeChance", "EffectiveBlockChance", "PhysicalMaximumHitTaken", "FireMaximumHitTaken", "ColdMaximumHitTaken", "LightningMaximumHitTaken", "ChaosMaximumHitTaken",
-	"LifeRegenRecovery", "ManaRegenRecovery", "EnergyShieldRecharge", "Str", "Dex", "Int", "ReqStr", "ReqDex", "ReqInt" }
+	"LifeRegenRecovery", "ManaRegenRecovery", "EnergyShieldRecharge", "ManaUnreserved", "LifeUnreserved", "PowerChargesMax", "FrenzyChargesMax", "EnduranceChargesMax", "EnemyCurseLimit", "StunThreshold", "AilmentThreshold", "DeflectChance",
+	"Ward", "LifeLeechGainRate", "EffectiveLootRarityMod", "Str", "Dex", "Int", "ReqStr", "ReqDex", "ReqInt" }
 
 -- Spectres: how many fit in the free Spirit (the import does not say how many are active)
+local SPECTRES = {} -- name, how many are active, and the Spirit each one takes
 local function countSpectres()
+	SPECTRES = {}
 	for _, g in ipairs(build.skillsTab.socketGroupList) do
 		local gem = mainGem(g)
 		if gem and g.enabled and isSpectre(gem) and not untyped(gem) then
@@ -61,6 +64,7 @@ local function countSpectres()
 			if cost > 0 then n = math.max(1, 1 + math.floor(free / cost)) end
 			gem.count = n; recalc()
 			while n > 1 and build.calcsTab.mainOutput.SpiritUnreserved < 0 do n = n - 1; gem.count = n; recalc() end
+			SPECTRES[#SPECTRES + 1] = { name = clean(data.minions[gem.skillMinion].name), count = n, cost = cost }
 		end
 	end
 end
@@ -115,7 +119,8 @@ local function skills(want)
 						else
 							local h = { key = key, name = clean(ef.name), isDefault = isDefault, minion = sk.minion and sk.minion.minionData.name or nil, count = sk.minion and n or nil, dps = round(dps * n),
 								main = not sideSkill(sk, gem), supports = countSupports(g), own = i == OWN and k == (g.mainActiveSkill or 1) or nil,
-								hit = round(m.AverageDamage), speed = round(m.Speed), crit = round(m.CritChance), mult = round(m.CritMultiplier) }
+								hit = round(m.AverageDamage), speed = round(m.Speed), crit = round(m.CritChance), mult = round(m.CritMultiplier),
+								chance = round(m.HitChance or m.AccuracyHitChance), manaCost = round(o.ManaCost), lifeCost = round(o.LifeCost), manaPerSecond = round(o.ManaPerSecondCost), projectiles = round(m.ProjectileCount), radius = round(m.AreaOfEffectRadiusMetres) }
 							list[#list + 1] = h; seen[key] = h
 						end
 					end
@@ -151,13 +156,19 @@ local function lacking(o)
 	return r
 end
 
-local function measure(want)
-	countSpectres()
+local function measure(want, sameSpirit)
+	if not sameSpirit then countSpectres() end
 	local r, dps, skill = {}, 0, nil -- skill: the hardest hitting one, for the details
-	if want then for _, h in ipairs(skills(want)) do dps = dps + h.dps; if not skill or h.dps > skill.dps then skill = h end end end
+	local minions = {}
+	if want then for _, h in ipairs(skills(want)) do if h.minion then minions[#minions + 1] = { name = h.minion, count = h.count } end; dps = dps + h.dps; if not skill or h.dps > skill.dps then skill = h end end end
 	local o = build.calcsTab.mainOutput
 	for _, k in ipairs(STATS) do r[k] = round(o[k]) end
-	return { stats = r, dps = round(dps), skill = skill, lacking = lacking(o) }
+	local spirit = {} -- what takes Spirit, to say what a shortage would turn off
+	for _, sk in ipairs(build.calcsTab.mainEnv.player.activeSkillList) do
+		local n = sk.skillData.SpiritReservedBase
+		if n and n > 0 then spirit[#spirit + 1] = { name = clean(sk.activeEffect.grantedEffect.name), cost = round(n) } end
+	end
+	return { stats = r, dps = round(dps), skill = skill, lacking = lacking(o), minions = minions, spectres = SPECTRES, spirit = spirit }
 end
 
 ------------------------------------------------------------------ items
@@ -270,7 +281,7 @@ function OPS.load(p)
 	for _, slot in ipairs(build.itemsTab.orderedSlots) do if slot.selItemId and slot.selItemId ~= 0 and not slot.nodeId then equippedCount = equippedCount + 1 end end
 	LIVE = { p = p, want = best and best.key, before = measure(best and best.key) }
 	return { className = build.spec.curClassName, ascendancy = build.spec.curAscendClassName, level = build.characterLevel, equippedCount = equippedCount,
-		skills = options, mainSkill = best and best.key, spectre = spectreName, dps = LIVE.before.dps, stats = LIVE.before.stats }
+		skills = options, mainSkill = best and best.key, spectre = spectreName, dps = LIVE.before.dps, stats = LIVE.before.stats, lacking = LIVE.before.lacking, spectres = LIVE.before.spectres }
 end
 function OPS.types(p) -- type of each base, to pick its picture
 	local r, byName = {}, {}
@@ -461,6 +472,21 @@ function OPS.why(p)
 	AFTER = function() load(LIVE.p); WHY = nil end -- answers first, then puts the build back
 	return r
 end
+-- What one more line would give: each entry (a line, or several split by \\n) is added to the character by itself, measured, and taken out
+function OPS.try(p)
+	local tab, r = build.configTab, {}
+	local set = tab.configSets[tab.activeConfigSetId]
+	set.customModsList = set.customModsList or {}
+	local block = { title = "App", enabled = true, text = "" }
+	table.insert(set.customModsList, block)
+	for i, l in ipairs(p.lines) do
+		block.text = l; tab:BuildModList(); frame()
+		local ok, d = pcall(measure, LIVE.want, not l:find("Spirit"))
+		r[i] = ok and { dps = d.dps, ehp = d.stats.TotalEHP, spectres = d.spectres } or {}
+	end
+	table.remove(set.customModsList); tab:BuildModList(); frame(); countSpectres()
+	return { results = r }
+end
 function OPS.wornItems() -- what the user wears today, to show beside the guide
 	local r, slots = {}, { unpack(PIECES) }
 	for _, slot in ipairs(build.itemsTab.orderedSlots) do if weaponSet(slot.slotName) ~= "" and not slot.nodeId then slots[#slots + 1] = slot.slotName end end
@@ -478,6 +504,36 @@ function OPS.wornItems() -- what the user wears today, to show beside the guide
 		end
 	end
 	return { items = r }
+end
+-- The passive tree, to draw it: where each point is, what it gives, and which ones the character has
+function OPS.tree()
+	local nodes = {}
+	for id, n in pairs(build.spec.nodes) do
+		if type(id) == "number" and n.x and n.type ~= "OnlyImage" then
+			local l, lines = {}, {}
+			for _, x in ipairs(n.linkedId or {}) do if x > id then l[#l + 1] = x end end
+			for _, x in ipairs(n.sd or {}) do lines[#lines + 1] = clean(x) end
+			nodes[#nodes + 1] = { id = id, key = n.stringId, x = math.floor(n.x), y = math.floor(n.y), name = clean(n.dn or ""), lines = lines, type = n.type, ascendancy = n.ascendancyName, quest = n.isQuestReward and true or nil, links = l, own = build.spec.allocNodes[id] and true or nil }
+		end
+	end
+	return { nodes = nodes, ascendancy = build.spec.curAscendClassName }
+end
+-- The names of the guide's gems, and the skills the character uses with their supports
+local function gemKey(id) return tostring(id or ""):match("([^/]+)$") end
+local function gemName(d) return clean(d.name):gsub(": ?{0}", "") .. "" end
+function OPS.gems(p)
+	local byKey, names, mine = {}, {}, {}
+	for id, d in pairs(data.gems) do byKey[gemKey(id)] = byKey[gemKey(id)] or d; byKey[gemKey(d.gameId)] = d end
+	for i, id in ipairs(p.ids) do names[i] = byKey[id] and gemName(byKey[id]) or false end
+	for _, g in ipairs(build.skillsTab.socketGroupList) do
+		local gem = mainGem(g)
+		if gem and g.enabled and gem.gemData.gameId then
+			local s = {}
+			for _, x in ipairs(g.gemList) do if x.gemData and x.gemData.grantedEffect.support then s[#s + 1] = { id = gemKey(x.gemData.gameId), name = gemName(x.gemData) } end end
+			mine[#mine + 1] = { id = gemKey(gem.gemData.gameId), name = gemName(gem.gemData), level = gem.level, supports = s, granted = g.source and true or nil }
+		end
+	end
+	return { names = names, mine = mine }
 end
 function OPS.unique(p) -- text of a unique item by name, with average values
 	for _, list in pairs(data.uniques) do

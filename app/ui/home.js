@@ -1,5 +1,5 @@
 const $ = id => document.getElementById(id), P = window.app.request, calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
-let E, u, T, tab = 'Home', step = 1, source = 'ninja', pasted = '', pastedGuide = '', builds = [], spectres = null, updating = false, guideMode = null, weaponSet = 1, asking = false, before = '', tried = null, waited = null, reported = false, showSettings = false, query = null, recording = null, keyError = false, pickedPiece = null;
+let E, u, T, tab = 'Home', step = 1, source = 'ninja', pasted = '', pastedGuide = '', builds = [], spectres = null, updating = false, guideMode = null, weaponSet = 1, asking = false, before = '', tried = null, waited = null, reported = false, showSettings = false, query = null, recording = null, keyError = false, pickedPiece = null, guideView = 'items', compView = 'stats', plan = null, planFor = null, stage = null;
 const num = v => Math.round(v).toLocaleString(locale());
 const bt = (t, f, c = '', o = {}) => el('button', { className: 'bt ' + c, onclick: f, ...o }, t);
 const dropdown = (n, o, value, change) => { const s = el('select', { ariaLabel: n, onchange: () => change(s.value) }, o.map(([v, t]) => el('option', { value: v, textContent: t }))); s.value = value; return s; };
@@ -9,7 +9,7 @@ const an = (e, i = 0) => { e.classList.add('an'); e.style.setProperty('--i', i);
 const A = (k, v) => P('setOption', k, v), languagePicker = () => dropdown(u.language, [['en', 'English'], ['pt', 'Português']], E.cfg.language, v => A('language', v));
 const hotkey = () => E.cfg.shortcut ?? 'Ctrl+C', classOf = b => b.ascendancy && b.ascendancy !== 'None' ? b.ascendancy : b.className;
 const portrait = b => { const f = n => `art/classes/${n.toLowerCase().replaceAll(' ', '-')}.webp`, i = el('img', { alt: '', draggable: false, src: f(classOf(b)) }); i.onerror = () => { i.onerror = () => i.parentNode?.remove(); i.src = f(b.className); }; return el('div', { className: 'ret' }, i); };
-const go = a => { tab = a; query = pickedPiece = recording = null; keyError = false; updating = asking = false; guideMode = null; if (E.error || E.guideError) P('clearErrors'); if (a === 'Info') P('preview'); if (a === 'Compare') P('compare'); render(); };
+const go = a => { tab = a; query = pickedPiece = recording = null; keyError = false; updating = asking = false; guideMode = null; if (E.error || E.guideError) P('clearErrors'); if (a === 'Info') P('preview'); if (a === 'Compare' && compView === 'guide') P('compare'); render(); };
 const error = t => t && el('div', { className: 'er', role: 'alert', textContent: t });
 const option = (i, t, s, sel, f) => { const b = el('button', { className: 'es' + (sel ? ' sel' : ''), onclick: f }, el('div', { className: 'slot' }, ic(i)), el('div', {}, el('h2', { textContent: t }), el('p', { textContent: s }))); b.setAttribute('aria-pressed', !!sel); return b; };
 const ps = (n, ...f) => el('div', { className: 'ps' }, el('b', { textContent: n }), el('div', {}, f));
@@ -64,7 +64,37 @@ function inventory(all) {
 const closeForm = ok => { if (ok) { guideMode = null; pastedGuide = ''; render(); } }, replaces = () => guideMode === 'replace';
 function guideForm() { return panel(replaces() ? u.guideReplace : u.guideT, error(E.guideError), ps(1, replaces() ? u.guide1 : u.guide1Many, el('div', { style: 'margin-top:12px' }, bt([ic('folder'), u.file], () => P('guideFile', replaces()).then(closeForm), 'pr'))), ps(2, u.guide2, pasteField('codeG', () => pastedGuide, v => { pastedGuide = v; }, u.addLabel, v => P('guide', v, replaces()).then(closeForm)))); }
 function guideItems() {
-  const g = E.guide; return panel(guideName(), g.items.length ? inventory(g.items) : el('p', { textContent: u.guideEmpty }));
+  if (guideView === 'skills') return panel(null, guideViews(), ...skillsView());
+  if (guideView === 'tree') return panel(null, guideViews(), ...treeView());
+  const g = E.guide; return panel(null, guideViews(), g.items.length ? inventory(g.items) : el('p', { textContent: u.guideEmpty }));
+}
+// The skills and the passive tree of the guide, with what the character already has marked
+const segments = (name, list, on, pick) => el('div', { className: 'sets', style: 'margin:0', role: 'group', ariaLabel: name }, list.map(([k, t]) => { const b = bt(t, () => pick(k), 'pq' + (k === on ? ' on' : ''), { id: 'view' + k }); b.setAttribute('aria-pressed', k === on); return b; }));
+const guideViews = () => segments(u.tabGuide, [['items', u.viewItems], ['skills', u.viewSkills], ['tree', u.viewTree]], guideView, k => { guideView = k; stage = null; render(); });
+const planKey = () => [E.guide?.id, E.guide?.checked, E.turn].join();
+function loadPlan() { // asks once for each guide and character
+  const k = planKey(); if (planFor === k || E.status !== 'ready') return; planFor = k; plan = null;
+  P('follow').then(r => { if (planFor === k) { plan = r ?? { failed: true }; if (tab === 'Guide' || step === 2) render(); } }, () => { if (planFor === k) { plan = { failed: true }; render(); } });
+}
+const waitPlan = () => { loadPlan(); return !plan ? el('p', { className: 'm', role: 'status', style: 'text-align:center;margin-top:120px', textContent: T.calculating }) : plan.failed ? el('div', { style: 'text-align:center;margin-top:120px' }, el('p', { style: 'margin-bottom:14px', textContent: u.compFailed }), bt(u.tryAgain, () => { planFor = null; render(); }, 'pr')) : plan.old ? el('p', { style: 'text-align:center;margin:120px 40px 0', textContent: u.planOld }) : null; };
+const stageNow = () => plan.stages[stage ?? plan.now], stageName = s => s.from === 1 && s.to === 100 ? u.stageAll : fill(u.stage, s.from, s.to);
+function skillsView() {
+  const w = waitPlan(); if (w) return [w]; const s = stageNow(); if (!s) return [el('p', { style: 'text-align:center;margin-top:120px', textContent: u.noSkills })];
+  const chip = (t, k, tip) => el('span', { className: 'chip ' + k, title: tip }, k === 'have' ? ic('ok') : k === 'missing' ? ic('close') : k === 'lower' ? ic('warning') : null, t);
+  return [plan.stages.length > 1 && el('div', { style: 'display:flex;align-items:center;gap:12px;justify-content:center' }, el('span', { className: 'm', textContent: u.stageLabel }), dropdown(u.stageLabel, plan.stages.map((x, i) => [i, stageName(x) + (i === plan.now ? ` (${u.stageNow})` : '')]), stage ?? plan.now, v => { stage = +v; render(); })),
+    ...s.skills.map(k => { const e = el('div', { className: 'sk' }, el('h3', {}, k.name, el('small', { className: { have: 'v', partial: 'd', missing: 'x' }[k.state], textContent: { have: u.skillHave, partial: u.skillPartial, missing: u.skillMissing }[k.state] })), (k.supports.length > 0 || k.extra.length > 0) && el('div', { className: 'chips' }, k.supports.map(x => chip(x.name, x.state, { have: u.chipHave, lower: u.chipLower, missing: u.chipMissing }[x.state])), k.extra.map(x => chip(fill(u.chipExtra, x), 'extra', u.chipExtraTip)))); e.dataset.skill = k.state; return e; })];
+}
+function treeView() {
+  const w = waitPlan(); if (w) return [w]; if (!plan.plan.goal.length) return [el('p', { style: 'text-align:center;margin-top:120px', textContent: u.noTree })];
+  const leg = (c, t) => el('span', {}, el('i', { style: `background:${c};border-color:${c};border-radius:50%` }), t);
+  return [passiveTree(plan, u), el('div', { className: 'leg' }, leg(TREE_COLORS.have, u.treeHave), leg(TREE_COLORS.next, u.treeNext), leg(TREE_COLORS.missing, u.treeMissing), plan.plan.extra.length > 0 && leg(TREE_COLORS.extra, u.treeExtra))];
+}
+function guideProgress() { // left column: how far along, and what comes next
+  if (!plan || plan.failed || plan.old) return null;
+  if (guideView === 'skills') { const s = stageNow(); return s && el('p', { role: 'status', style: 'font-size:18px;line-height:1.4', textContent: fill(u.skillsDone, s.skills.filter(k => k.state === 'have').length, s.skills.length) }); }
+  const p = plan.plan, byId = new Map(plan.nodes.map(n => [n.id, n])); if (!p.goal.length) return null;
+  return el('div', {}, el('p', { role: 'status', style: 'font-size:18px;margin-bottom:10px', textContent: fill(u.treeDone, p.have.length, p.goal.length) }), el('div', { className: 'bar', style: 'margin:0 0 14px' }, el('i', { style: `width:${100 * p.have.length / p.goal.length}%` })),
+    p.next.length > 0 && el('h2', { style: 'margin-bottom:8px;font-size:20px', textContent: u.nextPoints }), el('div', { className: 'next' }, p.next.slice(0, 10).map((id, i) => { const n = byId.get(id), b = el('button', { onclick: () => treeFocus(id) }, el('b', { textContent: i + 1 }), el('div', {}, el('b', { textContent: n.name }), el('p', { textContent: n.lines.join(', ') }))); b.dataset.next = id; return b; })), p.extra.length > 0 && el('p', { className: 'm', style: 'font-size:15px;margin-top:8px', textContent: fill(u.extraPoints, p.extra.length) }));
 }
 const guideName = () => E.guides.find(g => g.id === E.guide?.id)?.name; // short when there are several
 const openForm = m => () => { guideMode = m; pastedGuide = ''; render(); };
@@ -82,7 +112,7 @@ function guideSource() { // where the guide came from, how it is followed, and w
     (s?.type === 'file' || s?.type === 'link') && bt(c === 'checking' ? u.guideChecking : u.guideCheck, () => P('checkGuide'), 'pq', { disabled: c === 'checking' }),
     c === 'done' && line(u.guideSame), c === 'failed' && line(u.guideFailed, 'x'));
 }
-const guideScreen = () => [column(u.tabGuide, u.guideSub, guideMode ? guideBack() : guideButtons(), guideSource()), E.guide && !guideMode ? guideItems() : guideForm()];
+const guideScreen = () => [E.guide && !guideMode && guideView !== 'items' ? column(u.tabGuide, guideName(), guideList(), guideProgress()) : column(E.guide && !guideMode && E.guides.length < 2 ? guideName() : u.tabGuide, u.guideSub, guideMode ? guideBack() : guideButtons(), guideSource()), E.guide && !guideMode ? guideItems() : guideForm()];
 // ---------------------------------------------------------------- compare with the guide
 const COLOR = { up: 'up', depends: 'trade' }, CELLS = { ...PLACES, Amulet: [376, 49, 77, 67], 'Ring 1': [149, 126, 77, 67], 'Ring 2': [376, 126, 77, 67], 'Ring 3': [149, 49, 77, 67] };
 const gain = l => (l.damage ?? 0) >= (l.survival ?? 0) ? [l.damage, u.damageShort] : [l.survival, u.survivalShort];
@@ -91,11 +121,23 @@ function label(l, narrow) {
   const [v, n] = gain(l); return narrow ? pct(v, T) : `${pct(v, T)} ${n}`;
 }
 const openPiece = s => { pickedPiece = s; render(); };
+const compViews = () => el('div', { style: 'margin-bottom:12px' }, segments(u.tabCompare, [['stats', u.viewStats], ['guide', u.viewGuide]], compView, k => { compView = k; pickedPiece = null; if (k === 'guide') P('compare'); render(); }));
+// What to improve first: problems on the left, the lines that help most on the right
+function adviceScreen() {
+  const a = E.advice, ready = a?.fix; const max = l => Math.max(1, ...l.map(x => x.v));
+  const bars = (title, l) => l.length > 0 && el('div', {}, el('h3', { className: 'sec', textContent: title }), l.map(x => { const e = el('div', { className: 'adv' }, el('span', {}, x.line, x.note && el('small', { className: 'm', style: 'display:block', textContent: x.note })), el('div', { className: 'bar' }, el('i', { style: `width:${100 * x.v / max(l)}%` })), el('b', { className: 'v', textContent: pct(x.v, T) })); e.dataset.adv = x.line; return e; }));
+  const fixes = ready ? [...a.fix.lacking.map(x => [fill(u.fixAttr, x.n, T.attr[x.attr]), x.name ? fill(u.fixAttrFor, x.name) : u.fixAttrSupports]), ...a.fix.resists.map(r => [fill(u.fixRes, T.res[r.name + 'Resist'], r.have), fill(u.fixResBy, r.line) + (r.survival >= .5 ? ` (${pct(r.survival, T)} ${u.survivalShort})` : '')])] : [];
+  const left = el('div', { className: 'abs', style: 'left:36px;top:80px;width:456px' }, el('h1', { className: 'k', style: 'font-size:36px', textContent: u.compT }), el('p', { style: 'margin:8px 0 14px;color:#d2c7b1', textContent: u.adviceSub }), compViews(), ready && [el('h2', { style: 'margin:14px 0 8px;font-size:21px', textContent: fixes.length ? u.fixFirst : u.fixNone }), el('div', { style: 'max-height:330px;overflow:auto;scrollbar-width:thin;scrollbar-color:#5a4828 transparent' }, fixes.map(([t, s]) => { const e = el('div', { className: 'fix' }, el('b', { textContent: t }), el('p', { textContent: s })); e.dataset.fix = ''; return e; }))]);
+  if (!ready) return [left, panel(u.adviceT, el('div', { style: 'margin:auto;text-align:center;width:360px' }, a?.failed ? [el('p', { style: 'margin-bottom:16px', textContent: u.compFailed }), bt(u.tryAgain, () => P('advise'), 'pr')] : [el('p', { role: 'status', textContent: u.adviceWait }), el('div', { className: 'bar' }, el('i', { style: `width:${100 * (a?.done ?? 0) / (a?.total ?? 1)}%` }))]))];
+  const damage = [...a.goals.map(g => ({ line: g.line, v: g.damage, note: fill(u.goalMinion, g.name) })), ...a.damage.map(x => ({ line: x.line, v: x.damage }))].sort((x, y) => y.v - x.v), survival = a.survival.filter(x => !a.fix.resists.some(r => r.line === x.line)).map(x => ({ line: x.line, v: x.survival }));
+  return [left, panel(u.adviceT, bars(u.damage, damage), bars(u.survivalLabel, survival), !damage.length && !survival.length && el('p', { textContent: u.adviceNone }), el('p', { className: 'm', style: 'font-size:15px;line-height:1.35', textContent: u.adviceNote }))];
+}
 function compareScreen() {
+  if (compView === 'stats') return adviceScreen();
   const c = E.comp, hasGuide = E.guide?.items?.length, ready = c?.places && !c.failed;
   const side = (l, k) => l[k] == null ? '' : el('div', {}, el('span', { textContent: (k === 'damage' ? u.damage : u.survivalLabel) + ' ' }), el('b', { className: tone(l[k]), textContent: pct(l[k], T) }));
   const rows = ready ? c.improve.map((s, i) => { const l = c.places.find(x => x.slot === s), b = el('button', { className: 'pri' + (pickedPiece === s ? ' on' : ''), onclick: () => openPiece(s) }, el('b', { textContent: i + 1 }), el('div', { className: 'slot' }, picture(l.slot, l.piece)), el('div', { style: 'min-width:0' }, el('div', { className: 'name ' + (l.unique ? 'UNIQUE' : 'RARE'), textContent: l.name + (setOf(l.slot) > 1 ? ` (${fill(u.weaponSet, setOf(l.slot))})` : '') }), el('p', { textContent: l.state === 'depends' ? l.warnings[0] ?? (l.damage < 0 ? u.tradesDamage : l.survival < 0 ? u.tradesSurvival : l.title) : l.mine ? fill(u.insteadOf, l.mine.name) : u.emptySlot })), el('div', { className: 'n' }, side(l, 'damage'), side(l, 'survival'))); b.dataset.pri = s; return b; }) : [];
-  const leftCol = el('div', { className: 'abs', style: 'left:36px;top:80px;width:456px' }, el('h1', { className: 'k', style: 'font-size:36px', textContent: u.compT }), el('p', { style: 'margin:8px 0 14px;color:#d2c7b1', textContent: hasGuide ? u.compSub : u.compNoGuide }), !hasGuide ? bt(u.guideT, () => go('Guide'), 'pr') : ready && !rows.length ? el('p', { className: 'v', textContent: u.compNothing }) : el('div', { className: 'rows' }, rows.map(an)));
+  const leftCol = el('div', { className: 'abs', style: 'left:36px;top:80px;width:456px' }, el('h1', { className: 'k', style: 'font-size:36px', textContent: u.compT }), el('p', { style: 'margin:8px 0 14px;color:#d2c7b1', textContent: hasGuide ? u.compSub : u.compNoGuide }), compViews(), !hasGuide ? bt(u.guideT, () => go('Guide'), 'pr') : ready && !rows.length ? el('p', { className: 'v', textContent: u.compNothing }) : el('div', { className: 'rows' }, rows.map(an)));
   const l = ready && c.places.find(x => x.slot === pickedPiece); if (l) return [leftCol, sideBySide(l)];
   if (!hasGuide) return [leftCol];
   if (!ready) return [leftCol, panel(u.compSide, el('div', { style: 'margin:auto;text-align:center;width:360px' }, c?.failed ? [el('p', { style: 'margin-bottom:16px', textContent: u.compFailed }), bt(u.tryAgain, () => P('compare'), 'pr')] : [el('p', { role: 'status', textContent: fill(u.compMeasuring, c?.done ?? 0, c?.total ?? hasGuide) }), el('div', { className: 'bar' }, el('i', { style: `width:${100 * (c?.done ?? 0) / (c?.total ?? 1)}%` }))]))];
@@ -175,7 +217,7 @@ function render() {
   const empty = E.status === 'empty', settingUp = empty || !E.cfg.setupDone, reading = E.status === 'reading';
   if (!settingUp) showSettings = false;
   if (empty) step = 1; else if (settingUp && step === 1 && !reading) step = 2;
-  const name = reading ? 'reading' : settingUp && showSettings ? 'settings' : settingUp ? 'p' + step + (step === 1 ? source : '') : updating ? 'connect' + source : tab + guideMode + (pickedPiece ?? '');
+  const name = reading ? 'reading' : settingUp && showSettings ? 'settings' : settingUp ? 'p' + step + (step === 1 ? source : '') : updating ? 'connect' + source : tab + guideMode + (pickedPiece ?? '') + (tab === 'Guide' ? guideView : tab === 'Compare' ? compView : '');
   const waits = !reading && source !== 'pob' && (settingUp ? step === 1 && !showSettings : updating); if (waits !== waited) P('wait', waited = waits);
   const screens = { Home: homeScreen, Character: characterScreen, Guide: guideScreen, Compare: compareScreen, Info: infoScreen, Settings: settingsScreen };
   const body = reading ? [el('div', { className: 'abs', style: 'left:52px;top:300px;width:600px' }, el('h1', { className: 'k', role: 'status', textContent: u.reading }))] : settingUp && showSettings ? [...settingsScreen(), el('div', { className: 'steps' }, bt(u.back, () => { showSettings = false; recording = null; P('clearErrors'); render(); }, 'pr'))] : settingUp ? [...(step === 1 ? connect() : step === 2 ? [column(u.tabGuide, u.guideSub, guideMode ? guideBack() : guideButtons(), guideSource()), E.guide && !guideMode ? guideItems() : guideForm()] : tryScreen()), steps()] : updating ? [...connect(), el('div', { className: 'steps' }, bt(u.back, () => { updating = false; P('clearErrors'); render(); }, 'pq'))] : screens[tab]();
@@ -196,7 +238,7 @@ window.app.state(e => {
   if (e.recent[0] && e.recent[0].name !== E?.recent[0]?.name) tried = names(e.recent[0])[0];
   const asks = !e.sample && !e.recent[0] && e.status === 'ready' && (E?.sample || E?.status === 'reading') && (tab === 'Info' || step === 3);
   if (!e.comp?.places) pickedPiece = null;
-  E = e; render(); if (asks) P('preview'); if (tab === 'Compare' && !e.comp && e.guide && e.status === 'ready') P('compare');
+  E = e; render(); if (asks) P('preview'); if (tab === 'Compare' && compView === 'guide' && !e.comp && e.guide && e.status === 'ready') P('compare');
 });
 // Recording the shortcut: the next key combination pressed is used
 const KEY_NAMES = { Insert: 'Insert', Delete: 'Delete', Home: 'Home', End: 'End', PageUp: 'PageUp', PageDown: 'PageDown', Space: 'Space', NumpadAdd: 'numadd', NumpadSubtract: 'numsub', NumpadMultiply: 'nummult', NumpadDivide: 'numdiv', NumpadDecimal: 'numdec' };

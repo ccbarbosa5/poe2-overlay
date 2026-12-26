@@ -41,6 +41,7 @@ function verdict(r, T, shown) {
     sides ? pair(r, sides, T, has) : [cols.length > 0 && el('div', { className: 'cols' }, cols),
     groups.map(g => el('div', { className: 'det' + (DOUBLES.includes(g) && det[g].length > 1 ? ' double' : '') }, el('h3', { textContent: T.group[g] }), det[g].map(l => el('div', {}, el('span', { textContent: l.name }), el('span', { className: 'm', textContent: val(l.to, l.f) }), el('b', { className: tone(l.to - l.from), textContent: signed(l.to - l.from) })))))],
     worth && (r.why?.length ? r.why : r.whyWait ? [T.whyWait] : []).map(a => el('div', { className: 'note' }, ic('eye'), el('span', { className: r.why?.length ? '' : 'm', textContent: a }))),
+    has('warnings') && (r.gains ?? []).slice(0, 3).map(a => el('div', { className: 'note' }, ic('ok'), el('span', { textContent: a }))),
     has('guide') && r.guide && el('div', { className: 'note' }, ic('guideL'), el('span', { textContent: r.guide })),
     has('warnings') && (r.warnings ?? []).slice(0, sides ? 6 : 4).map(a => el('div', { className: 'note' }, ic('warning'), el('span', { textContent: a }))),
     r.hotkey && el('div', { className: 'eq' }, (sides ? T.ui.equippedAsk.replace('?', () => ` (${sides.find(s => s.slot === r.slot)?.label})?`) : T.ui.equippedAsk).split('{}').flatMap((t, i) => i ? [el('span', { className: 'hotkey', textContent: r.hotkey }), t] : [t])),

@@ -74,6 +74,11 @@
 - Up to 5 guide builds, for the variations of the same one (campaign, early maps, endgame) or different ones. Several files can be picked at once, one click changes the guide in use, and all of them are followed. What the names have in common at the start is left out of the buttons.
 - `guides.json` keeps them all, and `guide.json` still keeps the one in use, so an older version of the app opens it too.
 
+## New in 0.11.0
+- Side effects of a swap (`core/effects.mjs`): minions lost or gained, Spirit, Mana or Life that no longer cover what is in use, charges, curses, projectiles, area, movement speed and stun threshold. Something that stops working weighs on the verdict; the rest is a note. Shortages the character already had don't count: builds stored by an older PoB2 come without the quest rewards, so their Spirit is wrong.
+- What to improve first (`core/advice.mjs`, engine `try`): one line of a common size is added at a time and measured. Lines go in groups, and a group that changes nothing together is skipped. It runs in the background, one line per request, at low priority and after any copied item, and is kept in `advice.json` until the character changes. The amount of Spirit for one more spectre is exact. Limits: one line at a time, no passives or gems, and gains depend on today's gear.
+- Guide skills and passive tree (`core/plan.mjs`, `ui/tree.js`, engine `tree` and `gems`): both `.build` files and codes. Stages come from the levels in the file. The next points follow the guide's order, but always touch what is already taken. The tree is drawn with shapes, without the game's art.
+
 ## Rules
 - **Any build:** the damage measured is the character's main skill or the sum of the minions, whichever is higher. The user can change it.
 - **Connection:** the user pastes a build link or code (the app doesn't grab it by itself), or picks a build saved in PoB2 on the PC (the file is followed).
