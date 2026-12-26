@@ -38,7 +38,9 @@ async function run() { try {
   { // updating: another class is refused, the right code goes in by itself, and outside this screen nothing is taken
     const when = () => js(homeWin, 'E.cfg.when'), w0 = await when(), other = BUILDS.map(b => b.xml).find(x => x.match(/className="([^"]*)"/)[1] !== encodedClass);
     copy(toCode(other)); await sees(homeWin, /another class/); assert.equal(await when(), w0); await checkScreen('5-other-class');
-    copy(encoded); await wait(async () => await when() > w0, 'updated by itself'); await sees(homeWin, /Swapped an item/); await sees(overlayWin, /Character updated/); await shot(overlayWin, '5-updated');
+    copy(encoded); await sees(homeWin, /same as the last one/); await sees(overlayWin, /still has the old version/); assert.equal(await when(), w0); await checkScreen('5-same-code'); await shot(overlayWin, '5-same-code-game'); step('a code equal to the last one says the site is out of date and changes nothing');
+    const newer = toCode((process.env.XML ? fs.readFileSync(process.env.XML, 'utf8') : BUILDS[1].xml).replace(/(<Build\b[^>]*?\blevel=")(\d+)/, (_, a, l) => a + (+l + 1)));
+    copy(newer); await wait(async () => await when() > w0, 'updated by itself'); await sees(homeWin, /Swapped an item/); await sees(overlayWin, /Character updated/); await shot(overlayWin, '5-updated');
     const w1 = await when(); await new Promise(r => setTimeout(r, 400)); copy(''); await new Promise(r => setTimeout(r, 300)); copy(encoded); await new Promise(r => setTimeout(r, 900)); assert.equal(await when(), w1); step('a copied code updates by itself, only on the update screen');
     copy(''); await new Promise(r => setTimeout(r, 300)); copy(RING); await wait(() => js(homeWin, "/Good Ring/.test(E.recent[0]?.text)"), 'ring back');
   }

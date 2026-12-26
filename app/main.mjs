@@ -3,7 +3,7 @@ import { createRequire } from 'node:module';
 import fs from 'node:fs'; import os from 'node:os'; import { createHash } from 'node:crypto';
 import path from 'node:path';
 import { Engine } from './core/engine.mjs';
-import { importBuild, validate, pobBuilds, ninjaPage, copiedBuild, Failure } from './core/import.mjs';
+import { importBuild, validate, pobBuilds, ninjaPage, copiedBuild, sameness, Failure } from './core/import.mjs';
 import { evaluate, isItem } from './core/evaluate.mjs'; import { explain, hasReason } from './core/why.mjs';
 import { OPTIONS, LEVELS, levelOf } from './core/details.mjs';
 import { readGuide } from './core/guide.mjs'; import { originOf, checksAlone, canCheck, changedPlaces, isDue } from './core/follow.mjs'; import { stored, put, remove, shortNames, MAX_GUIDES } from './core/guides.mjs';
@@ -25,7 +25,7 @@ for (const k of ['uncaughtException', 'unhandledRejection']) process.on(k, e => 
 
 // ------------------------------------------------------------ settings
 const data = (...p) => path.join(app.getPath('userData'), ...p);
-const DEFAULTS = { language: 'en', shown: LEVELS.simple, setupDone: false, hints: 0, enabled: true, seconds: 10, scenario: 'boss', mainSkill: null, spectre: null, source: null, when: null, noticed: false, name: '', nameFrom: null, page: null, shortcut: null, equipShortcut: 'Alt+E', closeShortcut: null, pos: null };
+const DEFAULTS = { language: 'en', shown: LEVELS.simple, setupDone: false, hints: 0, enabled: true, seconds: 10, scenario: 'boss', mainSkill: null, spectre: null, source: null, when: null, noticed: false, name: '', nameFrom: null, page: null, lastCode: null, shortcut: null, equipShortcut: 'Alt+E', closeShortcut: null, pos: null };
 let cfg = { ...DEFAULTS }, build = null, guide = null, guides = [], recent = [], sample = null, guideError = null, savedPage = null, moving = false, waiting = false, comp = null, compN = 0, tree = null, advice = null, adviceKey = null, explaining = 0, undo = null, measuring = 0, status = 'empty', error = null, requestId = 0, updater = null, quitting = false, listed = new Set();
 const readCfg = () => { try { cfg = { ...DEFAULTS, ...JSON.parse(fs.readFileSync(data('settings.json'), 'utf8')) }; } catch {} if (!(cfg.language in TEXTS)) cfg.language = 'en'; cfg.shown = Array.isArray(cfg.shown) ? OPTIONS.filter(o => cfg.shown.includes(o)) : LEVELS.simple; cfg.closeShortcut ??= CLOSE_KEYS.find(k => k !== cfg.shortcut && k !== cfg.equipShortcut); ({ guides, guide } = stored(readJson('guides.json', []), readJson('guide.json', null))); recent = readJson('recent.json', []); };
 const readJson = (n, d) => { try { return JSON.parse(fs.readFileSync(data(n), 'utf8')) ?? d; } catch { return d; } };
@@ -57,7 +57,7 @@ async function load(xml, source, keep = false) {
     Object.assign(cfg, { mainSkill: choice.mainSkill ? build.mainSkill : null, spectre: choice.spectre });
     if (className && className !== build.className) Object.assign(cfg, { name: '', nameFrom: null, page: null }); // pasted another character
     if (source?.type === 'file' && (!cfg.name || cfg.source?.file !== source.file)) cfg.name = path.basename(source.file, path.extname(source.file)).slice(0, 40);
-    if (source) { undo = null; write('character.xml', xml); cfg.source = source; cfg.when = Date.now(); }
+    if (source) { undo = null; write('character.xml', xml); cfg.source = source; cfg.when = Date.now(); if (source.type === 'code') cfg.lastCode = sameness(xml); }
     if (source || mustRecalc) saveRecent([]); mustRecalc = false; invalidate(); // the old verdicts were against other gear
     saveCfg(); watchBuild(); status = 'ready'; log.add('character', { class: build.className, ascendancy: build.ascendancy, level: build.level, skill: build.mainSkill, skills: build.skills.length, items: build.equippedCount, damage: build.dps, ms: Date.now() - t0 });
   } catch (e) {
@@ -133,7 +133,7 @@ async function follow() {
   return { nodes, plan: planTree(g.passives ?? [], nodes, build.level), stages: stages.map(s => ({ ...s, skills: planSkills(skills.filter(x => x.from === s.from && x.to === s.to), mine, nameOf) })), now };
 }
 async function forget() { // "Change character": deletes only what the app stored about it
-  cfg = { ...cfg, mainSkill: null, spectre: null, source: null, when: null, setupDone: false, name: '', nameFrom: null, page: null }; watchBuild(); saveCfg(); saveRecent([]);
+  cfg = { ...cfg, lastCode: null, mainSkill: null, spectre: null, source: null, when: null, setupDone: false, name: '', nameFrom: null, page: null }; watchBuild(); saveCfg(); saveRecent([]);
   fs.rmSync(data('character.xml'), { force: true }); log.clear(); build = error = undo = null; invalidate(); status = 'empty'; requestId++; notify();
 }
 const saveGuides = () => { write('guides.json', JSON.stringify(guides)); if (guide) write('guide.json', JSON.stringify(guide)); else fs.rmSync(data('guide.json'), { force: true }); };
@@ -227,10 +227,14 @@ async function watchCopy() { // only opens the clipboard when it changes
   if (cfg.enabled && !cfg.shortcut && isItem(t)) item(t);
 }
 // Only while the connect or update screen is open, which says so: a build code copied on poe.ninja goes straight in
+const lastCode = () => { try { return cfg.lastCode ?? (cfg.source?.type === 'code' ? sameness(fs.readFileSync(data('character.xml'), 'utf8')) : null); } catch { return null; } };
 async function takeCopied(t) {
   if (!cfg.page && t.length < 500 && ninjaPage(t)) { await connect(t); return true; }
   const c = copiedBuild(t); if (!c || status === 'reading') return !!c;
   if (build && c.className !== build.className) { error = T().errors.OTHER_CLASS; notify(); return true; } // probably someone else's build
+  if (build && sameness(c.xml) === lastCode()) { // the site still has the old copy: keeps the character, with whatever was equipped since
+    log.add('code copied: same as the last one'); error = T().errors.SAME_CODE; notify(); display({ type: 'notice', color: 'mixed', title: T().sameCode, sub: T().sameCodeSub }, 12); return true;
+  }
   log.add('code copied'); await load(c.xml, { type: 'code' }, true);
   if (error) display({ type: 'notice', color: 'bad', title: T().notLoaded, sub: error }, 6); else display({ type: 'notice', color: 'good', title: T().loaded, sub: T().loadedSub(build) }, 6);
   return true;

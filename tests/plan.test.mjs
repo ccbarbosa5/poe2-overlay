@@ -1,6 +1,6 @@
 import test, { after } from 'node:test'; import assert from 'node:assert/strict'; import path from 'node:path'; import zlib from 'node:zlib';
 import { Engine } from '../app/core/engine.mjs'; import { TEXTS } from '../app/core/texts.mjs'; import { effects } from '../app/core/effects.mjs'; import { advise, wanted } from '../app/core/advice.mjs'; import { evaluate } from '../app/core/evaluate.mjs';
-import { stagesOf, planSkills, planTree } from '../app/core/plan.mjs'; import { readGuide } from '../app/core/guide.mjs'; import { BUILDS, RING } from './builds.mjs';
+import { stagesOf, planSkills, planTree } from '../app/core/plan.mjs'; import { readGuide } from '../app/core/guide.mjs'; import { sameness } from '../app/core/import.mjs'; import { BUILDS, RING } from './builds.mjs';
 const R = path.resolve(import.meta.dirname, '..'), m = new Engine({ pob: path.join(R, 'resources/pob'), folder: path.join(R, 'app/engine') }), T = TEXTS.en; after(() => m.close());
 const stats = o => ({ SpiritUnreserved: 10, ManaUnreserved: 100, LifeUnreserved: 900, PowerChargesMax: 3, FrenzyChargesMax: 3, EnduranceChargesMax: 3, EnemyCurseLimit: 1, MovementSpeedMod: 1.3, StunThreshold: 1000, ...o });
 const side = (o = {}, skill = {}, more = {}) => ({ stats: stats(o), skill: { key: 'a', name: 'Arc', dps: 100, manaCost: 50, lifeCost: 0, projectiles: 5, radius: 2, ...skill }, minions: [], spectres: [], spirit: [], ...more });
@@ -52,4 +52,9 @@ test('skills and passives are read from a .build file and from a code, and match
   assert.deepEqual((await m.request('gems', { ids: ['SkillGemFlameWall', 'SupportGemArcaneSurge', 'nothing'] })).names.map(Boolean), [true, true, false]);
   const c = await readGuide(zlib.deflateSync(b.xml).toString('base64').replaceAll('+', '-').replaceAll('/', '_')); assert.ok(Array.isArray(c.skills) && Array.isArray(c.passives));
   const broken = await readGuide(JSON.stringify({ passives: [null, 5, { x: 1 }], skills: [{ id: null }, 'a/b'] })); assert.equal(broken.skills.length, 1); assert.ok(broken.passives.length <= 1);
+});
+test('two copies of the same character are recognised, and any change is noticed', () => {
+  const x = BUILDS[0].xml, more = x.replace(/(<Build\b[^>]*?\blevel=")(\d+)/, (_, a, l) => a + (+l + 1)); assert.notEqual(more, x);
+  assert.equal(sameness(x), sameness(x.replace('<PathOfBuilding2>', '<PathOfBuilding2>\n<Notes>hi</Notes>'))); assert.notEqual(sameness(x), sameness(more));
+  const spec = n => `<Build level="5"/><Spec nodes="${n}"/>`; assert.equal(sameness(spec('1,2')), sameness(spec('2,1'))); assert.notEqual(sameness(spec('1,2')), sameness(spec('1,2,3')));
 });

@@ -1,4 +1,5 @@
 // Turns what the user pasted (link or code) into the build XML. Only talks to the site in the link itself.
+import { createHash } from 'node:crypto';
 import zlib from 'node:zlib';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -33,6 +34,11 @@ export function decode(code) {
 export function copiedBuild(text) {
   const t = text.trim(); if (t.length < 300 || !/^[\w+/=-]+$/.test(t)) return null;
   try { const xml = decode(t); return { xml, className: xml.match(/<Build [^>]*?\bclassName="([^"]*)"/)?.[1] ?? null }; } catch { return null; }
+}
+// What makes two copies of a build the same character: level, passives, skills and gear
+export function sameness(xml) {
+  const part = re => xml.match(re)?.[0] ?? '', nodes = [...xml.matchAll(/<Spec\b[^>]*?\bnodes="([^"]*)"/g)].map(m => m[1].split(',').sort().join()).join('|');
+  return createHash('sha1').update([part(/<Build\b[^>]*?\blevel="\d+"/).match(/level="(\d+)"/)?.[1], nodes, part(/<Skills\b[\s\S]*?<\/Skills>/), part(/<Items\b[\s\S]*?<\/Items>/)].join('\n')).digest('hex');
 }
 export async function importBuild(text, search = fetch) {
   const t = text.trim();

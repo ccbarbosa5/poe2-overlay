@@ -79,6 +79,9 @@
 - What to improve first (`core/advice.mjs`, engine `try`): one line of a common size is added at a time and measured. Lines go in groups, and a group that changes nothing together is skipped. It runs in the background, one line per request, at low priority and after any copied item, and is kept in `advice.json` until the character changes. The amount of Spirit for one more spectre is exact. Limits: one line at a time, no passives or gems, and gains depend on today's gear.
 - Guide skills and passive tree (`core/plan.mjs`, `ui/tree.js`, engine `tree` and `gems`): both `.build` files and codes. Stages come from the levels in the file. The next points follow the guide's order, but always touch what is already taken. The tree is drawn with shapes, without the game's art.
 
+## New in 0.11.1
+- A code copied from poe.ninja that is the same character as the last one (level, passives, skills and gear) no longer counts as an update: the app says the site is out of date and how to refresh it, and keeps what was equipped since. The update steps always mention **Refresh character**.
+
 ## Rules
 - **Any build:** the damage measured is the character's main skill or the sum of the minions, whichever is higher. The user can change it.
 - **Connection:** the user pastes a build link or code (the app doesn't grab it by itself), or picks a build saved in PoB2 on the PC (the file is followed).
