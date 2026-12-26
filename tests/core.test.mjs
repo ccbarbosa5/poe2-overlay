@@ -1,5 +1,5 @@
 import test, { after } from 'node:test'; import assert from 'node:assert/strict'; import path from 'node:path'; import zlib from 'node:zlib';
-import { Engine } from '../app/core/engine.mjs'; import { importBuild, rawLink } from '../app/core/import.mjs'; import { evaluate, judge, isItem } from '../app/core/evaluate.mjs'; import { originOf, checksAlone, canCheck, changedPlaces, isDue, DAY } from '../app/core/follow.mjs'; import { reason } from '../app/core/why.mjs'; import { TEXTS } from '../app/core/texts.mjs';
+import { Engine } from '../app/core/engine.mjs'; import { importBuild, rawLink } from '../app/core/import.mjs'; import { evaluate, judge, isItem } from '../app/core/evaluate.mjs'; import { originOf, checksAlone, canCheck, changedPlaces, isDue, DAY } from '../app/core/follow.mjs'; import { stored, put, remove, shortNames } from '../app/core/guides.mjs'; import { reason } from '../app/core/why.mjs'; import { TEXTS } from '../app/core/texts.mjs';
 import { readGuide, guideTip } from '../app/core/guide.mjs'; import { LEVELS, OPTIONS, GROUPS, levelOf } from '../app/core/details.mjs';
 import { BUILDS, RING, RING_PT } from './builds.mjs';
 const R = path.resolve(import.meta.dirname, '..'), m = new Engine({ pob: path.join(R, 'resources/pob'), folder: path.join(R, 'app/engine') }), xml = BUILDS[0].xml;
@@ -69,6 +69,15 @@ test('the guide is followed by where it came from, and says which pieces changed
   const g = { source: link('https://poe.ninja/poe2/pob/1a'), checked: 0 }; assert.equal(isDue(g, DAY), true); assert.equal(isDue(g, DAY - 1), false); assert.equal(isDue({ ...g, source: link('https://pobb.in/a') }, DAY), false);
   const i = (place, name, lines = []) => ({ slot: place.replace(/ \d$/, ''), place, name, base: null, lines }), a = [i('Ring 1', 'A'), i('Ring 2', 'B', ['+1 Life']), i('Belt', 'C')];
   assert.deepEqual(changedPlaces(a, a.map(x => ({ ...x, piece: 'Ring', unique: false }))), []); assert.deepEqual(changedPlaces(a, [i('Ring 1', 'A'), i('Ring 2', 'B', ['+2 Life']), i('Boots', 'D')]), ['Ring 2', 'Boots', 'Belt']);
+});
+test('several guides: added, replaced where they are, removed, and the one from 0.9.0 is kept', () => {
+  const g = (name, file) => ({ name, items: [], source: file ? { type: 'file', file } : { type: 'code' } }); let s = stored([], g('Old')); assert.equal(s.guide.id, '1'); assert.equal(s.guides[0], s.guide);
+  s = put(s.guides, g('A', 'a')); s = put(s.guides, g('B', 'b')); assert.deepEqual(s.guides.map(x => x.name), ['Old', 'A', 'B']); assert.equal(s.guide.name, 'B');
+  s = put(s.guides, g('A2', 'a')); assert.deepEqual(s.guides.map(x => x.name), ['Old', 'A2', 'B']); s = put(s.guides, g('New'), '1'); assert.deepEqual(s.guides.map(x => x.name + x.id), ['New1', 'A22', 'B3']);
+  assert.equal(stored(s.guides, s.guides[1]).guide.name, 'A2'); assert.deepEqual(stored('broken', null), { guides: [], guide: null });
+  s = put(put(s.guides, g('C')).guides, g('D')); assert.equal(put(s.guides, g('E')), null); assert.ok(put(s.guides, g('B2', 'b')));
+  s = remove(s.guides, '5'); assert.equal(s.guide.name, 'C'); s = remove(s.guides, '1'); assert.equal(s.guide.name, 'A2'); assert.equal(remove([s.guide], s.guide.id).guide, null);
+  assert.deepEqual(shortNames(['Army - Campaign', 'Army - Early - Maps']), ['Campaign', 'Early - Maps']); assert.deepEqual(shortNames(['Army - Campaign', 'Other']), ['Army - Campaign', 'Other']); assert.deepEqual(shortNames(['Lich', 'Lich']), ['Lich', 'Lich (2)']); assert.deepEqual(shortNames(['A - B']), ['A - B']);
 });
 test('both languages have the same texts', () => { const k = (o, p = '') => Object.entries(o).flatMap(([a, v]) => typeof v === 'object' ? k(v, p + a + '.') : [p + a]); assert.deepEqual(k(TEXTS.en).sort(), k(TEXTS.pt).sort()); });
 

@@ -70,6 +70,10 @@
 - Guide build: the app remembers where it came from. A file is followed all the time; a link is read again when the app opens and once a day; a pasted code can't be followed. The overlay and the guide tab say which pieces changed. If the file or the link can't be read, the stored copy stays. pobb.in and pastebin ask programs not to read builds on their own (robots.txt), so there it happens only when the user presses "Check now".
 - A character stored more than two days ago gets a reminder, except when it comes from a PoB2 file, which is followed by itself.
 
+## New in 0.10.0
+- Up to 5 guide builds, for the variations of the same one (campaign, early maps, endgame) or different ones. Several files can be picked at once, one click changes the guide in use, and all of them are followed. What the names have in common at the start is left out of the buttons.
+- `guides.json` keeps them all, and `guide.json` still keeps the one in use, so an older version of the app opens it too.
+
 ## Rules
 - **Any build:** the damage measured is the character's main skill or the sum of the minions, whichever is higher. The user can change it.
 - **Connection:** the user pastes a build link or code (the app doesn't grab it by itself), or picks a build saved in PoB2 on the PC (the file is followed).

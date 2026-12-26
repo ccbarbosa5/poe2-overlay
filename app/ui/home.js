@@ -1,5 +1,5 @@
 const $ = id => document.getElementById(id), P = window.app.request, calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
-let E, u, T, tab = 'Home', step = 1, source = 'ninja', pasted = '', pastedGuide = '', builds = [], spectres = null, updating = false, replacingGuide = false, weaponSet = 1, asking = false, before = '', tried = null, waited = null, reported = false, showSettings = false, query = null, recording = null, keyError = false, pickedPiece = null;
+let E, u, T, tab = 'Home', step = 1, source = 'ninja', pasted = '', pastedGuide = '', builds = [], spectres = null, updating = false, guideMode = null, weaponSet = 1, asking = false, before = '', tried = null, waited = null, reported = false, showSettings = false, query = null, recording = null, keyError = false, pickedPiece = null;
 const num = v => Math.round(v).toLocaleString(locale());
 const bt = (t, f, c = '', o = {}) => el('button', { className: 'bt ' + c, onclick: f, ...o }, t);
 const dropdown = (n, o, value, change) => { const s = el('select', { ariaLabel: n, onchange: () => change(s.value) }, o.map(([v, t]) => el('option', { value: v, textContent: t }))); s.value = value; return s; };
@@ -9,7 +9,7 @@ const an = (e, i = 0) => { e.classList.add('an'); e.style.setProperty('--i', i);
 const A = (k, v) => P('setOption', k, v), languagePicker = () => dropdown(u.language, [['en', 'English'], ['pt', 'Português']], E.cfg.language, v => A('language', v));
 const hotkey = () => E.cfg.shortcut ?? 'Ctrl+C', classOf = b => b.ascendancy && b.ascendancy !== 'None' ? b.ascendancy : b.className;
 const portrait = b => { const f = n => `art/classes/${n.toLowerCase().replaceAll(' ', '-')}.webp`, i = el('img', { alt: '', draggable: false, src: f(classOf(b)) }); i.onerror = () => { i.onerror = () => i.parentNode?.remove(); i.src = f(b.className); }; return el('div', { className: 'ret' }, i); };
-const go = a => { tab = a; query = pickedPiece = recording = null; keyError = false; updating = replacingGuide = asking = false; if (E.error || E.guideError) P('clearErrors'); if (a === 'Info') P('preview'); if (a === 'Compare') P('compare'); render(); };
+const go = a => { tab = a; query = pickedPiece = recording = null; keyError = false; updating = asking = false; guideMode = null; if (E.error || E.guideError) P('clearErrors'); if (a === 'Info') P('preview'); if (a === 'Compare') P('compare'); render(); };
 const error = t => t && el('div', { className: 'er', role: 'alert', textContent: t });
 const option = (i, t, s, sel, f) => { const b = el('button', { className: 'es' + (sel ? ' sel' : ''), onclick: f }, el('div', { className: 'slot' }, ic(i)), el('div', {}, el('h2', { textContent: t }), el('p', { textContent: s }))); b.setAttribute('aria-pressed', !!sel); return b; };
 const ps = (n, ...f) => el('div', { className: 'ps' }, el('b', { textContent: n }), el('div', {}, f));
@@ -61,21 +61,28 @@ function inventory(all) {
   const cell = ([k, p]) => { const i = placed[k]; if (!i) return k === 'Ring 3' ? null : el('div', { className: 'of', style: place(p) }, p[2] > 100 && el('span', { textContent: u.notInGuide })); const [n] = names(i), r = i.unique ? 'UNIQUE' : 'RARE', b = el('button', { className: 'r' + r, style: place(p), ariaLabel: `${n}, ${i.lines.join(', ')}`, onfocus: () => shown(i, b), onblur: hideTip }, picture(k, i.piece), p[2] > 100 && el('b', { className: r, textContent: n })); b.onmouseenter = () => shown(i, b); b.onmouseleave = hideTip; b.dataset.place = k; return b; };
   return [buttons || el('p', { className: 'm', style: 'text-align:center;margin:-6px 0 -4px', textContent: u.guideHover }), el('div', { className: 'inv' }, Object.entries(PLACES).map(cell)), leftover.length > 0 && el('p', { className: 'm', textContent: leftover.map(i => names(i)[0]).join(', ') })];
 }
-function guideForm() { return panel(u.guideT, error(E.guideError), ps(1, u.guide1, el('div', { style: 'margin-top:12px' }, bt([ic('folder'), u.file], () => P('guideFile'), 'pr'))), ps(2, u.guide2, pasteField('codeG', () => pastedGuide, v => { pastedGuide = v; }, u.addLabel, v => P('guide', v)))); }
+const closeForm = ok => { if (ok) { guideMode = null; pastedGuide = ''; render(); } }, replaces = () => guideMode === 'replace';
+function guideForm() { return panel(replaces() ? u.guideReplace : u.guideT, error(E.guideError), ps(1, replaces() ? u.guide1 : u.guide1Many, el('div', { style: 'margin-top:12px' }, bt([ic('folder'), u.file], () => P('guideFile', replaces()).then(closeForm), 'pr'))), ps(2, u.guide2, pasteField('codeG', () => pastedGuide, v => { pastedGuide = v; }, u.addLabel, v => P('guide', v, replaces()).then(closeForm)))); }
 function guideItems() {
-  const g = E.guide; return panel(g.name, g.items.length ? inventory(g.items) : el('p', { textContent: u.guideEmpty }));
+  const g = E.guide; return panel(guideName(), g.items.length ? inventory(g.items) : el('p', { textContent: u.guideEmpty }));
 }
-const guideButtons = () => E.guide && !replacingGuide && el('div', { style: 'display:flex;gap:10px' }, bt(u.guideReplace, () => { replacingGuide = true; render(); }, 'pq'), bt(u.guideRemove, () => P('noGuide'), 'pq'));
+const guideName = () => E.guides.find(g => g.id === E.guide?.id)?.name; // short when there are several
+const openForm = m => () => { guideMode = m; pastedGuide = ''; render(); };
+function guideList() { // the variations: one click changes the guide in use
+  return E.guides.length > 1 && el('div', { className: 'gl', role: 'radiogroup', ariaLabel: u.tabGuide }, E.guides.map(g => { const on = g.id === E.guide.id, b = bt(g.name, () => P('useGuide', g.id), 'pq' + (on ? ' on' : ''), { id: 'guide' + g.id }); b.setAttribute('role', 'radio'); b.setAttribute('aria-checked', on); return b; }));
+}
+const guideButtons = () => E.guide && !guideMode && [guideList(), el('div', { style: 'display:flex;flex-wrap:wrap;gap:10px' }, !E.guidesFull && bt(u.guideAdd, openForm('add'), 'pq'), bt(u.guideReplace, openForm('replace'), 'pq'), bt(u.guideRemove, () => P('noGuide'), 'pq'))];
+const guideBack = () => bt(u.back, () => { guideMode = null; P('clearErrors'); render(); }, 'pq');
 const place = s => (T.slotNames[s] ?? s).replace(/^(o|a|os|as|um|uma|your) /, '').replace(/^./, c => c.toUpperCase());
 function guideSource() { // where the guide came from, how it is followed, and what changed last
-  const g = E.guide; if (!g || replacingGuide) return null; const s = g.source, c = E.guideCheck, line = (t, k = 'm') => el('p', { className: k, style: 'font-size:16px;line-height:1.35', textContent: t });
+  const g = E.guide; if (!g || guideMode) return null; const s = g.source, c = E.guideCheck, line = (t, k = 'm') => el('p', { className: k, style: 'font-size:16px;line-height:1.35', textContent: t });
   return el('div', { id: 'follow', role: 'status', style: 'display:flex;flex-direction:column;gap:12px;align-items:flex-start;margin-top:24px' },
     g.changed && line(fill(u.guideChanged, new Date(g.changed.when).toLocaleDateString(locale()), g.changed.places.map(place).join(', ')), 'v'),
     line(!s ? u.guideOld : s.type === 'file' ? fill(u.guideFile, s.file.split(/[\\/]/).pop()) : s.type === 'code' ? u.guideCode : E.guideAlone ? u.guideLink : u.guideByHand),
     (s?.type === 'file' || s?.type === 'link') && bt(c === 'checking' ? u.guideChecking : u.guideCheck, () => P('checkGuide'), 'pq', { disabled: c === 'checking' }),
     c === 'done' && line(u.guideSame), c === 'failed' && line(u.guideFailed, 'x'));
 }
-const guideScreen = () => [column(u.tabGuide, u.guideSub, replacingGuide ? bt(u.back, () => { replacingGuide = false; P('clearErrors'); render(); }, 'pq') : guideButtons(), guideSource()), E.guide && !replacingGuide ? guideItems() : guideForm()];
+const guideScreen = () => [column(u.tabGuide, u.guideSub, guideMode ? guideBack() : guideButtons(), guideSource()), E.guide && !guideMode ? guideItems() : guideForm()];
 // ---------------------------------------------------------------- compare with the guide
 const COLOR = { up: 'up', depends: 'trade' }, CELLS = { ...PLACES, Amulet: [376, 49, 77, 67], 'Ring 1': [149, 126, 77, 67], 'Ring 2': [376, 126, 77, 67], 'Ring 3': [149, 49, 77, 67] };
 const gain = l => (l.damage ?? 0) >= (l.survival ?? 0) ? [l.damage, u.damageShort] : [l.survival, u.survivalShort];
@@ -124,7 +131,7 @@ function homeScreen() {
     el('div', { className: 'abs', style: 'left:640px;right:36px;top:76px;z-index:2' }, error(E.error), newVersion && el('div', { className: 'av' }, el('span', { textContent: fill(u.newVersion, E.update.version) }), bt(u.updateNow, () => P('updateNow'), 'pr pq')), noSpectre && el('div', { className: 'av' }, el('span', { textContent: u.spectreSub }), bt(u.choose, () => { go('Character'); query = ''; render(); }, 'pq'))),
     el('div', { className: 'abs', style: 'left:36px;right:36px;top:422px;display:flex;align-items:center;gap:18px' }, el('h2', { textContent: u.recent }), el('span', { style: 'flex:1;height:1px;background:linear-gradient(90deg,#6f5a35,transparent)' }), bt([ic('eye'), u.chooseInfo], () => go('Info'), 'pq', { id: 'choose' })),
     el('div', { className: 'cards' }, E.recent.length ? E.recent.map(card) : el('div', { className: 'empty' }, el('span', { textContent: u.recentEmpty }), bt(u.example, () => P('example'), 'pq'))),
-    el('div', { className: 'pe' }, toggle(u.display, E.cfg.enabled, v => A('enabled', v)), el('b', { textContent: E.cfg.enabled ? u.enabled : u.off }), E.cfg.enabled && el('span', { textContent: fill(u.howTo, hotkey()) }), el('span', { style: 'margin-left:auto' }, u.tabGuide + ': ', el('b', { textContent: E.guide?.name ?? u.noGuide })))];
+    el('div', { className: 'pe' }, toggle(u.display, E.cfg.enabled, v => A('enabled', v)), el('b', { textContent: E.cfg.enabled ? u.enabled : u.off }), E.cfg.enabled && el('span', { textContent: fill(u.howTo, hotkey()) }), el('span', { style: 'margin-left:auto' }, u.tabGuide + ': ', el('b', { textContent: guideName() ?? u.noGuide })))];
 }
 // ---------------------------------------------------------------- character and settings
 function characterScreen() {
@@ -168,10 +175,10 @@ function render() {
   const empty = E.status === 'empty', settingUp = empty || !E.cfg.setupDone, reading = E.status === 'reading';
   if (!settingUp) showSettings = false;
   if (empty) step = 1; else if (settingUp && step === 1 && !reading) step = 2;
-  const name = reading ? 'reading' : settingUp && showSettings ? 'settings' : settingUp ? 'p' + step + (step === 1 ? source : '') : updating ? 'connect' + source : tab + replacingGuide + (pickedPiece ?? '');
+  const name = reading ? 'reading' : settingUp && showSettings ? 'settings' : settingUp ? 'p' + step + (step === 1 ? source : '') : updating ? 'connect' + source : tab + guideMode + (pickedPiece ?? '');
   const waits = !reading && source !== 'pob' && (settingUp ? step === 1 && !showSettings : updating); if (waits !== waited) P('wait', waited = waits);
   const screens = { Home: homeScreen, Character: characterScreen, Guide: guideScreen, Compare: compareScreen, Info: infoScreen, Settings: settingsScreen };
-  const body = reading ? [el('div', { className: 'abs', style: 'left:52px;top:300px;width:600px' }, el('h1', { className: 'k', role: 'status', textContent: u.reading }))] : settingUp && showSettings ? [...settingsScreen(), el('div', { className: 'steps' }, bt(u.back, () => { showSettings = false; recording = null; P('clearErrors'); render(); }, 'pr'))] : settingUp ? [...(step === 1 ? connect() : step === 2 ? [column(u.tabGuide, u.guideSub, guideButtons(), guideSource()), E.guide && !replacingGuide ? guideItems() : guideForm()] : tryScreen()), steps()] : updating ? [...connect(), el('div', { className: 'steps' }, bt(u.back, () => { updating = false; P('clearErrors'); render(); }, 'pq'))] : screens[tab]();
+  const body = reading ? [el('div', { className: 'abs', style: 'left:52px;top:300px;width:600px' }, el('h1', { className: 'k', role: 'status', textContent: u.reading }))] : settingUp && showSettings ? [...settingsScreen(), el('div', { className: 'steps' }, bt(u.back, () => { showSettings = false; recording = null; P('clearErrors'); render(); }, 'pr'))] : settingUp ? [...(step === 1 ? connect() : step === 2 ? [column(u.tabGuide, u.guideSub, guideMode ? guideBack() : guideButtons(), guideSource()), E.guide && !guideMode ? guideItems() : guideForm()] : tryScreen()), steps()] : updating ? [...connect(), el('div', { className: 'steps' }, bt(u.back, () => { updating = false; P('clearErrors'); render(); }, 'pq'))] : screens[tab]();
   const focus = document.activeElement?.id || document.activeElement?.dataset?.op, scroll = document.querySelector('.panel .den')?.scrollTop;
   $('m').className = name === before ? '' : 'enter'; $('m').replaceChildren(...body.flat().filter(Boolean)); if (asking) $('m').append(question());
   document.body.className = reading || (!settingUp && !updating && tab === 'Home') ? 'cover' : 'side';
@@ -186,7 +193,6 @@ for (const [o, e] of [[window, 'focus'], [window, 'blur'], [document, 'visibilit
 window.app.state(e => {
   if (E?.status === 'reading' && e.status === 'ready' && !e.error) { updating = false; pasted = ''; }
   if (e.savedPage && !E?.savedPage) pasted = '';
-  if (E && e.guide && JSON.stringify([e.guide.items, e.guide.name, e.guide.source]) !== JSON.stringify([E.guide?.items, E.guide?.name, E.guide?.source])) { replacingGuide = false; pastedGuide = ''; }
   if (e.recent[0] && e.recent[0].name !== E?.recent[0]?.name) tried = names(e.recent[0])[0];
   const asks = !e.sample && !e.recent[0] && e.status === 'ready' && (E?.sample || E?.status === 'reading') && (tab === 'Info' || step === 3);
   if (!e.comp?.places) pickedPiece = null;

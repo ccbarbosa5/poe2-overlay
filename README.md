@@ -57,6 +57,8 @@ Start with the decision alone, or turn on resistances, biggest hit you can take,
 ### Your guide build, always at hand
 Paste a link or code, or open a `.build` file. The verdict tells you when an item you find fits it.
 
+Keep up to 5 guides, such as the campaign and endgame variations of the same build, and change between them with one click. When a guide's file or link changes, the app updates it and shows which pieces are different.
+
 <img src="docs/images/guide.webp" alt="Guide build shown as an inventory" width="100%">
 
 <sub>Pictures taken from the app with a made-up character.</sub>

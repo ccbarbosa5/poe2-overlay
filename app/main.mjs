@@ -6,7 +6,7 @@ import { Engine } from './core/engine.mjs';
 import { importBuild, validate, pobBuilds, ninjaPage, copiedBuild, Failure } from './core/import.mjs';
 import { evaluate, isItem } from './core/evaluate.mjs'; import { explain, hasReason } from './core/why.mjs';
 import { OPTIONS, LEVELS, levelOf } from './core/details.mjs';
-import { readGuide } from './core/guide.mjs'; import { originOf, checksAlone, canCheck, changedPlaces, isDue } from './core/follow.mjs';
+import { readGuide } from './core/guide.mjs'; import { originOf, checksAlone, canCheck, changedPlaces, isDue } from './core/follow.mjs'; import { stored, put, remove, shortNames, MAX_GUIDES } from './core/guides.mjs';
 import { nameInGame } from './core/game.mjs';
 import { compare } from './core/compare.mjs';
 import { validShortcut, createShortcut, createNotifyKey, CLOSE_KEYS } from './core/shortcut.mjs';
@@ -26,8 +26,8 @@ for (const k of ['uncaughtException', 'unhandledRejection']) process.on(k, e => 
 // ------------------------------------------------------------ settings
 const data = (...p) => path.join(app.getPath('userData'), ...p);
 const DEFAULTS = { language: 'en', shown: LEVELS.simple, setupDone: false, hints: 0, enabled: true, seconds: 10, scenario: 'boss', mainSkill: null, spectre: null, source: null, when: null, noticed: false, name: '', nameFrom: null, page: null, shortcut: null, equipShortcut: 'Alt+E', closeShortcut: null, pos: null };
-let cfg = { ...DEFAULTS }, build = null, guide = null, recent = [], sample = null, guideError = null, savedPage = null, moving = false, waiting = false, comp = null, compN = 0, undo = null, measuring = 0, status = 'empty', error = null, requestId = 0, updater = null, quitting = false, listed = new Set();
-const readCfg = () => { try { cfg = { ...DEFAULTS, ...JSON.parse(fs.readFileSync(data('settings.json'), 'utf8')) }; } catch {} if (!(cfg.language in TEXTS)) cfg.language = 'en'; cfg.shown = Array.isArray(cfg.shown) ? OPTIONS.filter(o => cfg.shown.includes(o)) : LEVELS.simple; cfg.closeShortcut ??= CLOSE_KEYS.find(k => k !== cfg.shortcut && k !== cfg.equipShortcut); guide = readJson('guide.json', null); recent = readJson('recent.json', []); };
+let cfg = { ...DEFAULTS }, build = null, guide = null, guides = [], recent = [], sample = null, guideError = null, savedPage = null, moving = false, waiting = false, comp = null, compN = 0, undo = null, measuring = 0, status = 'empty', error = null, requestId = 0, updater = null, quitting = false, listed = new Set();
+const readCfg = () => { try { cfg = { ...DEFAULTS, ...JSON.parse(fs.readFileSync(data('settings.json'), 'utf8')) }; } catch {} if (!(cfg.language in TEXTS)) cfg.language = 'en'; cfg.shown = Array.isArray(cfg.shown) ? OPTIONS.filter(o => cfg.shown.includes(o)) : LEVELS.simple; cfg.closeShortcut ??= CLOSE_KEYS.find(k => k !== cfg.shortcut && k !== cfg.equipShortcut); ({ guides, guide } = stored(readJson('guides.json', []), readJson('guide.json', null))); recent = readJson('recent.json', []); };
 const readJson = (n, d) => { try { return JSON.parse(fs.readFileSync(data(n), 'utf8')) ?? d; } catch { return d; } };
 const write = (name, t) => { fs.mkdirSync(app.getPath('userData'), { recursive: true }); fs.writeFileSync(data(name + '.tmp'), t);
   for (let i = 0; ; i++) try { fs.renameSync(data(name + '.tmp'), data(name)); break; } catch (e) { if (i >= 15 || !['EPERM', 'EACCES', 'EBUSY'].includes(e.code)) throw e; Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 40); } // an antivirus may hold the file for a moment
@@ -43,7 +43,7 @@ const resources = app.isPackaged ? process.resourcesPath : path.join(HERE, '..',
 const engine = new Engine({ pob: path.join(resources, 'pob'), folder: app.isPackaged ? path.join(resources, 'engine') : path.join(HERE, 'engine'), koffi: require.resolve('koffi') });
 let queue = Promise.resolve();
 const enqueue = f => { const p = queue.then(f); queue = p.catch(() => {}); return p; };
-const state = () => ({ status, error, guideError, savedPage, moving, health, build, cfg, guide, guideCheck, guideAlone: checksAlone(guide?.source), recent, sample, comp, undo: !!undo, options: OPTIONS, level: levelOf(cfg.shown), levels: Object.keys(LEVELS), texts: forScreen(T()), update: updater?.state ?? null, version: app.getVersion(), startup: app.isPackaged && app.getLoginItemSettings(LOGIN).openAtLogin, packaged: app.isPackaged });
+const state = () => ({ status, error, guideError, savedPage, moving, health, build, cfg, guide, guides: shortNames(guides.map(g => g.name)).map((name, i) => ({ id: guides[i].id, name })), guidesFull: guides.length >= MAX_GUIDES, guideCheck, guideAlone: checksAlone(guide?.source), recent, sample, comp, undo: !!undo, options: OPTIONS, level: levelOf(cfg.shown), levels: Object.keys(LEVELS), texts: forScreen(T()), update: updater?.state ?? null, version: app.getVersion(), startup: app.isPackaged && app.getLoginItemSettings(LOGIN).openAtLogin, packaged: app.isPackaged });
 const notify = () => { mainWindow?.webContents.send('state', state()); menu(); };
 
 const invalidate = () => { sample = comp = null; compN++; }; // what was measured is no longer valid
@@ -112,30 +112,44 @@ async function forget() { // "Change character": deletes only what the app store
   cfg = { ...cfg, mainSkill: null, spectre: null, source: null, when: null, setupDone: false, name: '', nameFrom: null, page: null }; watchBuild(); saveCfg(); saveRecent([]);
   fs.rmSync(data('character.xml'), { force: true }); log.clear(); build = error = undo = null; invalidate(); status = 'empty'; requestId++; notify();
 }
-async function setGuide(text, source = originOf(text)) { try { guideError = guideCheck = null; const g = { ...await readGuide(text), source, checked: Date.now() }; await tagTypes(g); write('guide.json', JSON.stringify(g)); guide = g; watchGuide(); invalidate(); } catch (e) { log.add('ERROR guide', e); guideError = message(e); } notify(); }
+const saveGuides = () => { write('guides.json', JSON.stringify(guides)); if (guide) write('guide.json', JSON.stringify(guide)); else fs.rmSync(data('guide.json'), { force: true }); };
+// A build saved by PoB2 has no name of its own: the file's name tells the variations apart
+const readFrom = async (text, source) => { const g = await readGuide(text); if (source.type === 'file' && /\.xml$/i.test(source.file)) g.name = path.basename(source.file).slice(0, -4).slice(0, 80); return { ...g, source, checked: Date.now() }; };
 const readGuideFile = file => { if (fs.statSync(file).size >= 5e6) throw new Error('TOO_BIG'); return fs.readFileSync(file, 'utf8').replace(/^\uFEFF/, '') || '{'; };
-// The guide may change where it came from: reads it again and says which pieces are different. If anything goes wrong, the stored copy stays.
-let guideCheck = null, checkingGuide = false, watchedGuide = null;
-async function checkGuide(byHand = false) {
-  const old = guide, s = old?.source; if (checkingGuide || !canCheck(s) || (!byHand && !checksAlone(s))) return;
-  checkingGuide = true; if (byHand) { guideCheck = 'checking'; notify(); }
+// Adds guides, or replaces the one in use. The first one added becomes the one in use.
+async function setGuides(l, replacing = false) {
+  guideError = guideCheck = null; const id = replacing ? guide?.id : null; let first = null;
+  for (const [text, source] of l) try {
+    const g = await readFrom(text(), source); await tagTypes(g);
+    const r = put(guides, g, first ? null : id); if (!r) throw new Failure('GUIDES_FULL'); guides = r.guides; first ??= r.guide;
+  } catch (e) { log.add('ERROR guide', e); guideError = message(e); }
+  if (first) { guide = guides.find(g => g.id === first.id); saveGuides(); watchGuides(); invalidate(); } notify(); return !!first && !guideError;
+}
+function useGuide(id) { const g = guides.find(x => x.id === id); if (!g || g === guide) return; guide = g; guideCheck = null; saveGuides(); invalidate(); notify(); }
+function removeGuide() { if (!guide) return; ({ guides, guide } = remove(guides, guide.id)); guideError = guideCheck = null; saveGuides(); watchGuides(); invalidate(); notify(); }
+// A guide may change where it came from: reads it again and says which pieces are different. If anything goes wrong, the stored copy stays.
+let guideCheck = null, guideQueue = Promise.resolve(); const followed = new Map();
+const checkGuide = (id, byHand = false) => guideQueue = guideQueue.then(() => readAgain(id, byHand));
+async function readAgain(id, byHand) {
+  const old = guides.find(g => g.id === id), s = old?.source; if (!canCheck(s) || (!byHand && !checksAlone(s))) return;
+  const says = x => { if (byHand && guide?.id === id) { guideCheck = x; notify(); } }; says('checking');
   try {
-    const g = { ...await readGuide(s.type === 'file' ? readGuideFile(s.file) : s.url), source: s, checked: Date.now(), changed: old.changed }; await tagTypes(g);
-    if (guide !== old) { guideCheck = null; return; } // replaced or removed meanwhile
+    const g = { ...await readFrom(s.type === 'file' ? readGuideFile(s.file) : s.url, s), id, changed: old.changed }; await tagTypes(g);
+    if (!guides.includes(old)) return says(null); // replaced or removed meanwhile
     if (!g.items.length && old.items.length) throw new Error('EMPTY_GUIDE');
     const places = changedPlaces(old.items, g.items); if (places.length) g.changed = { when: Date.now(), places };
-    const other = JSON.stringify([g.name, g.items]) !== JSON.stringify([old.name, old.items]); write('guide.json', JSON.stringify(g)); guide = g; if (other) invalidate(); guideCheck = byHand ? 'done' : null;
-    if (places.length) { log.add('guide updated', places.length); const l = places.map(p => (T().slotNames[p] ?? p).replace(/^(o|a|os|as|um|uma|your) /, '')); if (!showing && !measuring) display({ type: 'notice', color: 'good', title: T().guideUpdated, sub: T().list(l).replace(/^./, c => c.toUpperCase()) }, 6); }
-  } catch (e) { log.add('ERROR guide check', e); guideCheck = byHand ? 'failed' : null; } finally { checkingGuide = false; notify(); }
+    const used = guide === old, other = JSON.stringify([g.name, g.items]) !== JSON.stringify([old.name, old.items]); guides = guides.map(x => x === old ? g : x); if (used) { guide = g; if (other) invalidate(); } saveGuides(); says('done'); notify();
+    if (places.length) { log.add('guide updated', places.length); const l = T().list(places.map(p => (T().slotNames[p] ?? p).replace(/^(o|a|os|as|um|uma|your) /, ''))).replace(/^./, c => c.toUpperCase()); if (!showing && !measuring) display({ type: 'notice', color: 'good', title: T().guideUpdated, sub: guides.length > 1 ? `${shortNames(guides.map(x => x.name))[guides.indexOf(g)]}: ${l}` : l }, 6); }
+  } catch (e) { log.add('ERROR guide check', e); says('failed'); }
 }
-function watchGuide() { // a file is followed all the time; links once a day
-  const next = guide?.source?.type === 'file' ? guide.source.file : null; if (next === watchedGuide) return;
-  if (watchedGuide) fs.unwatchFile(watchedGuide, guideMoved); watchedGuide = next; if (next) fs.watchFile(next, { interval: 2000 }, guideMoved);
+function watchGuides() { // files are followed all the time; links once a day
+  const files = new Set(guides.filter(g => g.source?.type === 'file').map(g => g.source.file));
+  for (const [f, moved] of followed) if (!files.has(f)) { fs.unwatchFile(f, moved); followed.delete(f); }
+  for (const f of files) if (!followed.has(f)) { const moved = (a, b) => { if (a.mtimeMs && a.mtimeMs !== b.mtimeMs) setTimeout(() => { for (const g of guides) if (g.source?.file === f) checkGuide(g.id); }, 500); }; followed.set(f, moved); fs.watchFile(f, { interval: 2000 }, moved); }
 }
-const guideMoved = (a, b) => { if (a.mtimeMs && a.mtimeMs !== b.mtimeMs) setTimeout(checkGuide, 500); };
-async function tagTypes(g = guide) { // type of each guide item, to pick its picture
+async function tagTypes(g) { // type of each guide item, to pick its picture
   const l = g?.items?.filter(i => i.piece === undefined) ?? []; if (!l.length) return;
-  try { const { types, isBase } = await enqueue(() => engine.request('types', { bases: l.map(i => i.base ?? i.name.split(', ')[1] ?? i.name.replace(/\s*\(.*\)$/, '')) })); l.forEach((i, n) => { i.piece = types[n] || null; if (i.listed && isBase[n]) i.unique = false; }); if (g === guide) write('guide.json', JSON.stringify(g)); } catch {} // without the type, the slot's picture is used
+  try { const { types, isBase } = await enqueue(() => engine.request('types', { bases: l.map(i => i.base ?? i.name.split(', ')[1] ?? i.name.replace(/\s*\(.*\)$/, '')) })); l.forEach((i, n) => { i.piece = types[n] || null; if (i.listed && isBase[n]) i.unique = false; }); if (guides.includes(g)) saveGuides(); } catch {} // without the type, the slot's picture is used
 }
 async function prepareSample() { // options preview: a real item, measured on the user's character
   if (status !== 'ready') return null;
@@ -314,9 +328,9 @@ const REQUESTS = {
   example: () => item(EXAMPLE, true), preview: prepareSample, forget, compare: compareGuide, equip: i => Number.isInteger(i) ? equip(i) : null, unequip,
   level: n => Object.hasOwn(LEVELS, n) ? setOption('shown', LEVELS[n]) : null,
   showAgain: i => { const r = recent[i]; if (r) display({ ...r, hotkey: i === 0 ? hotkeyFor(r) : null }, cfg.seconds); },
-  guide: t => typeof t === 'string' && t.length < 5e6 ? setGuide(t) : null,
-  guideFile: async () => { const r = await dialog.showOpenDialog(mainWindow, { filters: [{ name: 'Build', extensions: ['build', 'xml'] }], properties: ['openFile'] }); if (r.canceled) return; const file = r.filePaths[0]; let t = '{'; try { t = readGuideFile(file); } catch {} await setGuide(t, { type: 'file', file }); }, checkGuide: () => checkGuide(true),
-  noGuide: () => { guide = guideError = guideCheck = null; watchGuide(); invalidate(); fs.rmSync(data('guide.json'), { force: true }); notify(); },
+  guide: (t, replacing) => typeof t === 'string' && t.length < 5e6 ? setGuides([[() => t, originOf(t)]], replacing === true) : null, useGuide,
+  guideFile: async replacing => { const r = await dialog.showOpenDialog(mainWindow, { filters: [{ name: 'Build', extensions: ['build', 'xml'] }], properties: replacing === true ? ['openFile'] : ['openFile', 'multiSelections'] }); return r.canceled ? false : setGuides(r.filePaths.map(file => [() => readGuideFile(file), { type: 'file', file }]), replacing === true); },
+  checkGuide: () => guide && checkGuide(guide.id, true), noGuide: removeGuide,
   minimize: () => mainWindow.minimize(), close: () => mainWindow.close(),
   spectres: () => enqueue(() => engine.request('spectres')),
   builds: () => { const l = pobBuilds(app.getPath('documents')).slice(0, 30); listed = new Set(l.map(b => b.file)); return l; },
@@ -343,8 +357,8 @@ app.whenReady().then(async () => {
   closeKey = createNotifyKey({ shortcuts: globalShortcut, gameInFront: () => true, action: closePressed }); closeKey.use(cfg.closeShortcut); // held only while the verdict is on screen, whatever program is in front
   // what was already copied doesn't count
   setInterval(watchCopy, 150); setInterval(() => { shortcut.watch(cfg.enabled && !!cfg.shortcut); equipKey.watch(cfg.enabled && status === 'ready' && !!(undo || recent[0]?.text)); }, 250);
-  if (hasBuild) { if (cfg.source?.type === 'file' && fs.existsSync(cfg.source.file) && fs.statSync(cfg.source.file).mtimeMs > (cfg.when ?? 0)) await connectFile(cfg.source.file); else await reload(); await tagTypes(); notify(); } else checkUp();
-  watchGuide(); checkGuide(); setInterval(() => { if (isDue(guide)) checkGuide(); }, 36e5);
+  if (hasBuild) { if (cfg.source?.type === 'file' && fs.existsSync(cfg.source.file) && fs.statSync(cfg.source.file).mtimeMs > (cfg.when ?? 0)) await connectFile(cfg.source.file); else await reload(); for (const g of guides) await tagTypes(g); notify(); } else checkUp();
+  watchGuides(); for (const g of guides) checkGuide(g.id); setInterval(() => { for (const g of guides) if (isDue(g)) checkGuide(g.id); }, 36e5);
   if (app.isPackaged && fs.existsSync(path.join(process.resourcesPath, 'app-update.yml'))) {
     const { autoUpdater } = require('electron-updater');
     let phase; updater = createUpdater(autoUpdater, () => { if (updater && updater.state.phase !== phase) { phase = updater.state.phase; log.add('update', phase); } notify(); }); autoUpdater.on('error', e => log.add('ERROR update', e)); updater.check(); setInterval(() => updater.check(), 6 * 36e5);
