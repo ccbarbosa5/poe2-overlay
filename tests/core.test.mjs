@@ -104,3 +104,6 @@ test('the notice the game puts above an item that cannot be used yet is not its 
   await m.request('load', { xml: BUILDS[0].xml });
   for (const [t, notice, l] of [[RING, 'You cannot use this item. Its stats will be ignored', 'en'], [RING_PT, 'Este item não pode ser usado. Seus atributos serão ignorados', 'pt']]) { const a = await evaluate(m, t, l), b = await evaluate(m, cannot(t, notice), l); assert.equal(b.name, a.name); assert.deepEqual([b.damage, b.survival, b.warnings], [a.damage, a.survival, a.warnings]); }
 });
+test('a build cut short, like a file still being saved, is refused before it reaches the engine', async () => {
+  const xml = BUILDS[0].xml; assert.equal(await importBuild(xml + '\n'), (xml + '\n').trim()); await assert.rejects(importBuild(xml.slice(0, -40)), { code: 'INVALID_CODE' });
+});

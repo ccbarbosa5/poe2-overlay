@@ -22,7 +22,7 @@ export class Failure extends Error { constructor(code) { super(code); this.code 
 
 export function validate(xml) {
   if (/<PathOfBuilding>/.test(xml)) throw new Failure('POE1');
-  if (!/<PathOfBuilding2>/.test(xml) || !/<Build /.test(xml)) throw new Failure('INVALID_CODE');
+  if (!/<PathOfBuilding2>/.test(xml) || !/<Build /.test(xml) || !/<\/PathOfBuilding2>\s*$/.test(xml)) throw new Failure('INVALID_CODE');
   return xml;
 }
 export function decode(code) {
