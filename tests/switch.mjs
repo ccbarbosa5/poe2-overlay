@@ -49,9 +49,9 @@ let failed = 0; const check = async (name, f) => { try { await f(); console.log(
     refused = 'wornItems'; await js("compView = 'guide'; go('Compare')"); await wait(() => js('E.comp?.failed === true'), 'the failure of the comparison'); refused = null; await js("[...document.querySelectorAll('.panel button')].at(-1).click()"); await wait(() => js('!!E.comp?.places?.length && !E.comp.failed'), 'the comparison');
   });
   await check('Alt+E pressed while a slow item is measured waits for it, and never takes another item', async () => {
-    let slow = 11000; const now = Engine.prototype.request; Engine.prototype.request = async function (op, ...l) { if (op === 'item') await sleep(slow); return now.call(this, op, ...l); };
-    copy(RING); await sleep(600); await wait(() => keys['Alt+E'], 'the key'); keys['Alt+E'](); await wait(() => js('E.recent[0]?.justEquipped === true'), 'equipped', 25000);
-    slow = 1500; copy(RING.replace('Good Ring', 'First Ring')); await sleep(700); keys['Alt+E'](); await sleep(300); copy(RING.replace('Good Ring', 'Second Ring')); await wait(() => js("E.recent[0]?.name.startsWith('Second Ring')"), 'the second item', 12000); await sleep(1500); assert.ok(!await js('E.recent[0].justEquipped'), 'the wrong item was equipped'); Engine.prototype.request = now;
+    let slow = 6500; const now = Engine.prototype.request; Engine.prototype.request = async function (op, ...l) { if (op === 'item') await sleep(slow); return now.call(this, op, ...l); };
+    copy(RING); await sleep(600); await wait(() => keys['Alt+E'], 'the key'); keys['Alt+E'](); await sleep(100); copy(RING); await wait(() => js('E.recent[0]?.justEquipped === true'), 'equipped', 30000);
+    slow = 1500; await sleep(700); copy(RING.replace('Good Ring', 'First Ring')); await sleep(700); keys['Alt+E'](); await sleep(300); copy(RING.replace('Good Ring', 'Second Ring')); await wait(() => js("E.recent[0]?.name.startsWith('Second Ring')"), 'the second item', 12000); await sleep(1500); assert.ok(!await js('E.recent[0].justEquipped'), 'the wrong item was equipped'); Engine.prototype.request = now;
   });
   const errors = fs.existsSync(path.join(folder, 'log.txt')) ? fs.readFileSync(path.join(folder, 'log.txt'), 'utf8').split('\n').filter(l => /ERROR/.test(l)).map(l => l.slice(20, 160)) : []; console.log(errors);
   console.log(failed ? `SWITCH FAILED ${failed}` : 'SWITCH OK'); app.exit(failed ? 1 : 0);

@@ -97,12 +97,12 @@ async function unequip() {
   if (!undo || measuring) return; const d = undo; measuring++;
   try { await swapXml(d.xml); undo = null; cfg.when = d.when; saveCfg(); saveRecent(d.recent); notify(); display({ type: 'notice', title: T().undone }, 4); } catch (e) { if (e.message === 'STOPPED') return; log.add('ERROR undo', e); error = message(e); notify(); } finally { measuring--; }
 }
-let pressed = false;
+let pressed = false, inHand = null; // inHand: the item copied last
 async function equipPressed() {
   if (pressed) return;
   if (!measuring) return undo && recent[0]?.justEquipped ? unequip() : equip(0);
-  pressed = true; const old = recent[0], id = requestId; // pressed while the item is still being measured: waits for it, and never takes the one before it or another one copied since
-  try { while (measuring && id === requestId) await new Promise(r => setTimeout(r, 50)); if (id === requestId && recent[0] !== old) await equip(0); } finally { pressed = false; }
+  pressed = true; const old = recent[0], text = inHand; // pressed while the item is still being measured: waits for it, and never takes the one before it or another one copied since
+  try { while (measuring && text === inHand) await new Promise(r => setTimeout(r, 50)); if (text && text === inHand && recent[0] !== old) await equip(0); } finally { pressed = false; }
 }
 async function compareGuide() {
   if (status !== 'ready' || (comp && !comp.failed) || !guide?.items?.length) return; const n = compN; asked++; // someone is waiting for this one
@@ -208,7 +208,7 @@ const buildMoved = (a, b) => { if (a.mtimeMs && a.mtimeMs !== b.mtimeMs) setTime
 
 // ------------------------------------------------------------ copied item
 async function item(text, example = false) {
-  const n = ++requestId, t0 = Date.now();
+  const n = ++requestId, t0 = Date.now(); inHand = text; // copying the same one twice keeps the Alt+E already pressed
   if (status === 'empty') return display({ type: 'notice', title: T().errors.NO_BUILD }, 5);
   display({ type: 'calculating', title: T().calculating }, 60); measuring++;
   try {
@@ -293,7 +293,7 @@ function display(r, seconds) {
 }
 let hideAt = 0; function hideIn(ms) { clearTimeout(hideTimer); hideAt = Date.now() + ms; hideTimer = setTimeout(hide, ms); }
 function hide() { clearTimeout(hideTimer); showing = false; closeKey?.release(); if (overlay && !overlay.isDestroyed()) overlay.hide(); }
-function closePressed() { if (!showing || moving) return; if (measuring) requestId++; hide(); } // closed while measuring: that verdict doesn't come back
+function closePressed() { if (!showing || moving) return; if (measuring) { requestId++; inHand = null; } hide(); } // closed while measuring: that verdict doesn't come back
 ipcMain.on('height', (e, h) => {
   if (e.sender !== overlay?.webContents || !(h > 0 && h < 2000)) return;
   const a = screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).bounds;
