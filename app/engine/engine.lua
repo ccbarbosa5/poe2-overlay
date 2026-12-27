@@ -107,12 +107,12 @@ local function countSupports(g)
 	return n
 end
 
--- Measures the skills. want = nil: all; "minions": minions only; any other key: just that one.
-local function skills(want)
+-- Measures the skills. want = nil: all; "minions": minions only; any other key: just that one. only: every skill of this one group
+local function skills(want, only)
 	local list, seen, before = {}, {}, build.mainSocketGroup
 	for i, g in ipairs(build.skillsTab.socketGroupList) do
 		local gem = mainGem(g)
-		if gem and g.enabled and (weaponSet(g.slot) == "" or hasSet(weaponSet(g.slot))) then
+		if gem and g.enabled and (not only or g == only) and (weaponSet(g.slot) == "" or hasSet(weaponSet(g.slot))) then
 			for k, sk in ipairs(g.displaySkillList or {}) do
 				local ef = sk.activeEffect.grantedEffect
 				local isDefault = (gem.gemId or gem.gemData.id or ""):match("PlayerDefault") and true or nil
@@ -571,7 +571,7 @@ function OPS.gems(p)
 	end
 	return { names = names, mine = mine }
 end
--- One more gem on the character, measured and taken out: a support on a skill (in place of 'out'), or a whole skill with its supports
+-- One more gem on the character, measured and taken out: a support on a skill (in place of 'out'), or a whole skill with its supports. only: the skill with exactly these supports
 function OPS.tryGem(p)
 	local tab, byKey = build.skillsTab, byKeys()
 	local function gem(key)
@@ -585,18 +585,23 @@ function OPS.tryGem(p)
 	if p.group then
 		local new = {}
 		for _, k in ipairs(type(p.add) == "table" and p.add or { p.add }) do new[#new + 1] = gem(k) end
-		if not g or #new == 0 then return { failed = true } end
+		if not g or (#new == 0 and not p.only) or (p.only and #new < #p.add) then return { failed = true } end
 		kept, g.gemList = g.gemList, {}
-		for _, x in ipairs(kept) do if not (p.out and x.gemData and gemKey(x.gemData.gameId) == p.out) then g.gemList[#g.gemList + 1] = x end end
+		if p.only then for _, x in ipairs(kept) do if not (x.gemData and x.gemData.grantedEffect.support) then g.gemList[#g.gemList + 1] = x end end
+		else for _, x in ipairs(kept) do if not (p.out and x.gemData and gemKey(x.gemData.gameId) == p.out) then g.gemList[#g.gemList + 1] = x end end end
 		for _, x in ipairs(new) do g.gemList[#g.gemList + 1] = x end
 	else
 		local new = gem(p.skill)
 		if not new or byKey[p.skill].name:match("Spectre") or byKey[p.skill].name:match("^Companion") then return { failed = true } end -- the guide doesn't say which monster
 		g = { label = "", enabled = true, gemList = { new }, mainActiveSkill = 1, mainActiveSkillCalcs = 1 }
-		for _, k in ipairs(p.supports or {}) do g.gemList[#g.gemList + 1] = gem(k) end
+		for _, k in ipairs(p.supports or {}) do local x = gem(k); if x then g.gemList[#g.gemList + 1] = x elseif p.only then return { failed = true } end end
 		table.insert(tab.socketGroupList, g)
 	end
-	local ok, d = pcall(function() tab:ProcessSocketGroup(g); frame(); return measure(LIVE.want) end)
+	local ok, d = pcall(function() tab:ProcessSocketGroup(g); frame()
+		local d = measure(not p.alone and LIVE.want or nil) -- alone: the rest of the damage isn't needed
+		if p.only then d.own = 0; for _, h in ipairs(skills(nil, g)) do d.own = math.max(d.own, h.dps) end end -- the damage of this skill alone
+		return d
+	end)
 	if kept then g.gemList = kept; tab:ProcessSocketGroup(g) else for i, x in ipairs(tab.socketGroupList) do if x == g then table.remove(tab.socketGroupList, i) break end end end -- not always the last one: an item may have added its own skill
 	frame(); countSpectres()
 	return ok and d or { failed = true }

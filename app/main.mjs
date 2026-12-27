@@ -8,7 +8,7 @@ import { evaluate, isItem } from './core/evaluate.mjs'; import { explain, hasRea
 import { OPTIONS, LEVELS, levelOf } from './core/details.mjs';
 import { readGuide } from './core/guide.mjs'; import { originOf, checksAlone, canCheck, changedPlaces, isDue } from './core/follow.mjs'; import { stored, put, remove, shortNames, MAX_GUIDES } from './core/guides.mjs';
 import { nameInGame } from './core/game.mjs';
-import { compare } from './core/compare.mjs'; import { advise } from './core/advice.mjs'; import { wantedDrops, makeFilter, download, saveFilter } from './core/filter.mjs'; import { cleanSettings, cleanRecent } from './core/settings.mjs'; import { gemOrder } from './core/gems.mjs'; import { stagesOf, planSkills, planTree } from './core/plan.mjs';
+import { compare } from './core/compare.mjs'; import { advise } from './core/advice.mjs'; import { wantedDrops, makeFilter, download, saveFilter, filterName } from './core/filter.mjs'; import { cleanSettings, cleanRecent } from './core/settings.mjs'; import { gemOrder, supportOrder } from './core/gems.mjs'; import { stagesOf, planSkills, planTree } from './core/plan.mjs';
 import { validShortcut, createShortcut, createNotifyKey, CLOSE_KEYS } from './core/shortcut.mjs';
 import { WIDTH, overlayCorner, positionOf } from './core/position.mjs';
 import { createUpdater } from './core/update.mjs';
@@ -43,7 +43,7 @@ const resources = app.isPackaged ? process.resourcesPath : path.join(HERE, '..',
 const engine = new Engine({ pob: path.join(resources, 'pob'), folder: app.isPackaged ? path.join(resources, 'engine') : path.join(HERE, 'engine'), koffi: require.resolve('koffi') });
 let queue = Promise.resolve();
 const enqueue = f => { const p = queue.then(f); queue = p.catch(() => {}); return p; };
-const state = () => ({ status, error, guideError, savedPage, moving, health, build, cfg, guide, guides: shortNames(guides.map(g => g.name)).map((name, i) => ({ id: guides[i].id, name })), guidesFull: guides.length >= MAX_GUIDES, guideCheck, guideAlone: checksAlone(guide?.source), recent, sample, comp, advice, gemsDone, filterLevel: filterLevel(), turn: compN, undo: !!undo, options: OPTIONS, level: levelOf(cfg.shown), levels: Object.keys(LEVELS), texts: forScreen(T()), update: updater?.state ?? null, version: app.getVersion(), startup: app.isPackaged && app.getLoginItemSettings(LOGIN).openAtLogin, packaged: app.isPackaged });
+const state = () => ({ status, error, guideError, savedPage, moving, health, build, cfg, guide, guides: shortNames(guides.map(g => g.name)).map((name, i) => ({ id: guides[i].id, name })), guidesFull: guides.length >= MAX_GUIDES, guideCheck, guideAlone: checksAlone(guide?.source), recent, sample, comp, advice, gemsDone, rankDone, filterLevel: filterLevel(), turn: compN, undo: !!undo, options: OPTIONS, level: levelOf(cfg.shown), levels: Object.keys(LEVELS), texts: forScreen(T()), update: updater?.state ?? null, version: app.getVersion(), startup: app.isPackaged && app.getLoginItemSettings(LOGIN).openAtLogin, packaged: app.isPackaged });
 const notify = () => { mainWindow?.webContents.send('state', state()); menu(); };
 
 const invalidate = () => { sample = comp = tree = null; compN++; }; // what was measured is no longer valid
@@ -131,16 +131,23 @@ async function findAdvice(key) {
 const drops = async () => { const g = guide; if (!g || status !== 'ready') return null; const name = i => String(i.name).split(',')[0].trim(); const { bases } = await enqueue(() => engine.request('bases', { items: g.items.map(i => ({ name: name(i), base: i.base ?? undefined, unique: !!i.unique })) })), { items: worn } = await enqueue(() => engine.request('wornItems')); return wantedDrops(g.items, worn, bases); };
 const filterLevel = () => cfg.filterLevel ?? (build?.level >= 65 ? 2 : 1), filterFolder = () => process.env.POE2_OVERLAY_FILTERS ?? path.join(app.getPath('documents'), 'My Games', 'Path of Exile 2');
 async function createFilter() {
-  try { const d = await drops(); if (!d) return { error: T().errors.NO_BUILD }; const { text, version } = makeFilter(await download(filterLevel()), d), name = saveFilter(filterFolder(), text); cfg.filterMade = { name, version, level: filterLevel(), when: Date.now() }; saveCfg(); log.add('filter', { version, level: filterLevel(), uniques: d.uniques.length, bases: d.rares.length }); notify(); return { name }; }
+  try { const d = await drops(); if (!d) return { error: T().errors.NO_BUILD }; const level = filterLevel(), title = filterName(build, level), { text, version } = makeFilter(await download(level), d), name = saveFilter(filterFolder(), text, title); cfg.filterMade = { name, version, level, when: Date.now() }; saveCfg(); log.add('filter', { version, level, uniques: d.uniques.length, bases: d.rares.length }); notify(); return { name }; }
   catch (e) { log.add('ERROR filter', e); return { error: message(e) }; }
 }
 // Which missing gem comes first: asked by the Skills screen, one gem at a time, so a copied item never waits for it
-let orderN = 0, gemsDone = null;
+let orderN = 0, gemsDone = null, rankN = 0, rankDone = null, ranking = 0;
 async function order(skills) {
   if (status !== 'ready' || !Array.isArray(skills)) return null; gemsDone = null; asked++; const n = ++orderN, b = build, current = () => n === orderN && b === build && status === 'ready';
   try {
-    return await gemOrder(async (op, d) => { while (measuring || explaining) await new Promise(r => setTimeout(r, 100)); return enqueue(() => { if (!current()) throw new Error('STOPPED'); return engine.request(op, d); }); }, b, skills, (done, total) => { if (!current()) return false; gemsDone = { done, total }; notify(); });
+    return await gemOrder(async (op, d) => { while (measuring || explaining || ranking) await new Promise(r => setTimeout(r, 100)); return enqueue(() => { if (!current()) throw new Error('STOPPED'); return engine.request(op, d); }); }, b, skills, (done, total) => { if (!current()) return false; gemsDone = { done, total }; notify(); });
   } catch (e) { if (e.message === 'STOPPED') return null; log.add('ERROR gems', e); if (/^ENGINE/.test(e.message)) await enqueue(() => engine.request('load', { xml: fs.readFileSync(data('character.xml'), 'utf8'), scenario: cfg.scenario, mainSkill: cfg.mainSkill, spectre: cfg.spectre })).catch(() => {}); return { failed: true }; } finally { asked--; }
+}
+// Which support goes first in one skill: asked when the user opens it, and goes before the order of all the gems
+async function rank(skill) {
+  if (status !== 'ready' || !Array.isArray(skill?.supports) || !Array.isArray(skill.extra)) return null; rankDone = null; asked++; ranking++; const n = ++rankN, b = build, current = () => n === rankN && b === build && status === 'ready';
+  try {
+    return await supportOrder(async (op, d) => { while (measuring || explaining) await new Promise(r => setTimeout(r, 100)); return enqueue(() => { if (!current()) throw new Error('STOPPED'); return engine.request(op, d); }); }, b, skill, (done, total) => { if (!current()) return false; rankDone = { done, total }; notify(); });
+  } catch (e) { if (e.message === 'STOPPED') return null; log.add('ERROR supports', e); return { failed: true }; } finally { asked--; ranking--; }
 }
 // The guide's skills and passive tree beside the character's
 async function follow() {
@@ -371,7 +378,7 @@ const REQUESTS = {
   wait: v => { waiting = v === true; }, report, issue: () => shell.openExternal('https://github.com/ccbarbosa5/poe2-overlay/issues/new?template=problem.yml'),
   clearErrors: () => { error = guideError = savedPage = null; notify(); },
   ninja: () => shell.openExternal('https://poe.ninja/account'), page: () => cfg.page && shell.openExternal(cfg.page), move: v => move(v === true),
-  example: () => item(EXAMPLE, true), preview: prepareSample, forget, compare: compareGuide, follow, order, drops, createFilter, advise: () => advice?.failed && adviseSoon(), equip: i => Number.isInteger(i) ? equip(i) : null, unequip,
+  example: () => item(EXAMPLE, true), preview: prepareSample, forget, compare: compareGuide, follow, order, rank, drops, createFilter, advise: () => advice?.failed && adviseSoon(), equip: i => Number.isInteger(i) ? equip(i) : null, unequip,
   level: n => Object.hasOwn(LEVELS, n) ? setOption('shown', LEVELS[n]) : null,
   showAgain: i => { const r = recent[i]; if (r) display({ ...r, hotkey: i === 0 ? hotkeyFor(r) : null }, cfg.seconds); },
   guide: (t, replacing) => typeof t === 'string' && t.length < 5e6 ? setGuides([[() => t, originOf(t)]], replacing === true) : null, useGuide,

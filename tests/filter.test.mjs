@@ -1,5 +1,5 @@
 import { test } from 'node:test'; import assert from 'node:assert/strict'; import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path';
-import { wantedDrops, makeFilter, saveFilter, download, LEVEL_FILES } from '../app/core/filter.mjs';
+import { wantedDrops, makeFilter, saveFilter, filterName, download, LEVEL_FILES } from '../app/core/filter.mjs';
 const SOURCE = `# NeverSink's Indepth Loot Filter\r\n# VERSION:  1.0.3b\r\n\r\n${'Show\r\n\tClass == "Rings"\r\n\r\n'.repeat(60)}Hide\r\n\tRarity Normal\r\n`;
 test('highlights only what the guide has and the player lacks', () => {
   const items = [{ name: 'Headhunter', unique: true, place: 'Belt' }, { name: 'Bones of Ullr', unique: true, place: 'Boots' }, { name: 'Dusk Band, Ruby Ring', place: 'Ring 1' }, { name: 'Dire Crown, Twilight Tiara', place: 'Helmet' }, { name: 'Pain Shell, Vile Robe', place: 'Body Armour' }, { name: 'Odd', place: 'Gloves' }];
@@ -13,8 +13,8 @@ test('the original filter is kept whole, with the highlights before its first ru
   for (const bad of ['', '<html>', 'Show\n']) assert.throws(() => makeFilter(bad, { uniques: [], rares: [] }), /FILTER_BAD/);
 });
 test('a filter the player made is never replaced', () => {
-  const f = fs.mkdtempSync(path.join(os.tmpdir(), 'poe2filter')), { text } = makeFilter(SOURCE, { uniques: [], rares: [] }); assert.equal(saveFilter(f, text), 'PoE2 Overlay'); assert.equal(saveFilter(f, text), 'PoE2 Overlay');
-  fs.writeFileSync(path.join(f, 'PoE2 Overlay.filter'), 'mine'); assert.equal(saveFilter(f, text), 'PoE2 Overlay 2'); assert.equal(fs.readFileSync(path.join(f, 'PoE2 Overlay.filter'), 'utf8'), 'mine'); assert.deepEqual(fs.readdirSync(f).sort(), ['PoE2 Overlay 2.filter', 'PoE2 Overlay.filter']);
+  const f = fs.mkdtempSync(path.join(os.tmpdir(), 'poe2filter')), { text } = makeFilter(SOURCE, { uniques: [], rares: [] }); assert.equal(saveFilter(f, text, 'Infernalist 3'), 'Infernalist 3'); assert.equal(saveFilter(f, text, 'Infernalist 3'), 'Infernalist 3');
+  fs.writeFileSync(path.join(f, 'Infernalist 3.filter'), 'mine'); assert.equal(saveFilter(f, text, 'Infernalist 3'), 'Infernalist 3 (2)'); assert.equal(fs.readFileSync(path.join(f, 'Infernalist 3.filter'), 'utf8'), 'mine'); assert.deepEqual(fs.readdirSync(f).sort(), ['Infernalist 3 (2).filter', 'Infernalist 3.filter']);
   assert.throws(() => saveFilter(path.join(f, 'nowhere'), text), /FILTER_FOLDER/); fs.rmSync(f, { recursive: true });
 });
 test('download asks for the chosen level and explains problems', async () => {
@@ -31,4 +31,7 @@ test('an item copied with the game in another language is noticed and explained'
 test('life leech in Portuguese is understood on rings and on weapons', async () => {
   const { translate } = await import('../app/translation/pt.mjs'), item = (c, b) => translate(`Classe do Item: ${c}\nRaridade: Raro\nX\n${b}\n--------\nNível do Item: 80\n--------\n6,77% do dano de ataques físicos é roubado como vida`);
   const ring = item('Anéis', 'Anel de Rubi'), bow = item('Arcos', 'Arco Rústico'); assert.match(ring.text, /Leech 6\.77% of Physical Attack Damage as Life/); assert.deepEqual(ring.warnings, []); assert.match(bow.text, /Leeches 6\.77% of Physical Damage as Life/); assert.deepEqual(bow.warnings, []);
+});
+test('the filter is named after the build and how much it hides', () => {
+  assert.equal(filterName({ ascendancy: 'Infernalist', className: 'Witch' }, 3), 'Infernalist 3'); assert.equal(filterName({ ascendancy: 'None', className: 'Monk' }, 0), 'Monk 0'); assert.equal(filterName({ className: 'a/b:c' }, 1), 'abc 1'); assert.equal(filterName(null, 2), 'PoE2 Overlay 2');
 });

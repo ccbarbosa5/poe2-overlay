@@ -2,7 +2,8 @@
 import fs from 'node:fs'; import path from 'node:path'; import { Failure } from './import.mjs';
 export const LEVEL_FILES = ['0-SOFT', '1-REGULAR', '2-SEMI-STRICT', '3-STRICT', '4-VERY-STRICT', '5-UBER-STRICT', '6-UBER-PLUS-STRICT'];
 const REPO = 'https://raw.githubusercontent.com/NeverSinkDev/NeverSink-Filter-for-PoE2/HEAD/', MARK = '# PoE2 Overlay filter';
-export const FILTER_NAME = 'PoE2 Overlay';
+// Short on purpose: the list in the game cuts long names. "Infernalist 3" is the build and how much it hides
+export const filterName = (build, level) => `${String((build?.ascendancy && build.ascendancy !== 'None' ? build.ascendancy : build?.className) ?? '').replace(/[^\p{L}\p{N} ]/gu, '').trim().slice(0, 24) || 'PoE2 Overlay'} ${level}`;
 const title = n => String(n ?? '').split(',')[0].trim();
 
 // What to highlight: guide uniques the player doesn't wear, and the bases of the guide’s rares the player doesn’t wear
@@ -30,10 +31,10 @@ export async function download(level, get = fetch) {
   if (!r.ok) throw new Failure('SITE_REFUSED'); return r.text();
 }
 // Only ever replaces a file this app made
-export function saveFilter(folder, text) {
+export function saveFilter(folder, text, title) {
   if (!fs.existsSync(folder)) throw new Failure('FILTER_FOLDER');
   for (let n = 1; n < 10; n++) {
-    const name = FILTER_NAME + (n > 1 ? ` ${n}` : ''), file = path.join(folder, name + '.filter');
+    const name = title + (n > 1 ? ` (${n})` : ''), file = path.join(folder, name + '.filter');
     if (fs.existsSync(file) && !fs.readFileSync(file, 'utf8').startsWith(MARK)) continue;
     fs.writeFileSync(file + '.tmp', text); fs.renameSync(file + '.tmp', file); return name;
   }
