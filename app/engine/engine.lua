@@ -31,6 +31,17 @@ local function complete(xml)
 		return "<AttributeOverride" .. a .. close .. ">"
 	end))
 end
+-- The Spectre gems in use, in the order of the build. Each one can be a different monster
+local FIXED = setmetatable({}, { __mode = "k" }) -- how many the player said are active, by gem
+local OWNED = setmetatable({}, { __mode = "k" }) -- the monster that came with the build, by gem
+local function spectreGems()
+	local r = {}
+	for _, g in ipairs(build.skillsTab.socketGroupList) do
+		local gem = mainGem(g)
+		if gem and g.enabled and isSpectre(gem) then r[#r + 1] = gem end
+	end
+	return r
+end
 local function load(p)
 	-- A build from a game version newer than this engine would load as another class with no damage
 	local target = p.xml:match('<Build [^>]-targetVersion="([^"]*)"')
@@ -42,12 +53,15 @@ local function load(p)
 		error("PoB2: " .. m)
 	end
 	build = __mainObject__.main.modes["BUILD"]
-	for _, g in ipairs(build.skillsTab.socketGroupList) do
-		for _, gem in ipairs(g.gemList) do
-			if p.spectre and data.minions[p.spectre] and isSpectre(gem) then
-				if not isValueInArray(build.spectreList, p.spectre) then table.insert(build.spectreList, p.spectre) end
-				gem.skillMinion, gem.skillMinionCalcs = p.spectre, p.spectre
+	for i, gem in ipairs(spectreGems()) do
+		local c, own = p.spectres and p.spectres[i], untyped(gem) and "" or gem.skillMinion
+		OWNED[gem] = own
+		if c and (not c.was or c.was == own) then -- a choice made for another monster doesn't count any more
+			if c.id and data.minions[c.id] then
+				if not isValueInArray(build.spectreList, c.id) then table.insert(build.spectreList, c.id) end
+				gem.skillMinion, gem.skillMinionCalcs = c.id, c.id
 			end
+			FIXED[gem] = c.count
 		end
 	end
 	build.configTab.input.enemyIsBoss = SCENARIOS[p.scenario or "boss"] or SCENARIOS.boss
@@ -67,18 +81,18 @@ local STATS = { "Life", "EnergyShield", "Mana", "Spirit", "SpiritUnreserved", "A
 local SPECTRES = {} -- name, how many are active, and the Spirit each one takes
 local function countSpectres()
 	SPECTRES = {}
-	for _, g in ipairs(build.skillsTab.socketGroupList) do
-		local gem = mainGem(g)
-		if gem and g.enabled and isSpectre(gem) and not untyped(gem) then
-			gem.count = 1; recalc()
-			local o = build.calcsTab.mainOutput
-			local r1, free = o.SpiritReserved or 0, o.SpiritUnreserved or 0
-			gem.count = 2; recalc()
-			local cost, n = (build.calcsTab.mainOutput.SpiritReserved or 0) - r1, 1
-			if cost > 0 then n = math.max(1, 1 + math.floor(free / cost)) end
+	local gems = spectreGems()
+	for _, gem in ipairs(gems) do gem.count = FIXED[gem] or 1 end -- the ones the player set take their Spirit first
+	for _, gem in ipairs(gems) do
+		if not untyped(gem) then
+			recalc()
+			local n, free = gem.count, build.calcsTab.mainOutput.SpiritUnreserved or 0
+			gem.count = n + 1; recalc()
+			local cost = free - (build.calcsTab.mainOutput.SpiritUnreserved or 0)
+			if not FIXED[gem] and cost > 0 then n = math.max(1, 1 + math.floor(free / cost)) end
 			gem.count = n; recalc()
-			while n > 1 and build.calcsTab.mainOutput.SpiritUnreserved < 0 do n = n - 1; gem.count = n; recalc() end
-			SPECTRES[#SPECTRES + 1] = { name = clean(data.minions[gem.skillMinion].name), count = n, cost = cost }
+			while not FIXED[gem] and n > 1 and build.calcsTab.mainOutput.SpiritUnreserved < 0 do n = n - 1; gem.count = n; recalc() end
+			SPECTRES[#SPECTRES + 1] = { name = clean(data.minions[gem.skillMinion].name), count = n, cost = cost, fixed = FIXED[gem] and true or nil }
 		end
 	end
 end
@@ -109,14 +123,15 @@ end
 
 -- Measures the skills. want = nil: all; "minions": minions only; any other key: just that one. only: every skill of this one group
 local function skills(want, only)
-	local list, seen, before = {}, {}, build.mainSocketGroup
+	local list, seen, before, nth = {}, {}, build.mainSocketGroup, 0
 	for i, g in ipairs(build.skillsTab.socketGroupList) do
 		local gem = mainGem(g)
+		if gem and g.enabled and isSpectre(gem) then nth = nth + 1 end -- two Spectre gems are two skills
 		if gem and g.enabled and (not only or g == only) and (weaponSet(g.slot) == "" or hasSet(weaponSet(g.slot))) then
 			for k, sk in ipairs(g.displaySkillList or {}) do
 				local ef = sk.activeEffect.grantedEffect
 				local isDefault = (gem.gemId or gem.gemData.id or ""):match("PlayerDefault") and true or nil
-				local key = clean(gem.gemData.name) .. "|" .. ef.id
+				local key = clean(gem.gemData.name) .. "|" .. ef.id .. (nth > 1 and isSpectre(gem) and "|" .. nth or "")
 				if (sk.minion and ef.name ~= "Command" and (not want or want == "minions" or want == key)) or (not sk.minion and (not want or want == key)) then
 					local prev = g.mainActiveSkill
 					build.mainSocketGroup, g.mainActiveSkill = i, k
@@ -286,11 +301,13 @@ function OPS.load(p)
 	if #each > 1 then table.sort(each, function(a, b) return a.dps > b.dps end); for _, h in ipairs(each) do options[#options + 1] = h end end
 	for _, h in ipairs(options) do if h.key == p.mainSkill then best = h end end
 	best = best or own or auto or options[1]
-	local spectreName
-	for _, g in ipairs(build.skillsTab.socketGroupList) do
-		local gem = mainGem(g)
-		if gem and g.enabled and isSpectre(gem) then spectreName = { defined = not untyped(gem), name = not untyped(gem) and data.minions[gem.skillMinion].name or nil } end
+	local gems, names, defined = {}, {}, true
+	for i, gem in ipairs(spectreGems()) do
+		local name = not untyped(gem) and clean(data.minions[gem.skillMinion].name) or nil
+		gems[i] = { name = name, own = OWNED[gem], id = name and gem.skillMinion, count = name and gem.count, fixed = FIXED[gem] and true or false }
+		if name then names[#names + 1] = name else defined = false end
 	end
+	local spectreName = #gems > 0 and { defined = defined, name = names[1] and table.concat(names, ", ") or nil, gems = gems } or nil
 	local equippedCount = 0
 	for _, slot in ipairs(build.itemsTab.orderedSlots) do if slot.selItemId and slot.selItemId ~= 0 and not slot.nodeId then equippedCount = equippedCount + 1 end end
 	LIVE = { p = p, want = best and best.key, before = measure(best and best.key) }
@@ -566,7 +583,7 @@ function OPS.gems(p)
 		if gem and g.enabled and gem.gemData.gameId then
 			local s = {}
 			for _, x in ipairs(g.gemList) do if x.gemData and x.gemData.grantedEffect.support then s[#s + 1] = { id = gemKey(x.gemData.gameId), name = gemName(x.gemData) } end end
-			mine[#mine + 1] = { id = gemKey(gem.gemData.gameId), name = gemName(gem.gemData), level = gem.level, group = i, supports = s, granted = g.source and true or nil }
+			mine[#mine + 1] = { id = gemKey(gem.gemData.gameId), name = gemName(gem.gemData), level = gem.level, monster = isSpectre(gem) and not untyped(gem) and clean(data.minions[gem.skillMinion].name) or nil, group = i, supports = s, granted = g.source and true or nil }
 		end
 	end
 	return { names = names, mine = mine }
@@ -618,6 +635,22 @@ function OPS.bases(p) -- the base type of each item of the guide, only if the ga
 		r[i] = base or false
 	end
 	return { bases = r }
+end
+-- What the player can add to the loot filter: bases that drop as rares, and uniques with the base they have today
+local NO_DROP = { ["One Hand Axe"] = true, ["Two Hand Axe"] = true, Claw = true, Flail = true, Flask = true, Charm = true, ["Fishing Rod"] = true, ["Prospero's Coin"] = true, ["Transcendent Limb"] = true }
+function OPS.dropList()
+	local bases, uniques, seen = {}, {}, {}
+	local function known(b) local l = data.itemBasesByName[b]; return l and l[1] and not l[1].hidden and l[1] end
+	for name, l in pairs(data.itemBasesByName) do
+		if known(name) and not NO_DROP[l[1].type] and not name:match("^Runeforged ") and not name:match('[%("]') then bases[#bases + 1] = { base = name } end
+	end
+	for _, l in pairs(data.uniques) do for _, raw in pairs(l) do
+		local name, base = type(raw) == "string" and raw:match("^%s*([^\r\n]+)"), nil
+		if name then for line in raw:gmatch("[^\r\n]+") do line = line:gsub("^%b{}", ""):gsub("^%b{}", ""); if line ~= name and known(line) then base = line end end end -- old versions come first
+		if base and not seen[name .. base] then seen[name .. base] = true; uniques[#uniques + 1] = { name = name, base = base } end
+	end end
+	table.sort(bases, function(a, b) return a.base < b.base end); table.sort(uniques, function(a, b) return a.name .. a.base < b.name .. b.base end)
+	return { bases = bases, uniques = uniques }
 end
 function OPS.unique(p) -- text of a unique item by name, with average values
 	for _, list in pairs(data.uniques) do

@@ -20,7 +20,7 @@ const tenth = v => Math.round(v * 10) / 10;
 export async function advise(request, build, onProgress = () => true) {
   const { dps, stats: s } = build, goals = [], fix = { resists: [], lacking: build.lacking ?? [] };
   for (const k of RESISTS) if (s[k + 'Resist'] < 75) fix.resists.push({ name: k, have: Math.floor(s[k + 'Resist']), need: Math.ceil(75 - s[k + 'Resist']), line: `+${Math.ceil(75 - s[k + 'Resist'])}% to ${k} Resistance` });
-  if (s.SpiritUnreserved >= 0) for (const x of build.spectres ?? []) if (x.cost > 0) goals.push({ name: x.name, count: x.count, line: `+${Math.max(1, Math.ceil(x.cost - s.SpiritUnreserved))} to Spirit` }); // exactly what is missing for one more
+  if (s.SpiritUnreserved >= 0) for (const [at, x] of (build.spectres ?? []).entries()) if (x.cost > 0 && !x.fixed) goals.push({ at, name: x.name, count: x.count, line: `+${Math.max(1, Math.ceil(x.cost - s.SpiritUnreserved))} to Spirit` }); // exactly what is missing for one more
   const got = new Map(), all = DAMAGE.length + 1; let step = 0;
   const measure = async lines => { for (let i = 0; i < lines.length; i++) { if (onProgress(step, all) === false) return false; const part = [lines[i]], { results } = await request('try', { lines: part }); part.forEach((l, n) => { const x = results[n]; if (x?.ehp != null) got.set(l, { line: l, damage: dps > 0 ? tenth((x.dps / dps - 1) * 100) : 0, survival: tenth((x.ehp / s.TotalEHP - 1) * 100), more: (x.spectres ?? []).map(y => y.count) }); }); } return true; };
   if (!await measure([...goals.map(g => g.line), ...fix.resists.map(r => r.line), ...SURVIVAL])) return null;
@@ -29,7 +29,7 @@ export async function advise(request, build, onProgress = () => true) {
     if (x?.dps != null && Math.abs(x.dps / dps - 1) < .005) { if (onProgress(step, all) === false) return null; continue; }
     if (!await measure(g)) return null;
   }
-  const goal = goals.map((g, i) => ({ ...g, ...got.get(g.line) })).filter((g, i) => (g.more?.[i] ?? 0) > g.count && g.damage > 0), rest = [...got.values()].filter(x => !goals.some(g => g.line === x.line));
+  const goal = goals.map((g, i) => ({ ...g, ...got.get(g.line) })).filter(g => (g.more?.[g.at] ?? 0) > g.count && g.damage > 0), rest = [...got.values()].filter(x => !goals.some(g => g.line === x.line));
   const best = (k, n) => rest.filter(x => x[k] >= .5).sort((a, b) => b[k] - a[k]).filter((x, i, l) => l.findIndex(y => template(y.line) === template(x.line)) === i).slice(0, n).map(({ line, damage, survival }) => ({ line, damage, survival }));
   for (const r of fix.resists) r.survival = got.get(r.line)?.survival ?? 0;
   return { fix, goals: goal.map(({ name, line, damage }) => ({ name, line, damage })), damage: best('damage', 6), survival: best('survival', 5) };

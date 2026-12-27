@@ -16,6 +16,20 @@ export function wantedDrops(items, worn, bases) { // bases: the game's base for 
   });
   return r;
 }
+// The guide's items are highlighted unless the player turned them off, and the player can add others. pick: { off: [keys], add: [{ name?, base }] }
+export const dropKey = x => x.name ? `${x.name}|${x.base}` : x.base;
+export const NO_PICK = { off: [], add: [] };
+export function applyPick(drops, pick = NO_PICK) {
+  const on = l => l.filter(x => !pick.off.includes(dropKey(x))), more = (l, own) => [...on(l), ...own.filter(x => !l.some(y => dropKey(y) === dropKey(x)))];
+  return { uniques: more(drops.uniques, pick.add.filter(x => x.name)), rares: more(drops.rares, pick.add.filter(x => !x.name)) };
+}
+// One press: a guide item goes off or on, and any other item is added or taken away
+export function changePick(pick = NO_PICK, { name, base, guide }) {
+  const x = name ? { name, base } : { base }, k = dropKey(x), flip = (l, has, v) => has ? l.filter(y => (y.base ? dropKey(y) : y) !== k) : [...l, v];
+  return guide ? { ...pick, off: flip(pick.off, pick.off.includes(k), k).sort() } : { ...pick, add: flip(pick.add, pick.add.some(y => dropKey(y) === k), x) };
+}
+export const validPick = v => !!v && Array.isArray(v.off) && Array.isArray(v.add) && v.off.length <= 200 && v.add.length <= 100 && v.off.every(x => typeof x === 'string' && x.length < 200) && v.add.every(x => validDrop(x));
+export const validDrop = x => !!x && [x.base, x.name ?? 'x'].every(s => typeof s === 'string' && s.length > 0 && s.length < 100 && !/["(\r\n]/.test(s));
 // NeverSink's own color styles, only the ones with the same rules as the default
 export { STYLES } from './filter-looks.mjs';
 // Colors for the guide's items. The names are the ones the game has for the light beam and the map icon. [background of a unique, background of a base, border of a base]

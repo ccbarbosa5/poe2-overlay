@@ -112,3 +112,12 @@
 ## New in 0.16.0
 - The number on each support is its slot in the gem (`slotsOf` in `core/plan.mjs`). Supports in use keep the first slots, so nobody takes one out to follow the list. A missing one takes the place of a support the guide doesn't use, or says which slot to wait for. Among the missing ones the order is the guide's.
 - The color style says that it changes the whole filter, and that the filter has to be created and reloaded.
+
+## New in 0.17.0
+- Builds with more than one Spectre gem: each gem has its own monster and how many are active, on the Character screen. Before, choosing a monster changed every Spectre gem, and only the last one was shown.
+- The count starts as an estimate (what fits in the free Spirit), because the imported build doesn't say it. A count the player sets is used as it is, and the app says when it needs more Spirit than the character has. The estimate for a second gem uses what the first one leaves.
+- A choice is stored with the monster the gem came with (`was`), so it stops counting when the build comes with another monster. The single choice of older versions goes to the first gem.
+- Two gems with the same monster add up in the warnings about minions lost or won.
+- Loot filter: the guide's items are highlighted by default. The player can turn any of them off and add other bases and uniques with a search. Off only removes the extra highlight: NeverSink's own rule decides the rest. Each guide keeps its own choices (`filterPicks`).
+- The list to add from comes from the engine's game data, without what never drops as a rare (flasks, charms, "Runeforged" bases) and weapon types the game doesn't have yet.
+- Guide skills say which monster each Spectre is. A `.build` file has no field for it, but the poe-vault link inside the file carries the whole build (Brotli, base64), so the app reads it from there without going online, and only when the skills in the link are exactly the ones in the file. PoB builds say it in the gem's name. When the guide doesn't say it, the screen says so.

@@ -1,5 +1,5 @@
 import { test } from 'node:test'; import assert from 'node:assert/strict'; import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path';
-import { wantedDrops, makeFilter, saveFilter, filterName, download, newest, followed, paint, STYLES, COLORS, LEVEL_FILES } from '../app/core/filter.mjs';
+import { applyPick, changePick, validPick, wantedDrops, makeFilter, saveFilter, filterName, download, newest, followed, paint, STYLES, COLORS, LEVEL_FILES } from '../app/core/filter.mjs';
 const SOURCE = `# NeverSink's Indepth Loot Filter\r\n# VERSION:  1.0.3b\r\n\r\n${'Show\r\n\tClass == "Rings"\r\n\r\n'.repeat(60)}Hide\r\n\tRarity Normal\r\n`;
 test('highlights only what the guide has and the player lacks', () => {
   const items = [{ name: 'Headhunter', unique: true, place: 'Belt' }, { name: 'Bones of Ullr', unique: true, place: 'Boots' }, { name: 'Dusk Band, Ruby Ring', place: 'Ring 1' }, { name: 'Dire Crown, Twilight Tiara', place: 'Helmet' }, { name: 'Pain Shell, Vile Robe', place: 'Body Armour' }, { name: 'Odd', place: 'Gloves' }];
@@ -54,4 +54,10 @@ test('the guide items get the chosen color, and an unknown one falls back', () =
 test('the legend explains every color, in both languages and in every style', async () => {
   const { TEXTS } = await import('../app/core/texts.mjs'), find = o => o && typeof o === 'object' ? o.legend ? [o] : Object.values(o).flatMap(find) : [];
   for (const l of Object.keys(TEXTS)) { const [u] = find(TEXTS[l]), keys = u.legend.flatMap(g => Object.keys(g.items)); for (const s of Object.values(STYLES)) { assert.deepEqual([...keys].sort(), Object.keys(s).sort()); for (const k of Object.keys(u.filterSamples)) assert.ok(s[k], k); } }
+});
+test('the guide items are the default, and the player adds others or turns some off', () => {
+  const guide = { uniques: [{ name: 'Headhunter', base: 'Heavy Belt' }], rares: [{ base: 'Vile Robe' }, { base: 'Plate Belt' }] }, plate = { base: 'Plate Belt', guide: true }, ring = { base: 'Ruby Ring' }, off = changePick(undefined, plate), both = changePick(changePick(off, ring), { name: 'Mageblood', base: 'Utility Belt' });
+  assert.deepEqual(applyPick(guide), guide); assert.deepEqual(applyPick(guide, off).rares, [{ base: 'Vile Robe' }]); assert.deepEqual(applyPick(guide, both), { uniques: [...guide.uniques, { name: 'Mageblood', base: 'Utility Belt' }], rares: [{ base: 'Vile Robe' }, ring] });
+  assert.deepEqual(changePick(off, plate), { off: [], add: [] }); assert.deepEqual(changePick(changePick(undefined, ring), ring), { off: [], add: [] }); assert.deepEqual(applyPick(guide, changePick(undefined, { base: 'Vile Robe' })).rares, guide.rares);
+  assert.ok(validPick(both)); for (const bad of [null, {}, { off: [], add: [{ base: 'a"b' }] }, { off: [5], add: [] }, { off: [], add: [{}] }]) assert.ok(!validPick(bad));
 });

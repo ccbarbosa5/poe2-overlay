@@ -1,12 +1,14 @@
 // What a swap changes besides damage and survival: minions, Spirit, charges, projectiles, area... Only what the player would notice.
-const count = l => { const m = new Map(); for (const x of l ?? []) m.set(x.name, Math.max(m.get(x.name) ?? 0, x.count ?? 0)); return m; };
+const count = l => { const m = new Map(); for (const x of l ?? []) m.set(x.name, (m.get(x.name) ?? 0) + (x.count ?? 0)); return m; };
+// The minions measured and the spectres can be the same ones: the larger count is the real one
+const most = d => { const a = count(d.minions), b = count(d.spectres); for (const [k, n] of b) a.set(k, Math.max(a.get(k) ?? 0, n)); return a; };
 const CHARGES = ['PowerChargesMax', 'FrenzyChargesMax', 'EnduranceChargesMax'];
 
 // stops: something the player uses would no longer work. lost and won: the rest
 export function effects(before, after, T) {
   const F = T.fx, stops = [], lost = [], won = [], a = before.stats, b = after.stats, both = (n, down, up) => { if (n <= -1) lost.push(down(-n)); else if (n >= 1) won.push(up(n)); };
   // Minions: spectres always, the others when they are what the app measures
-  const m0 = count([...(before.minions ?? []), ...(before.spectres ?? [])]), m1 = count([...(after.minions ?? []), ...(after.spectres ?? [])]);
+  const m0 = most(before), m1 = most(after);
   for (const [name, n] of m0) both(Math.round((m1.get(name) ?? 0) - n), x => F.fewer(x, name), x => F.more(x, name));
   // Spirit: a build stored by an old PoB2 comes without the quest rewards, and then nothing can be said about it
   const free = b.SpiritUnreserved, l = (after.spirit ?? []).filter(x => x.cost > 0);

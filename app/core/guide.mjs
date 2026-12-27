@@ -1,4 +1,5 @@
 // Guide build: where the user wants to get. Only used to point out when an item appears in it; never part of the math.
+import { brotliDecompressSync } from 'node:zlib';
 import { Failure, importBuild } from './import.mjs';
 
 const SLOTS = { Helm: 'Helmet', BodyArmour: 'Body Armour', Gloves: 'Gloves', Boots: 'Boots', Amulet: 'Amulet', Ring: 'Ring', Belt: 'Belt', Weapon: 'Weapon', Offhand: 'Weapon' };
@@ -14,6 +15,19 @@ const label = l => l.replace(/\([\d.,–-]+\)/g, '').replace(/^[+-]?\d+(?:\.\d+)
 // Skills and passive points. A guide may give each one a range of levels: "from 15 to 29, use this"
 const LAST = 100, range = x => { const [a, b] = Array.isArray(x?.level_interval) ? x.level_interval : []; return { from: +a > 1 ? +a : 1, to: +b > 0 ? +b : LAST }; };
 const gemId = s => String(s ?? '').split('/').pop().slice(0, 80), objects = l => (Array.isArray(l) ? l : []).map(x => typeof x === 'string' ? { id: x } : x).filter(x => x && typeof x === 'object' && x.id != null);
+// Which monster each Spectre is: the .build format has no place for it, but poe-vault's link inside the file carries the whole build, compressed. Nothing is downloaded.
+const SUMMONS = /Spectre|Beast|Companion/, setup = l => l.map(s => [s.id, ...s.supports.map(x => x.id).sort()].join()).join(';');
+function withMonsters(skills, link) {
+  const code = SUMMONS.test(skills.map(s => s.id).join()) && typeof link === 'string' && link.match(/^https:\/\/(?:www\.)?poe-vault\.com\/[^\s#]*[?&]hash=([^&#\s]+)/)?.[1]; if (!code) return skills;
+  try {
+    const { vs } = JSON.parse(brotliDecompressSync(Buffer.from(decodeURIComponent(code), 'base64'), { maxOutputLength: 4e6 })), want = setup(skills);
+    for (const v of vs) { // the link has every variation of the build: only the one with exactly these skills counts
+      const stages = v.s.map(s => s.slots.filter(l => Array.isArray(l) && l[0]).map(l => ({ id: gemId(l[0].id ?? l[0]), name: brief(l[0].name, 60), supports: l.slice(1).filter(Boolean).slice(0, 8).map(x => ({ id: gemId(x.id ?? x) })) })));
+      for (const l of [stages.flat(), ...stages]) if (setup(l) === want) return skills.map((s, i) => SUMMONS.test(s.id) && l[i].name ? { ...s, monster: l[i].name } : s);
+    }
+  } catch {} // the guide works without it
+  return skills;
+}
 function skillsOf(b) { return objects(b.skills).slice(0, 120).map(s => ({ id: gemId(s.id), ...range(s), supports: objects(s.support_skills).slice(0, 8).map(x => ({ id: gemId(x.id), ...range(x) })) })); }
 function passivesOf(b) { return objects(b.passives).slice(0, 400).map((p, i) => ({ id: String(p.id).slice(0, 80), ...range(p), order: +(String(p.additional_text ?? '').match(/\bStep #(\d+)/i)?.[1] ?? 1000 + i) })); }
 function fromBuild(t) {
@@ -32,7 +46,7 @@ function fromBuild(t) {
     const where = `Weapon ${hand}${SETS[set]}`, name = brief(text.replace(/<[^<>{}]+>\{|[{}]/g, '')); if (!name || items.some(i => i.place === where)) continue;
     items.push({ slot: 'Weapon', place: where, name, base: name.split(', ')[1] ?? null, unique: !name.includes(', '), listed: true, lines: [] });
   }
-  return { name: brief(b.name, 80) || 'Build', items, skills: skillsOf(b), passives: passivesOf(b) };
+  return { name: brief(b.name, 80) || 'Build', items, skills: withMonsters(skillsOf(b), b.link), passives: passivesOf(b) };
 }
 function fromXml(xml) {
   const at = (tag, k) => entities(tag.match(new RegExp(`\\b${k}="([^"]*)"`))?.[1] ?? ''), rawItems = new Map(), items = [];
@@ -47,8 +61,8 @@ function fromXml(xml) {
   const passives = (spec ? at(spec[0], 'nodes') : '').split(',').filter(x => /^\d+$/.test(x)).slice(0, 400).map((id, i) => ({ id, ...everyLevel, order: 1000 + i })); // the file doesn't say in which order
   const skillSets = [...xml.matchAll(/<SkillSet\b([^>]*)>([\s\S]*?)<\/SkillSet>/g)], skillSet = skillSets.find(j => at(j[1], 'id') === xml.match(/<Skills\b[^>]*activeSkillSet="(\d+)"/)?.[1]) ?? skillSets[0], skills = [];
   for (const [, tag, body] of (skillSet?.[2] ?? xml.match(/<Skills\b[^>]*>([\s\S]*?)<\/Skills>/)?.[1] ?? '').matchAll(/<Skill\b([^>]*[^/>])>([\s\S]*?)<\/Skill>/g)) {
-    const gems = [...body.matchAll(/<Gem\b[^>]*>/g)].map(([g]) => ({ id: gemId(at(g, 'gemId')), off: at(g, 'enabled') === 'false' })).filter(g => g.id && !g.off), isSupport = g => /^SupportGem/.test(g.id), main = gems.filter(g => !isSupport(g));
-    if (at(tag, 'enabled') !== 'false' && !(at(tag, 'source') && !gems.some(isSupport))) for (const g of main) skills.push({ id: g.id, ...everyLevel, supports: gems.filter(isSupport).slice(0, 8).map(x => ({ id: x.id, ...everyLevel })) });
+    const gems = [...body.matchAll(/<Gem\b[^>]*>/g)].map(([g]) => ({ id: gemId(at(g, 'gemId')), monster: brief(at(g, 'nameSpec')?.match(/^(?:Spectre|Companion): (?!\{)(.+)/)?.[1], 60), off: at(g, 'enabled') === 'false' })).filter(g => g.id && !g.off), isSupport = g => /^SupportGem/.test(g.id), main = gems.filter(g => !isSupport(g));
+    if (at(tag, 'enabled') !== 'false' && !(at(tag, 'source') && !gems.some(isSupport))) for (const g of main) skills.push({ id: g.id, ...(g.monster && { monster: g.monster }), ...everyLevel, supports: gems.filter(isSupport).slice(0, 8).map(x => ({ id: x.id, ...everyLevel })) });
   }
   const b = xml.match(/<Build\b[^>]*>/)?.[0] ?? '', asc = at(b, 'ascendClassName');
   return { name: asc && asc !== 'None' ? asc : at(b, 'className') || 'Build', items, skills: skills.slice(0, 120), passives };

@@ -105,3 +105,28 @@ test('the supports in use keep the first slots, and the missing ones wait for th
   assert.equal(show(slotsOf(s(['A', 'have'], ['B', 'have'], ['C', 'missing'], ['D', 'lower'], ['E', 'have']), [])), '1A 2B 3D 4E 5C');
   assert.equal(show(slotsOf(s(['A', 'have'], ['B', 'missing'], ['C', 'have'], ['D', 'missing']), [{ name: 'X' }])), '1A 2C 3BX 4D'); assert.equal(show(slotsOf(s(['A', 'missing'], ['B', 'missing']), [])), '1A 2B');
 });
+test('each Spectre gem has its own monster and count', async () => {
+  const H = 'Metadata/Monsters/PlagueBringer/PlagueBringer', G = 'Metadata/Monsters/VaalMonsters/Living/VaalGuardMortarLiving', group = (id, name) => `<Skill enabled="true" mainActiveSkill="1" mainActiveSkillCalcs="1" label=""><Gem gemId="Metadata/Items/Gems/SkillGemSummonSpectre" skillId="SummonSpectrePlayer" variantId="SummonSpectre" nameSpec="Spectre: ${name}" level="10" quality="0" enabled="true" enableGlobal1="true" enableGlobal2="true" count="1" skillMinion="${id}" skillMinionCalcs="${id}"/></Skill>`;
+  const xml = BUILDS[0].xml.replace(/<\/SkillSet>/, x => group(H, 'Plague Harvester') + group(G, 'Vaal Guard') + x).replace('</PathOfBuilding2>', '').replace(/(<Build\b[^>]*?)\/>|(<Build\b[^>]*>)/, (a, b, c) => b ? `${b}><Spectre id="${H}"/><Spectre id="${G}"/></Build>` : `${c}<Spectre id="${H}"/><Spectre id="${G}"/>`) + '</PathOfBuilding2>';
+  const load = async spectres => (await m.request('load', { xml, spectres })).spectre.gems.map(g => [g.name, g.fixed ? g.count : 'estimate']);
+  assert.deepEqual(await load([]), [['Plague Harvester', 'estimate'], ['Vaal Guard', 'estimate']]); assert.deepEqual(await load([{ was: H, count: 2 }, { was: G, count: 3 }]), [['Plague Harvester', 2], ['Vaal Guard', 3]]);
+  assert.deepEqual(await load([{}, { was: G, id: H, count: 1 }]), [['Plague Harvester', 'estimate'], ['Plague Harvester', 1]]); assert.deepEqual(await load([{ was: G, id: G, count: 4 }]), [['Plague Harvester', 'estimate'], ['Vaal Guard', 'estimate']]); const v = await m.request('verify'); assert.deepEqual(v.now, v.before);
+});
+test('the monster chosen before 0.17.0 is kept, and two gems of the same monster add up', async () => {
+  const { cleanSettings } = await import('../app/core/settings.mjs'), { effects } = await import('../app/core/effects.mjs'), { TEXTS } = await import('../app/core/texts.mjs'), d = { spectres: [] };
+  assert.deepEqual(cleanSettings({ spectre: 'M' }, d), { spectres: [{ id: 'M' }] }); assert.deepEqual(cleanSettings({ spectre: null }, d), d); assert.deepEqual(cleanSettings({ spectres: [{ count: 99 }] }, d), d); assert.deepEqual(cleanSettings({ spectres: [{ was: 'M', count: 2 }, {}] }, d), { spectres: [{ was: 'M', count: 2 }, {}] });
+  const s = (...n) => ({ stats: {}, minions: n.map(count => ({ name: 'M', count })), spectres: n.map(count => ({ name: 'M', count })) }); assert.deepEqual(effects(s(2, 1), s(2, 2), TEXTS.en).won, [TEXTS.en.fx.more(1, 'M')]);
+});
+test('the list of items for the loot filter has real bases only', async () => {
+  const { bases, uniques } = await m.request('dropList'), names = bases.map(x => x.base); assert.ok(bases.length > 500 && uniques.length > 300, `${bases.length} ${uniques.length}`);
+  for (const b of ['Vile Robe', 'Plate Belt', 'Ruby Ring']) assert.ok(names.includes(b), b); assert.ok(!names.some(b => /^Runeforged|Flask|["(\n]/.test(b))); assert.ok(uniques.some(x => x.name === 'Headhunter')); assert.ok(uniques.some(x => x.name === 'Beetlebite')); assert.ok(uniques.every(x => x.base && !/[{"(\n]/.test(x.name + x.base)));
+});
+test('the monster of each Spectre comes from the guide, and matches the one the player has', async () => {
+  const { brotliCompressSync } = await import('node:zlib'), S = 'Metadata/Items/Gems/SkillGemSummonSpectre', slot = (name, ...s) => [{ id: S, name }, ...s.map(x => 'Metadata/Items/Gems/' + x)], arc = ['Metadata/Items/Gems/SkillGemArc'];
+  const link = vs => 'https://www.poe-vault.com/poe2/tools/build-planner?hash=' + encodeURIComponent(brotliCompressSync(JSON.stringify({ v: 1, vs })).toString('base64')), file = l => JSON.stringify({ name: 'G', link: l, skills: [{ id: S, support_skills: ['Metadata/Items/Gems/SupportGemHeft'] }, { id: arc[0] }, { id: S, support_skills: ['Metadata/Items/Gems/SupportGemRageThree'] }] });
+  const other = { n: 'Other', s: [{ slots: [slot('Wrong'), arc] }] }, right = { n: 'G', s: [{ slots: [slot('Vaal Guard', 'SupportGemHeft'), arc, slot('Plague Harvester', 'SupportGemRageThree')] }] }, monsters = async l => (await readGuide(file(l))).skills.map(s => s.monster);
+  assert.deepEqual(await monsters(link([other, right])), ['Vaal Guard', undefined, 'Plague Harvester']); for (const bad of [undefined, 'https://www.poe-vault.com/x?hash=abc', link([other]), link([{}]), link([right]).replace('poe-vault', 'elsewhere')]) assert.deepEqual(await monsters(bad), [undefined, undefined, undefined]);
+  const xml = `<PathOfBuilding2><Build level="80" className="Witch"/><Skills activeSkillSet="1"><SkillSet id="1"><Skill enabled="true"><Gem gemId="${S}" nameSpec="Spectre: Vaal Guard" enabled="true"/></Skill></SkillSet></Skills><Items></Items></PathOfBuilding2>`; assert.equal((await readGuide(xml)).skills[0].monster, 'Vaal Guard');
+  const { skills } = await readGuide(file(link([right]))), mine = monster => [{ id: 'SkillGemSummonSpectre', monster, group: 1, supports: [{ id: 'SupportGemHeft', name: 'Heft' }] }], plan = m => planSkills(skills, mine(m), k => k).filter(k => /Spectre/.test(k.id)).map(k => [k.name.split(': ')[1], k.state, k.other]);
+  assert.deepEqual(plan('Plague Harvester'), [['Vaal Guard', 'missing', null], ['Plague Harvester', 'partial', null]]); assert.deepEqual(plan('Wasp'), [['Vaal Guard', 'partial', 'Wasp'], ['Plague Harvester', 'missing', null]]);
+});
