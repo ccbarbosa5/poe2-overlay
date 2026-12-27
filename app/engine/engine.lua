@@ -557,18 +557,22 @@ function OPS.why(p)
 	if p.first then
 		if WHY then load(LIVE.p); tab = build.itemsTab end
 		local old = tab.items[tab.slots[p.slot].selItemId or 0]
-		WHY = { slot = p.slot, probes = {}, r = {} }
+		WHY = { slot = p.slot, probes = {}, r = {}, tag = p.tag }
 		local function list(raw, isOld)
 			local it, l = newItem(raw), {}
 			for _, kind in ipairs({ "enchantModLines", "runeModLines", "implicitModLines", "explicitModLines" }) do
 				for n, ml in ipairs(it[kind] or {}) do
 					local text = clean(itemLib.applyRange(ml.line, ml.range or 0.5, ml.valueScalar))
-					if it:CheckModLineVariant(ml) and not ml.extra and not ml.bonded and not text:match("^Grants Skill") and not text:match("^Bonded:") then l[#l + 1] = { raw = raw, kind = kind, n = n, text = text, old = isOld } end
+					if it:CheckModLineVariant(ml) and not ml.extra and not ml.bonded and not text:match("^Grants Skill") and not text:match("^Bonded:") then l[#l + 1] = { raw = raw, kind = kind, n = n, text = text, old = isOld, own = kind ~= "explicitModLines" or nil } end
 				end
 			end
 			return l
 		end
-		local new, worn = list(p.text), old and list(old:BuildRaw(), true) or {}
+		local new, worn = list(p.text), not p.alone and old and list(old:BuildRaw(), true) or {} -- alone: only the new item's lines, for the Market search
+		if p.alone then -- a guide may list the base's own line with the others
+			local function plain(s) return (s:gsub("%([%d%.%-]+%)", "#"):gsub("%d[%d%.]*", "#"):gsub("[%+%-]#", "#"):lower()) end
+			for line in tostring(newItem(p.text).base.implicit or ""):gmatch("[^\r\n]+") do for _, x in ipairs(new) do if not x.own and plain(x.text) == plain(line) then x.own = true break end end end
+		end
 		for _, a in ipairs(new) do for _, b in ipairs(worn) do if not a.skip and not b.skip and a.text == b.text then a.skip, b.skip = true, true end end end -- the same line on both changes nothing
 		for _, l in ipairs({ new, worn }) do for _, x in ipairs(l) do if not x.skip then WHY.probes[#WHY.probes + 1] = x end end end
 		equip(p.slot, p.text); WHY.full = measure(LIVE.want)
@@ -576,7 +580,7 @@ function OPS.why(p)
 		WHY.base = (it.base.weapon or it.base.armour) and true or nil
 		if WHY.full.dps == 0 and LIVE.before.dps > 0 then WHY.stops = LIVE.before.skill and LIVE.before.skill.name or ""; if WHY.full.stats.TotalEHP == LIVE.before.stats.TotalEHP then WHY.probes = {} end end
 	end
-	if not WHY then error("NO_WHY", 0) end
+	if not WHY or WHY.tag ~= p.tag then error("NO_WHY", 0) end
 	local t0 = os.clock()
 	while #WHY.probes > 0 and os.clock() - t0 < 0.3 do
 		local x = table.remove(WHY.probes, 1)
@@ -584,10 +588,10 @@ function OPS.why(p)
 		table.remove(it[x.kind], x.n); it:BuildModList()
 		equip(WHY.slot, it)
 		local d, base = measure(LIVE.want), x.old and LIVE.before or WHY.full
-		WHY.r[#WHY.r + 1] = { text = x.text, old = x.old, dps = base.dps - d.dps, ehp = base.stats.TotalEHP - d.stats.TotalEHP }
+		WHY.r[#WHY.r + 1] = { text = x.text, old = x.old, own = x.own, dps = base.dps - d.dps, ehp = base.stats.TotalEHP - d.stats.TotalEHP }
 	end
 	if #WHY.probes > 0 then return { more = true } end
-	local r = { lines = WHY.r, base = WHY.base, stops = WHY.stops, dps = WHY.full.dps - LIVE.before.dps, ehp = WHY.full.stats.TotalEHP - LIVE.before.stats.TotalEHP }
+	local r = { lines = WHY.r, with = { dps = WHY.full.dps, ehp = WHY.full.stats.TotalEHP }, base = WHY.base, stops = WHY.stops, dps = WHY.full.dps - LIVE.before.dps, ehp = WHY.full.stats.TotalEHP - LIVE.before.stats.TotalEHP }
 	AFTER = function() load(LIVE.p); WHY = nil end -- answers first, then puts the build back
 	return r
 end

@@ -28,6 +28,16 @@ function pair(r, sides, T, has) {
     groups.map(g => [el('h3', { textContent: T.group[g] }), list(g).map(l => row('', l.name, val(l.from, l.f), sides.map(s => { const x = s.details[g]?.find(y => y.name === l.name), d = x ? x.to - x.from : 0; return el('b', { className: tone(d), textContent: g === 'offence' && s.otherSkill ? '–' : d ? signed(d) : T.same }); })))]));
 }
 
+// What to search in the game's Market. Used in the app and over the game; copy(which) puts one name on the clipboard
+function searchCard(c, u, copy) {
+  const copier = (n, label) => { const b = el('button', { className: 'cp', ariaLabel: `${u.copy}: ${label}`, onclick: () => { copy(n); for (const x of b.closest('.srch').querySelectorAll('.cp.done')) { x.classList.remove('done'); x.textContent = u.copy; } b.classList.add('done'); b.textContent = u.copied; } }, u.copy); b.dataset.copy = n; return b; };
+  const row = (x, n) => el('div', { className: 'sl' }, el('span', {}, x.name, x.english && el('small', { textContent: u.onlyEnglish }), x.average && el('small', { textContent: u.averageOf })), el('b', {}, el('small', { textContent: x.limit === 'max' ? u.max : u.min }), x.value == null ? '–' : x.value.toLocaleString(locale())), copier(n, x.name));
+  const list = c.lines.map((x, n) => ({ ...x, n })), first = list.filter(x => x.first), rest = list.filter(x => !x.first && !x.none), none = list.filter(x => !x.first && x.none), group = (t, l) => l.length > 0 && el('div', {}, el('h3', { textContent: t }), l.map(x => row(x, x.n)));
+  return el('div', { className: 'srch' },
+    c.unique ? el('div', { className: 'sl' }, el('span', { className: 'UNIQUE', textContent: c.name }), copier('name', c.name)) : c.base && el('div', { className: 'sl' }, el('span', {}, c.base, el('small', { textContent: c.equal ? u.baseSame : u.baseAny })), copier('base', c.base)),
+    c.unique ? el('p', { className: 'm', textContent: u.uniqueName }) : !c.lines.length ? el('p', { className: 'm', textContent: u.noStats }) : [group(c.equal ? u.allStats : u.searchFirst, first), group(u.searchExtra, rest), group(u.searchNone, none)]);
+}
+
 function verdict(r, T, shown) {
   const has = k => shown.includes(k), det = r.details ?? {}, worth = r.survival != null && r.score != null && r.score >= 0;
   const [name, base] = names(r), groups = worth ? Object.keys(r.sides ? Object.assign({}, ...r.sides.map(s => s.details)) : det).filter(has) : [];

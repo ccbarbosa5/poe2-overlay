@@ -33,7 +33,7 @@ export async function compare(request, guide, language, onProgress = () => true)
     const v = freeSlots.length === m.r.results.length ? m.v : await evaluate({ request: async () => ({ ...m.r, results: freeSlots }) }, m.text, language);
     used.add(v.slot); settled.push({ i: m.i, slot: v.slot, v, state: stateOf(v) });
   }
-  const places = settled.map(({ i, slot, v, state }) => ({ slot, state, name: title(i.name), base: base(i) || null, piece: v?.piece ?? i.piece ?? null, unique: i.unique, lines: i.lines, title: v?.title ?? null, damage: v?.damage ?? null, survival: v?.survival ?? null, warnings: v?.warnings ?? [], averaged: !!(i.unique && !i.raw && v), mine: worn.find(m => m.slot === slot) ?? null }));
+  const places = settled.map(({ i, slot, v, state }) => ({ slot, state, at: guide.items.indexOf(i), name: title(i.name), base: base(i) || null, piece: v?.piece ?? i.piece ?? null, unique: i.unique, lines: i.lines, title: v?.title ?? null, damage: v?.damage ?? null, survival: v?.survival ?? null, warnings: v?.warnings ?? [], averaged: !!(i.unique && !i.raw && v), mine: worn.find(m => m.slot === slot) ?? null }));
   for (const m of worn) if (!places.some(l => l.slot === m.slot)) places.push({ slot: m.slot, state: 'leftOut', name: null, lines: [], warnings: [], mine: m });
   const order = { up: 0, depends: 1 };
   return { places, improve: places.filter(l => l.state in order).sort((a, b) => order[a.state] - order[b.state] || sum(b) - sum(a)).map(l => l.slot) };

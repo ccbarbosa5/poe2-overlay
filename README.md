@@ -62,6 +62,8 @@ Paste a link or code, or open a `.build` file. The verdict tells you when an ite
 
 The **Guide** tab also shows the guide's skills, with the supports you have and the ones still missing, and its passive tree over yours: what you already took, the next points in order, and your points the guide doesn't use. Missing gems are measured on your character and numbered, so you know which one to get first.
 
+**Find one like it in the Market:** click a guide item and the app lists what to search for in the game's own Market: the stats that help your character the most first, each with a minimum a little under the guide's and a button to copy its name. The list can stay over the game while you search.
+
 **Loot filter** makes a filter for the game: the newest [NeverSink](https://github.com/NeverSinkDev/NeverSink-Filter-for-PoE2) filter, at the strictness you pick, with the guide's uniques and bases you still lack highlighted. It is saved as a separate file and never changes your other filters.
 
 Keep up to 5 guides, such as the campaign and endgame variations of the same build, and change between them with one click. When a guide's file or link changes, the app updates it and shows which pieces are different.
@@ -130,7 +132,7 @@ Open **Settings**. The app checks itself and shows what is working. Click **Copy
 
 Your character's name comes from the log the game itself writes (`logs/Client.txt`). The app only uses the level-up lines to find the name, on your computer, and keeps nothing else from that file.
 
-Your character stays on your computer. The app reads what you copy to recognise items, and sends it to no one. The internet is only used to open a build link you paste, to check for new versions, and to download NeverSink's filter when you ask for a loot filter. It does not read the game's memory and does not click anything. Only if you choose a custom shortcut does the app send **one Ctrl+C to the game per press**, with the game in front, and it stops following the clipboard. Without a custom shortcut it sends no keys at all. The **I equipped this** shortcut only tells the app: nothing goes to the game.
+Your character stays on your computer. The app reads the clipboard once each time you copy by hand, and never on its own: when you press Ctrl+C with the game in front, or, while the connect or update screen is open and waiting for your code, when you press Ctrl+C or click the site's copy button. What you copy in other programs is not read, and nothing is sent to anyone. To know that you pressed the keys, the app checks only Ctrl, C and, on that screen, the left mouse button. The internet is only used to open a build link you paste, to check for new versions, and to download NeverSink's filter when you ask for a loot filter. It does not read the game's memory and does not click anything. Only if you choose a custom shortcut does the app send **one Ctrl+C to the game per press** and read the clipboard once, with the game in front. Without a custom shortcut it sends no keys at all. The **I equipped this** shortcut only tells the app: nothing goes to the game.
 
 </details>
 
@@ -151,4 +153,4 @@ npm start
 
 The math is done by Path of Building Community (PoE2), and the Portuguese item data is based on Exiled Exchange 2. The loot filter is based on NeverSink's. All licenses are in [LICENSES.md](LICENSES.md).
 
-This project is not affiliated with Grinding Gear Games.
+This product isn't affiliated with or endorsed by Grinding Gear Games in any way.

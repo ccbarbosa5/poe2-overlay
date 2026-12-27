@@ -15,6 +15,26 @@ export function createNotifyKey({ shortcuts, gameInFront, action, limit = 600 })
   return { use(a) { release(); current = a; }, release, onPress, held: () => !!registered, watch(active) { const want = active && current && gameInFront(); if (want && !registered) { try { if (shortcuts.register(current, onPress)) registered = current; } catch {} } else if (!want && registered) release(); } };
 }
 
+// The clipboard is read once for each copy the user makes by hand, and never for another reason: Ctrl+C with the game in front or,
+// while the connect screen is open and says it is waiting, Ctrl+C or a click on the site's copy button. Anything else that changes the clipboard is not read.
+const LEFT_BUTTON = 0x01, PATIENCE = 2000;
+export function createCopyWatch({ user32, gameInFront, now = Date.now }) {
+  const isDown = user32.func('int16_t __stdcall GetAsyncKeyState(int vk)'), seq = user32.func('uint32_t __stdcall GetClipboardSequenceNumber()');
+  let last = seq(), before = last, pressed = -1e9, cHeld = false, clickHeld = false;
+  return {
+    skip() { last = before = seq(); pressed = -1e9; }, // the app itself wrote there
+    // Called all the time. True: the user has just copied something, read it now
+    tick(waiting) {
+      const c = isDown(C), ctrl = isDown(CTRL), click = isDown(LEFT_BUTTON); // the low bit is a press quicker than the interval
+      if (!cHeld && c & 0x8001 && ctrl & 0x8001 && (waiting || gameInFront())) pressed = now();
+      if (waiting && !clickHeld && click & 0x8001) pressed = now();
+      cHeld = !!(c & 0x8000); clickHeld = !!(click & 0x8000);
+      const s = seq(), settled = s === before; before = s; if (s === last || !settled) return false; // one copy can change it a few times in a row
+      last = s; const byHand = now() - pressed < PATIENCE; pressed = -1e9; return byHand;
+    },
+  };
+}
+
 export function createShortcut({ user32, shortcuts, read, onRead, onFail, game = 'Path of Exile 2', limit = 600 }) {
   const foreground = user32.func('intptr_t __stdcall GetForegroundWindow()'), title = user32.func('int __stdcall GetWindowTextW(intptr_t mainWindow, _Out_ uint16_t *text, int max)');
   const sendKey = user32.func('void __stdcall keybd_event(uint8_t vk, uint8_t scan, uint32_t flags, uintptr_t extra)'), isDown = user32.func('int16_t __stdcall GetAsyncKeyState(int vk)'), seq = user32.func('uint32_t __stdcall GetClipboardSequenceNumber()');

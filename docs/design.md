@@ -131,3 +131,14 @@
 - "Add Spectre" is for builds that use more than one, and the added one is a Spectre like the others. The word "simulated" is gone.
 - Each Spectre skill is named after its own number and monster. The engine names all of them after the last monster of the build, so they looked the same in "Compare damage of".
 - Monsters that share a name are separate in the search, with their Spirit, attacks and where they are found (`kinds` in the engine). Before, the list kept one of each name at random, and there are three different Vaal Guards.
+
+## New in 0.19.0
+- Market search (`core/market.mjs`, engine `why` with `alone`): click a guide item to see what to look for in the game's Market. The Market can't take a whole search, so the app gives one name at a time to copy. Nothing is typed or sent to the game.
+- Stat names come from the official trade site's list that ships with PoB2 (`TradeSiteStats.lua`). A line that isn't there is listed apart. Lines of the base and anointments are left out.
+- Order: the guide's item is put on the character and each line is taken out and measured. Skill levels, Spirit and movement speed always come first, because the measured numbers don't show all they do. Lines that change nothing go last.
+- "Easier to find" asks for 80% of each value (skill levels stay exact) and joins elemental resistances in the Market's total. "Same as the guide" asks for everything. In Portuguese the resistances stay separate: the name of the total in the Portuguese game isn't confirmed.
+- The game's language is taken from the last item copied, and can be changed on the screen.
+- Over the game, the list has its own place, can be dragged, and comes back after the verdict of an item copied from the Market.
+- Settings says who made the app. The link to support it only shows up once there is an address (`SUPPORT` in `main.mjs`).
+- Clipboard (`createCopyWatch` in `core/shortcut.mjs`): one read for each copy made by hand, as the game's rules for apps ask (https://www.pathofexile.com/developer/docs). Before, any program that changed the clipboard caused a read. An item copied on a website no longer opens a verdict.
+- The notice about Grinding Gear Games uses the sentence they ask for, in Settings and in the README.

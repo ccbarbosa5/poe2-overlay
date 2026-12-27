@@ -1,9 +1,22 @@
-import test from 'node:test'; import assert from 'node:assert/strict'; import { validShortcut, createShortcut } from '../app/core/shortcut.mjs'; import { ninjaPage } from '../app/core/import.mjs'; import { overlayCorner, positionOf } from '../app/core/position.mjs';
+import test from 'node:test'; import assert from 'node:assert/strict'; import { validShortcut, createShortcut, createCopyWatch } from '../app/core/shortcut.mjs'; import { ninjaPage } from '../app/core/import.mjs'; import { overlayCorner, positionOf } from '../app/core/position.mjs';
 const setup = (o = {}) => { // Fake Windows: no key leaves this test
   const v = { title: 'Path of Exile 2', seq: 1, hotkeys: [], held: new Set(), reg: {}, reads: [], misses: 0, copied: true, ...o };
   const fn = { GetForegroundWindow: () => 7, GetWindowTextW: (_, b) => { [...v.title].forEach((c, i) => { b[i] = c.charCodeAt(0); }); return v.title.length; }, keybd_event: (k, s, f) => { v.hotkeys.push([k, f]); if (k === 0x43 && !f && v.copied) v.seq++; }, GetAsyncKeyState: k => v.held.has(k) ? -32768 : 0, GetClipboardSequenceNumber: () => v.seq };
   v.a = createShortcut({ user32: { func: s => fn[s.match(/(\w+)\(/)[1]] }, shortcuts: { register: (k, f) => { if (k === 'F5' || v.reg[k]) return false; v.reg[k] = f; return true; }, unregister: k => { delete v.reg[k]; } }, read: async () => 'text', onRead: t => v.reads.push(t), onFail: () => v.misses++, limit: 100 }); return v;
 };
+const watch = () => { const v = { seq: 1, keys: {}, game: true, time: 0 }; v.w = createCopyWatch({ user32: { func: s => s.includes('KeyState') ? k => v.keys[k] ?? 0 : () => v.seq }, gameInFront: () => v.game, now: () => v.time }); v.ticks = (n, waiting = false) => { let reads = 0; for (let i = 0; i < n; i++) { v.time += 40; if (v.w.tick(waiting)) reads++; } return reads; }; return v; }, DOWN = -32768, TAP = 1;
+test('the clipboard is read once for each Ctrl+C in the game, however it changes', () => {
+  const v = watch(); v.seq++; assert.equal(v.ticks(10), 0); // changed by something else
+  v.keys = { 0x11: DOWN, 0x43: DOWN }; v.w.tick(false); v.seq += 2; assert.equal(v.ticks(20), 1); v.seq++; assert.equal(v.ticks(10), 0); // the key still held is the same press
+  v.keys = {}; v.ticks(1); v.keys = { 0x11: DOWN, 0x43: TAP }; v.seq++; v.w.tick(false); v.keys = {}; v.seq++; assert.equal(v.ticks(5), 1); // a quick tap, with the clipboard changing twice
+  v.keys = { 0x43: DOWN }; v.seq++; assert.equal(v.ticks(5), 0); v.keys = {}; v.ticks(1); // C without Ctrl
+  v.keys = { 0x11: DOWN, 0x43: DOWN }; v.ticks(1); v.keys = {}; v.ticks(60); v.seq++; assert.equal(v.ticks(5), 0); // long after the press
+});
+test('other programs: read only while the app says it is waiting for the code', () => {
+  const v = watch(); v.game = false; const press = (keys, waiting) => { v.keys = keys; v.ticks(1, waiting); v.keys = {}; v.seq++; return v.ticks(5, waiting); };
+  assert.equal(press({ 0x11: DOWN, 0x43: DOWN }, false), 0); assert.equal(press({ 1: DOWN }, false), 0); assert.equal(press({ 0x11: DOWN, 0x43: DOWN }, true), 1); assert.equal(press({ 1: TAP }, true), 1); v.seq++; assert.equal(v.ticks(5, true), 0);
+  v.keys = { 1: DOWN }; v.ticks(1, true); v.seq++; v.w.skip(); assert.equal(v.ticks(5, true), 0); // what the app itself wrote
+});
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 test('which keys are valid', () => { for (const a of ['F2', 'F24', 'Ctrl+D', 'Ctrl+Alt+Space', 'Shift+F1', 'num5', 'Insert', 'Alt+3']) assert.ok(validShortcut(a), a); for (const a of ['D', 'Shift+D', 'F25', 'Ctrl+', 'Ctrl+<', '', null, 'Space', 'Win+D']) assert.ok(!validShortcut(a), String(a)); });
 test('one press sends one Ctrl+C and reads once, even with the key held', async () => {

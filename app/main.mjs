@@ -9,8 +9,9 @@ import { OPTIONS, LEVELS, levelOf } from './core/details.mjs';
 import { readGuide } from './core/guide.mjs'; import { originOf, checksAlone, canCheck, changedPlaces, isDue } from './core/follow.mjs'; import { stored, put, remove, shortNames, MAX_GUIDES } from './core/guides.mjs';
 import { nameInGame } from './core/game.mjs';
 import { compare } from './core/compare.mjs'; import { advise } from './core/advice.mjs'; import { wantedDrops, makeFilter, applyPick, changePick, validDrop, NO_PICK, newest, saveFilter, filterName, STYLES, COLORS } from './core/filter.mjs'; import { cleanSettings, cleanRecent } from './core/settings.mjs'; import { gemOrder } from './core/gems.mjs'; import { stagesOf, planSkills, planTree } from './core/plan.mjs';
-import { validShortcut, createShortcut, createNotifyKey, CLOSE_KEYS } from './core/shortcut.mjs';
-import { WIDTH, overlayCorner, positionOf } from './core/position.mjs';
+import { validShortcut, createShortcut, createNotifyKey, createCopyWatch, CLOSE_KEYS } from './core/shortcut.mjs';
+import { readStats, portugueseStats, portugueseNames, measureLines, searchList } from './core/market.mjs'; import { isPortuguese } from './translation/pt.mjs';
+import { WIDTH, CARD_POS, overlayCorner, positionOf } from './core/position.mjs';
 import { createUpdater } from './core/update.mjs';
 import { createLog, buildReport } from './core/log.mjs';
 import { migrate, OLD_HIDDEN } from './core/migrate.mjs';
@@ -25,7 +26,7 @@ for (const k of ['uncaughtException', 'unhandledRejection']) process.on(k, e => 
 
 // ------------------------------------------------------------ settings
 const data = (...p) => path.join(app.getPath('userData'), ...p);
-const DEFAULTS = { language: 'en', shown: LEVELS.simple, setupDone: false, hints: 0, enabled: true, seconds: 10, scenario: 'boss', mainSkill: null, spectres: [], planned: [], source: null, when: null, noticed: false, name: '', nameFrom: null, page: null, lastCode: null, shortcut: null, equipShortcut: 'Alt+E', closeShortcut: null, pos: null, filterLevel: null, filterStyle: 'default', filterUnique: 'Purple', filterBase: 'Purple', filterPicks: {}, filterMade: null };
+const DEFAULTS = { language: 'en', shown: LEVELS.simple, setupDone: false, hints: 0, enabled: true, seconds: 10, scenario: 'boss', mainSkill: null, spectres: [], planned: [], source: null, when: null, noticed: false, name: '', nameFrom: null, page: null, lastCode: null, shortcut: null, equipShortcut: 'Alt+E', closeShortcut: null, pos: null, searchPos: null, marketEqual: false, marketLanguage: null, filterLevel: null, filterStyle: 'default', filterUnique: 'Purple', filterBase: 'Purple', filterPicks: {}, filterMade: null };
 let cfg = { ...DEFAULTS }, build = null, guide = null, guides = [], recent = [], sample = null, guideError = null, savedPage = null, moving = false, waiting = false, comp = null, compN = 0, tree = null, advice = null, adviceKey = null, explaining = 0, undo = null, measuring = 0, status = 'empty', error = null, requestId = 0, updater = null, quitting = false, listed = new Set();
 const readCfg = () => { cfg = cleanSettings(readJson('settings.json', {}), DEFAULTS); if (cfg.when == null) try { cfg.when = fs.statSync(data('character.xml')).mtimeMs; } catch {} if (!(cfg.language in TEXTS)) cfg.language = 'en'; cfg.shown = Array.isArray(cfg.shown) ? OPTIONS.filter(o => cfg.shown.includes(o)) : LEVELS.simple; cfg.closeShortcut ??= CLOSE_KEYS.find(k => k !== cfg.shortcut && k !== cfg.equipShortcut); ({ guides, guide } = stored(readJson('guides.json', []), readJson('guide.json', null))); recent = cleanRecent(readJson('recent.json', [])); };
 const readJson = (n, d) => { try { return JSON.parse(fs.readFileSync(data(n), 'utf8')) ?? d; } catch { return d; } };
@@ -43,7 +44,7 @@ const resources = app.isPackaged ? process.resourcesPath : path.join(HERE, '..',
 const engine = new Engine({ pob: path.join(resources, 'pob'), folder: app.isPackaged ? path.join(resources, 'engine') : path.join(HERE, 'engine'), koffi: require.resolve('koffi') });
 let queue = Promise.resolve();
 const enqueue = f => { const p = queue.then(f); queue = p.catch(() => {}); return p; };
-const state = () => ({ status, error, guideError, savedPage, moving, health, build, cfg, guide, guides: shortNames(guides.map(g => g.name)).map((name, i) => ({ id: guides[i].id, name })), guidesFull: guides.length >= MAX_GUIDES, guideCheck, guideAlone: checksAlone(guide?.source), recent, sample, comp, advice, gemsDone, filterLevel: filterLevel(), filterPick: filterPick(), filterLooks: { styles: STYLES, colors: COLORS }, turn: compN, undo: !!undo, options: OPTIONS, level: levelOf(cfg.shown), levels: Object.keys(LEVELS), texts: forScreen(T()), update: updater?.state ?? null, version: app.getVersion(), startup: app.isPackaged && app.getLoginItemSettings(LOGIN).openAtLogin, packaged: app.isPackaged });
+const state = () => ({ status, error, guideError, savedPage, moving, health, build, cfg, guide, guides: shortNames(guides.map(g => g.name)).map((name, i) => ({ id: guides[i].id, name })), guidesFull: guides.length >= MAX_GUIDES, guideCheck, guideAlone: checksAlone(guide?.source), recent, sample, comp, advice, gemsDone, filterLevel: filterLevel(), filterPick: filterPick(), filterLooks: { styles: STYLES, colors: COLORS }, turn: compN, undo: !!undo, support: !!SUPPORT, pinned: pinned?.at ?? null, marketLanguage: marketLanguage(), options: OPTIONS, level: levelOf(cfg.shown), levels: Object.keys(LEVELS), texts: forScreen(T()), update: updater?.state ?? null, version: app.getVersion(), startup: app.isPackaged && app.getLoginItemSettings(LOGIN).openAtLogin, packaged: app.isPackaged });
 const notify = () => { mainWindow?.webContents.send('state', state()); menu(); };
 
 const invalidate = () => { sample = comp = tree = null; compN++; }; // what was measured is no longer valid
@@ -127,6 +128,28 @@ async function findAdvice(key) {
     if (r && current()) { advice = r; write('advice.json', JSON.stringify({ key, advice })); log.add('advice', { ms: Date.now() - t0, damage: r.damage.length, survival: r.survival.length }); notify(); }
   } catch (e) { if (e.message !== 'STOPPED') { log.add('ERROR advice', e); if (n === adviceN) advice = { failed: true }; if (/^ENGINE/.test(e.message)) await enqueue(() => engine.request('load', { xml: fs.readFileSync(data('character.xml'), 'utf8'), scenario: cfg.scenario, mainSkill: cfg.mainSkill, spectres: cfg.spectres, planned: cfg.planned })).catch(() => {}); notify(); } }
 }
+// Market search: what to look for in the game's Market to find an item like the guide's
+const SUPPORT = null; // address of the page for donations; the link shows up once there is one
+const marketLanguage = () => cfg.marketLanguage ?? cfg.language; // the game's, known from the last item copied
+let stats = null, ptNames = null, measuredLines = new Map(), card = null, pinned = null, cardShown = false;
+async function search(at) {
+  const g = guide, i = g?.items[at]; if (!i || status !== 'ready') return null; const n = compN, k = `${n}|${g.id}|${at}`;
+  try {
+    stats ??= readStats(path.join(resources, 'pob', 'Data', 'TradeSiteStats.lua')); const pt = marketLanguage() === 'pt'; if (pt) ptNames ??= (d => ({ stats: portugueseStats(d.stats), items: portugueseNames(d.items) }))(JSON.parse(fs.readFileSync(path.join(HERE, 'translation', 'pt.json'), 'utf8')));
+    let lines = measuredLines.get(k);
+    if (!lines) {
+      asked++; try { lines = await measureLines(async (op, d) => { while (measuring || explaining) await new Promise(r => setTimeout(r, 100)); return enqueue(() => { if (n !== compN) throw new Error('STOPPED'); return engine.request(op, d); }); }, i); } finally { asked--; }
+      for (const x of measuredLines.keys()) if (!x.startsWith(n + '|')) measuredLines.delete(x); measuredLines.set(k, lines);
+    }
+    const name = i.name.split(',')[0].trim(), base = i.base ?? (i.unique ? null : i.name.split(', ')[1] ?? null), say = (x, u = '') => pt && x ? ptNames.items.get(u + x) ?? x : x;
+    const c = { type: 'search', key: k, at, slot: i.place, piece: i.piece ?? null, unique: i.unique, name: i.unique ? say(name, 'u:') : name, base: say(base), equal: cfg.marketEqual, ...searchList(i, lines, stats, { equal: cfg.marketEqual, pt: pt ? ptNames.stats : null }) };
+    card = c; if (pinned?.key === k) { pinned = c; if (cardShown) display(c, 0); } return c;
+  } catch (e) { if (e.message === 'STOPPED') return null; log.add('ERROR market', e); if (/^ENGINE/.test(e.message)) await reload(); return { failed: true }; }
+}
+function copyFrom(c, n) { // one name at a time, only from the list the app made. Nothing is sent to the game
+  const t = n === 'name' ? c?.unique && c.name : n === 'base' ? c?.base : c?.lines[n]?.copy; if (!t) return false; clipboard.writeText(t); copies.skip(); return true;
+}
+function pin(yes) { if (yes && card) { pinned = card; display(card, 0); } else { pinned = null; if (cardShown) hide(); } notify(); }
 // Loot filter: what would be highlighted, and making it when the user asks
 const drops = async () => { const g = guide; if (!g || status !== 'ready') return null; const name = i => String(i.name).split(',')[0].trim(); const { bases } = await enqueue(() => engine.request('bases', { items: g.items.map(i => ({ name: name(i), base: i.base ?? undefined, unique: !!i.unique })) })), { items: worn } = await enqueue(() => engine.request('wornItems')); return wantedDrops(g.items, worn, bases); };
 const filterLevel = () => cfg.filterLevel ?? (build?.level >= 65 ? 2 : 1), filterFolder = () => process.env.POE2_OVERLAY_FILTERS ?? path.join(app.getPath('documents'), 'My Games', 'Path of Exile 2');
@@ -157,7 +180,7 @@ async function follow() {
 }
 async function forget() { // "Change character": deletes only what the app stored about it
   cfg = { ...cfg, lastCode: null, mainSkill: null, spectres: [], planned: [], source: null, when: null, setupDone: false, name: '', nameFrom: null, page: null }; watchBuild(); saveCfg(); saveRecent([]);
-  loadN++; adviceN++; engine.forget(); adviceKey = advice = null; clearTimeout(adviceTimer); fs.rmSync(data('character.xml'), { force: true }); log.clear(); build = error = undo = null; invalidate(); status = 'empty'; requestId++; notify();
+  loadN++; adviceN++; engine.forget(); adviceKey = advice = null; clearTimeout(adviceTimer); fs.rmSync(data('character.xml'), { force: true }); log.clear(); if (pinned) pin(false); card = null; build = error = undo = null; invalidate(); status = 'empty'; requestId++; notify();
 }
 const saveGuides = () => { write('guides.json', JSON.stringify(guides)); if (guide) write('guide.json', JSON.stringify(guide)); else fs.rmSync(data('guide.json'), { force: true }); };
 // A build saved by PoB2 has no name of its own: the file's name tells the variations apart
@@ -213,6 +236,7 @@ const buildMoved = (a, b) => { if (a.mtimeMs && a.mtimeMs !== b.mtimeMs) setTime
 
 // ------------------------------------------------------------ copied item
 async function item(text, example = false) {
+  if (!example) { const l = isPortuguese(text) ? 'pt' : 'en'; if (l !== marketLanguage()) { cfg.marketLanguage = l; saveCfg(); } }
   const n = ++requestId, t0 = Date.now(); inHand = text; // copying the same one twice keeps the Alt+E already pressed
   if (status === 'empty') return display({ type: 'notice', title: T().errors.NO_BUILD }, 5);
   display({ type: 'calculating', title: T().calculating }, 60); measuring++;
@@ -237,15 +261,15 @@ async function why(r, show, n) {
   if (n !== requestId || recent[0] !== r) return;
   if (l.length) { r.why = l; saveRecent(recent); notify(); }
   const left = hideAt - Date.now(); if (showing && l.length && left > 0 && left < 5000) hideIn(5000); // time to read it
-  if (showing) overlay.webContents.send('result', { ...show, why: l, update: true, closeKey: closeKey.held() ? cfg.closeShortcut : null }, forScreen(T()), cfg.shown);
+  if (showing && !cardShown) overlay.webContents.send('result', { ...show, why: l, update: true, closeKey: closeKey.held() ? cfg.closeShortcut : null }, forScreen(T()), cfg.shown);
 }
 const hotkeyFor = r => r.slot && !r.same && !r.justEquipped && r.color !== 'bad' ? cfg.equipShortcut : null;
-let seq = null, lastSeq = 0, shortcut = null, equipKey = null, closeKey = null, showing = false;
+let seq = null, copies = null, shortcut = null, equipKey = null, closeKey = null, showing = false;
 const noItem = () => display({ type: 'notice', title: T().noItem }, 3);
-async function watchCopy() { // only opens the clipboard when it changes
-  const s = seq(); if (s === lastSeq) return; lastSeq = s; if (cfg.shortcut && !waiting) return; // with a custom shortcut, the app reads only when the user presses it
+async function watchCopy() { // reads once, only right after the user copies by hand
+  if (!copies.tick(waiting) || (!waiting && (!cfg.enabled || cfg.shortcut))) return; // with a custom shortcut, the app reads only when the user presses it
   let t; try { t = await clipboard.readText(); copyOk = true; } catch (e) { copyOk = false; log.add('ERROR clipboard', e); return; }
-  if (typeof t !== 'string' || !t || t.length > (waiting ? 500000 : 20000) || s !== lastSeq) return;
+  if (typeof t !== 'string' || !t || t.length > (waiting ? 500000 : 20000)) return;
   if (waiting && await takeCopied(t)) return;
   if (cfg.enabled && !cfg.shortcut && isItem(t)) item(t);
 }
@@ -292,35 +316,39 @@ function createOverlay() {
 }
 function display(r, seconds) {
   if (!overlay || overlay.isDestroyed() || moving) return;
+  cardShown = r.type === 'search'; overlay.setIgnoreMouseEvents(!cardShown); // only the search list has buttons
   showing = true; closeKey?.watch(true); const key = closeKey?.held() ? cfg.closeShortcut : null;
   overlay.webContents.send('result', { ...r, closeKey: key }, forScreen(T()), cfg.shown);
-  clearTimeout(hideTimer); hideAt = 0; if (seconds || !key) hideIn((seconds || 60) * 1000); // 0: stays until closed, but never without a key that closes it
+  clearTimeout(hideTimer); hideAt = 0; if (seconds || (!key && !cardShown)) hideIn((seconds || 60) * 1000); // 0: stays until closed, but never without a key that closes it
 }
 let hideAt = 0; function hideIn(ms) { clearTimeout(hideTimer); hideAt = Date.now() + ms; hideTimer = setTimeout(hide, ms); }
-function hide() { clearTimeout(hideTimer); showing = false; closeKey?.release(); if (overlay && !overlay.isDestroyed()) overlay.hide(); }
+function hide() { if (pinned && !cardShown && !moving) return display(pinned, 0); // the list comes back after the verdict of an item copied from the Market
+  if (cardShown) { cardShown = false; pinned = null; if (overlay && !overlay.isDestroyed()) overlay.setIgnoreMouseEvents(true); notify(); }
+  clearTimeout(hideTimer); showing = false; closeKey?.release(); if (overlay && !overlay.isDestroyed()) overlay.hide(); }
 function closePressed() { if (!showing || moving) return; if (measuring) { requestId++; inHand = null; } hide(); } // closed while measuring: that verdict doesn't come back
 ipcMain.on('height', (e, h) => {
   if (e.sender !== overlay?.webContents || !(h > 0 && h < 2000)) return;
   const a = screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).bounds;
-  overlay.setBounds({ ...overlayCorner(a, cfg.pos, Math.ceil(h)), width: WIDTH, height: Math.ceil(h) });
+  if (!grabbed) overlay.setBounds({ ...overlayCorner(a, cardShown ? cfg.searchPos ?? CARD_POS : cfg.pos, Math.ceil(h)), width: WIDTH, height: Math.ceil(h) });
   if (!showing && !moving) return; // closed before it was drawn
   if (!overlay.isVisible()) overlay.showInactive();
   overlay.moveTop();
 });
 // Move: the frame accepts the mouse only while the user picks the place
 function move(yes) {
-  if (yes === moving || !overlay || overlay.isDestroyed()) return;
+  if (yes === moving || !overlay || overlay.isDestroyed()) return; if (yes) { pinned = null; cardShown = false; }
   clearTimeout(hideTimer); moving = yes; overlay.setIgnoreMouseEvents(!yes);
   if (yes) overlay.webContents.send('move', recent[0] ?? sample ?? { type: 'notice', title: T().ui.moveExample }, forScreen(T()), cfg.shown); else hide();
   notify();
 }
 const screenOf = b => screen.getDisplayMatching(b).bounds;
 let grabbed = null;
+ipcMain.on('card', (e, action, n) => { if (e.sender !== overlay?.webContents || !cardShown) return; if (action === 'copy') copyFrom(pinned, n); else if (action === 'close') pin(false); });
 ipcMain.on('drag', (e, action, x, y) => {
-  if (e.sender !== overlay?.webContents || !moving) return;
+  if (e.sender !== overlay?.webContents || !(moving || cardShown)) return;
   if (action === 'grab') grabbed = overlay.getBounds();
   else if (action === 'drag' && grabbed && Number.isFinite(x) && Number.isFinite(y)) overlay.setBounds({ x: Math.round(grabbed.x + x), y: Math.round(grabbed.y + y), width: WIDTH, height: grabbed.height });
-  else if (action === 'released') { grabbed = null; const b = overlay.getBounds(), a = screenOf(b); cfg.pos = positionOf(b, a); overlay.setBounds({ ...overlayCorner(a, cfg.pos, b.height), width: WIDTH, height: b.height }); saveCfg(); notify(); }
+  else if (action === 'released') { grabbed = null; const b = overlay.getBounds(), a = screenOf(b); const p = positionOf(b, a); cfg[cardShown ? 'searchPos' : 'pos'] = p; overlay.setBounds({ ...overlayCorner(a, p, b.height), width: WIDTH, height: b.height }); saveCfg(); notify(); }
   else if (action === 'reset') { cfg.pos = null; const b = overlay.getBounds(); overlay.setBounds({ ...overlayCorner(screenOf(b), null, b.height), width: WIDTH, height: b.height }); saveCfg(); notify(); }
   else if (action === 'ready') move(false);
 });
@@ -345,9 +373,9 @@ async function report() {
   await checkUp(); const worn = status === 'ready' ? (await enqueue(() => engine.request('wornItems')).catch(() => ({ items: [] }))).items : [];
   const screens = screen.getAllDisplays().map(d => `${d.size.width}x${d.size.height}@${d.scaleFactor}`).join(' ');
   const text = buildReport({ version: app.getVersion(), system: `Windows ${process.getSystemVersion()}, ${app.getLocale()}, screens ${screens}, up ${Math.round(process.uptime() / 60)} min, update ${updater?.state.phase ?? 'off'}`, checks: health, cfg, build, worn, recent, guide, events: log.tail(60) }, secrets());
-  clipboard.writeText(text); lastSeq = seq(); return true;
+  clipboard.writeText(text); copies.skip(); return true;
 }
-const RULES = { name: v => typeof v === 'string' && v.length <= 40, setupDone: v => v === true, shown: v => Array.isArray(v) && v.every(x => OPTIONS.includes(x)), language: v => v in TEXTS, enabled: v => typeof v === 'boolean', seconds: v => [5, 10, 15, 20, 30, 60, 0].includes(v), scenario: v => ['boss', 'maps'].includes(v), mainSkill: v => build?.skills.some(h => h.key === v), spectre: v => !!build?.spectre && (v?.add !== undefined ? typeof v.add === 'string' && v.add.length > 0 && v.add.length < 200 && cfg.planned.length < 5 : !!build.spectre.gems[v?.at]) && (v.id === undefined || typeof v.id === 'string' && v.id.length < 200) && (v.count === undefined || v.count === null || Number.isInteger(v.count) && v.count >= 1 && v.count <= 20), filterLevel: v => Number.isInteger(v) && v >= 0 && v <= 6, filterStyle: v => Object.hasOwn(STYLES, v), filterUnique: v => Object.hasOwn(COLORS, v), filterBase: v => Object.hasOwn(COLORS, v) };
+const RULES = { name: v => typeof v === 'string' && v.length <= 40, setupDone: v => v === true, shown: v => Array.isArray(v) && v.every(x => OPTIONS.includes(x)), language: v => v in TEXTS, enabled: v => typeof v === 'boolean', seconds: v => [5, 10, 15, 20, 30, 60, 0].includes(v), scenario: v => ['boss', 'maps'].includes(v), mainSkill: v => build?.skills.some(h => h.key === v), spectre: v => !!build?.spectre && (v?.add !== undefined ? typeof v.add === 'string' && v.add.length > 0 && v.add.length < 200 && cfg.planned.length < 5 : !!build.spectre.gems[v?.at]) && (v.id === undefined || typeof v.id === 'string' && v.id.length < 200) && (v.count === undefined || v.count === null || Number.isInteger(v.count) && v.count >= 1 && v.count <= 20), filterLevel: v => Number.isInteger(v) && v >= 0 && v <= 6, filterStyle: v => Object.hasOwn(STYLES, v), filterUnique: v => Object.hasOwn(COLORS, v), filterBase: v => Object.hasOwn(COLORS, v), marketEqual: v => typeof v === 'boolean', marketLanguage: v => ['en', 'pt'].includes(v) };
 async function setOption(k, v) {
   if (k === 'startup') { if (app.isPackaged) app.setLoginItemSettings({ openAtLogin: !!v, ...LOGIN }); return notify(); }
   if (k === 'equipShortcut') {
@@ -363,7 +391,7 @@ async function setOption(k, v) {
   if (k === 'shortcut') { // null goes back to the game's Ctrl+C
     if (v !== null && !validShortcut(v)) return; if (v === 'Ctrl+C') v = null;
     if (v && ([cfg.equipShortcut, cfg.closeShortcut].includes(v) || !shortcut.free(v))) { error = T().errors.SHORTCUT; return notify(); }
-    error = null; cfg.shortcut = v; shortcut.use(v); lastSeq = seq(); saveCfg(); return notify();
+    error = null; cfg.shortcut = v; shortcut.use(v); copies.skip(); saveCfg(); return notify();
   }
   if (!RULES[k]?.(v)) return;
   if (k === 'spectre') { // one gem at a time: { at, id } changes the monster, { at, count } how many are active (null: the app estimates)
@@ -382,6 +410,7 @@ const REQUESTS = {
   state, setOption, connect: t => typeof t === 'string' && t.length < 2e6 ? connect(t) : null,
   check: () => updater?.check(), updateNow: () => updater?.install(),
   wait: v => { waiting = v === true; }, report, issue: () => shell.openExternal('https://github.com/ccbarbosa5/poe2-overlay/issues/new?template=problem.yml'),
+  search: at => Number.isInteger(at) ? search(at) : null, copySearch: n => copyFrom(card, n), pinSearch: v => pin(v === true), support: () => SUPPORT && shell.openExternal(SUPPORT), author: () => shell.openExternal('https://github.com/ccbarbosa5/poe2-overlay'),
   clearErrors: () => { error = guideError = savedPage = null; notify(); },
   ninja: () => shell.openExternal('https://poe.ninja/account'), page: () => cfg.page && shell.openExternal(cfg.page), move: v => move(v === true),
   example: () => item(EXAMPLE, true), preview: prepareSample, forget, compare: compareGuide, follow, order, drops, createFilter, advise: () => advice?.failed && adviseSoon(), equip: i => Number.isInteger(i) ? equip(i) : null, unequip,
@@ -411,12 +440,12 @@ app.whenReady().then(async () => {
   const hasBuild = fs.existsSync(data('character.xml'));
   if (hasBuild && !fs.existsSync(data('recent.json'))) cfg.setupDone = true; // people who already used 0.1 don't repeat the setup
   if (!process.argv.some(a => a === '--hidden' || a === OLD_HIDDEN) || !hasBuild) open();
-  const u = require('koffi').load('user32.dll'); seq = u.func('uint32_t __stdcall GetClipboardSequenceNumber()'); lastSeq = seq();
+  const u = require('koffi').load('user32.dll'); seq = u.func('uint32_t __stdcall GetClipboardSequenceNumber()');
   shortcut = createShortcut({ user32: u, shortcuts: globalShortcut, read: () => clipboard.readText(), onRead: t => typeof t === 'string' && t.length < 20000 && isItem(t) ? item(t) : noItem(), onFail: noItem }); shortcut.use(cfg.shortcut);
   equipKey = createNotifyKey({ shortcuts: globalShortcut, gameInFront: shortcut.gameInFront, action: equipPressed }); equipKey.use(cfg.equipShortcut);
   closeKey = createNotifyKey({ shortcuts: globalShortcut, gameInFront: () => true, action: closePressed }); closeKey.use(cfg.closeShortcut); // held only while the verdict is on screen, whatever program is in front
-  // what was already copied doesn't count
-  setInterval(watchCopy, 150); setInterval(() => { shortcut.watch(cfg.enabled && !!cfg.shortcut); equipKey.watch(cfg.enabled && status === 'ready' && !!(undo || recent[0]?.text)); }, 250);
+  copies = createCopyWatch({ user32: u, gameInFront: shortcut.gameInFront }); // what was already copied doesn't count
+  setInterval(watchCopy, 40); setInterval(() => { shortcut.watch(cfg.enabled && !!cfg.shortcut); equipKey.watch(cfg.enabled && status === 'ready' && !!(undo || recent[0]?.text)); }, 250);
   if (hasBuild) { if (cfg.source?.type === 'file' && fs.existsSync(cfg.source.file) && fs.statSync(cfg.source.file).mtimeMs > (cfg.when ?? 0)) await connectFile(cfg.source.file); else await reload(); for (const g of guides) await tagTypes(g); notify(); } else checkUp();
   watchGuides(); for (const g of guides) checkGuide(g.id); setInterval(() => { for (const g of guides) if (isDue(g)) checkGuide(g.id); }, 36e5);
   if (app.isPackaged && fs.existsSync(path.join(process.resourcesPath, 'app-update.yml'))) {
