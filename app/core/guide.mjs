@@ -41,7 +41,7 @@ function fromXml(xml) {
   for (const [tag] of (set?.[2] ?? '').matchAll(/<Slot\b[^>]*>/g)) {
     const name = at(tag, 'name'), l = rawItems.get(at(tag, 'itemId')), slot = baseSlot(name); if (!l || !Object.values(SLOTS).includes(slot)) continue;
     const r = l.findIndex(x => /^Rarity:/.test(x)), i = l.findIndex(x => /^Implicits:/.test(x));
-    items.push({ slot, place: name, name: brief(l[r + 1]), base: brief(l[r + 2]) || null, unique: /UNIQUE|RELIC/.test(l[r] ?? ''), raw: r < 0 ? undefined : l.slice(r).join('\n').slice(0, 5000), lines: i < 0 ? [] : l.slice(i + 1).map(x => brief(x.replace(/\{[^}]*\}/g, ''))).filter(Boolean).slice(0, 30) });
+    items.push({ slot, place: name, name: brief(l[r + 1]), base: /RARE|UNIQUE|RELIC/i.test(l[r] ?? '') && brief(l[r + 2]) || null, unique: /UNIQUE|RELIC/i.test(l[r] ?? ''), raw: r < 0 ? undefined : l.slice(r).join('\n').slice(0, 5000), lines: i < 0 ? [] : l.slice(i + 1).map(x => brief(x.replace(/\{[^}]*\}/g, ''))).filter(Boolean).slice(0, 30) });
   }
   const specs = [...xml.matchAll(/<Spec\b[^>]*>/g)], spec = specs[+(xml.match(/<Tree\b[^>]*activeSpec="(\d+)"/)?.[1] ?? 1) - 1] ?? specs[0], everyLevel = { from: 1, to: LAST };
   const passives = (spec ? at(spec[0], 'nodes') : '').split(',').filter(x => /^\d+$/.test(x)).slice(0, 400).map((id, i) => ({ id, ...everyLevel, order: 1000 + i })); // the file doesn't say in which order

@@ -1,0 +1,49 @@
+// Changing or reading the character again while something is still being measured. Hidden, with temporary data. Usage: electron tests/switch.mjs
+import { app, BrowserWindow, clipboard, globalShortcut, shell } from 'electron'; import './hidden.mjs';
+import { createRequire } from 'node:module'; import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path'; import zlib from 'node:zlib'; import assert from 'node:assert/strict'; import { BUILDS } from './builds.mjs'; import { Engine } from '../app/core/engine.mjs';
+const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'poe2switch')); process.env.POE2_OVERLAY_DATA = folder; process.env.POE2_OVERLAY_LOG = path.join(folder, 'Client.txt');
+const koffi = createRequire(import.meta.url)('koffi'), load = koffi.load; koffi.load = f => f === 'user32.dll' ? { func: a => a.includes('GetClipboardSequenceNumber') ? () => 1 : () => 0 } : load(f);
+clipboard.readText = async () => ''; globalShortcut.register = () => true; shell.openExternal = async () => {};
+const [a, b] = [BUILDS[1].xml, BUILDS[0].xml], file = path.join(folder, 'character.xml'), code = x => JSON.stringify(zlib.deflateSync(x).toString('base64')), sleep = ms => new Promise(r => setTimeout(r, ms));
+fs.writeFileSync(file, a); fs.writeFileSync(path.join(folder, 'settings.json'), JSON.stringify({ language: 'en', setupDone: true, source: { type: 'code' }, when: Date.now(), name: 'Test' }));
+const wait = async (f, o, ms = 15000) => { const end = Date.now() + ms; for (;;) { const v = await f(); if (v) return v; if (Date.now() > end) throw new Error('timed out: ' + o); await sleep(30); } };
+let failed = 0; const check = async (name, f) => { try { await f(); console.log('ok', name); } catch (e) { failed++; console.log('FAILED', name, '|', e.message.split('\n')[0]); } };
+(async () => {
+  await import('../app/main.mjs'); await app.whenReady(); const w = await wait(() => BrowserWindow.getAllWindows().find(x => x.webContents.getURL().endsWith('home.html')), 'window'), js = s => w.webContents.executeJavaScript(s), request = (...l) => js(`void app.request(${l.join()})`), is = s => js(`E?.status === '${s}'`).catch(() => false);
+  await wait(() => is('ready'), 'ready');
+  await check('what to improve starts again after the character is read again', async () => {
+    await wait(() => js('E.advice?.total > 1 && !E.advice.fix'), 'the measuring'); await request("'setOption'", "'scenario'", "'maps'"); await wait(() => js("E.cfg.scenario === 'maps' && E.status === 'ready'"), 'maps'); await request("'setOption'", "'scenario'", "'boss'"); await wait(() => js("E.cfg.scenario === 'boss' && E.status === 'ready'"), 'boss');
+    await wait(() => js('!!E.advice?.fix'), 'the advice', 40000);
+  });
+  await check('the same character connected after being forgotten is measured', async () => {
+    fs.rmSync(path.join(folder, 'advice.json'), { force: true }); await request("'setOption'", "'scenario'", "'maps'"); await wait(() => js('E.advice?.total > 1 && !E.advice.fix'), 'the measuring'); await request("'forget'"); await wait(() => is('empty'), 'empty'); assert.equal(await js('E.advice'), null, 'the old advice stays');
+    await request("'connect'", code(a)); await wait(() => is('ready'), 'ready'); await wait(() => js('!!E.advice?.fix'), 'the advice', 40000);
+  });
+  await check('a character forgotten while being read does not come back', async () => {
+    await request("'connect'", code(b)); await wait(() => is('reading'), 'reading'); await request("'forget'"); await wait(() => is('empty'), 'empty'); await sleep(3000); assert.ok(await is('empty'), 'it came back'); assert.ok(!fs.existsSync(file), 'its file came back');
+  });
+  await check('a second reading that fails keeps the character', async () => {
+    await request("'connect'", code(a)); await wait(() => is('ready'), 'ready'); await js(`void (app.request('connect', ${code(a.replace(/level="\d+"/, 'level="50"'))}), app.request('connect', ${code('<PathOfBuilding2><Build level="1" className="Nobody" ascendClassName="None" targetVersion="9_9"></Build><Tree activeSpec="1"><Spec treeVersion="9_9"></Spec></Tree></PathOfBuilding2>')}))`);
+    await wait(async () => !await is('reading'), 'the end of the reading'); await sleep(2500); assert.ok(await is('ready'), 'no character left'); assert.ok(await js('!!E.build?.dps'), 'no numbers');
+  });
+  // The engine refuses one kind of request while "refused" says so
+  let refused = null; const real = Engine.prototype.request; Engine.prototype.request = function (op, ...l) { return op === refused ? Promise.reject(new Error('REFUSED')) : real.call(this, op, ...l); };
+  const skill = (id, x, y) => ({ id: `Metadata/Items/Gems/SkillGem${id}`, level_interval: [x, y], support_skills: [] }), guide = (name, skills) => JSON.stringify(JSON.stringify({ name, skills, passives: [], inventory_slots: [{ inventory_id: 'Ring1', additional_text: 'Good Hoop, Ruby Ring\n+50 to maximum Life' }] }));
+  await check('another guide starts at its own stage', async () => {
+    await request("'setOption'", "'setupDone'", 'true'); // forgetting the character goes back to the setup
+    await js(`app.request('guide', ${guide('One', [skill('Fireball', 1, 100)])}, false)`); await js(`app.request('guide', ${guide('Two', [skill('Fireball', 1, 20), skill('Spark', 21, 100)])}, false)`); await wait(() => js('E.guides.length === 2'), 'two guides');
+    const use = n => js(`void app.request('useGuide', E.guides[${n}].id)`), shown = n => wait(() => js(`E.guide.id === E.guides[${n}].id && plan?.stages?.length === ${n + 1} && planGuide === E.guide.id`), 'the plan of guide ' + n);
+    await use(1); await js("go('Guide'); guideView = 'skills'; render()"); await shown(1); await js('stage = 1; render()'); await use(0); await shown(0); assert.ok(await js("document.querySelectorAll('.sk').length === 1"), 'no skill shown');
+  });
+  await check('going to another stage and back still gives the order of the gems', async () => {
+    await js('void app.request("useGuide", E.guides[1].id)'); await wait(() => js('E.guide.id === E.guides[1].id && plan?.stages?.length === 2 && planGuide === E.guide.id'), 'the plan'); await js('orders.clear(); asks.clear(); stage = 0; render(); stage = 1; render(); stage = 0; render()'); await wait(() => js("!document.getElementById('gemStep') && !!orders.get(orderKey())"), 'the order');
+    await js('void app.request("useGuide", E.guides[0].id)'); await wait(() => js('E.guide.id === E.guides[0].id && plan?.stages?.length === 1 && planGuide === E.guide.id'), 'the first guide');
+  });
+  await check('Try again works after a failure: gem order, loot filter and comparison', async () => {
+    refused = 'tryGem'; await js("orders.clear(); render()"); await wait(() => js("!!document.getElementById('orderAgain')"), 'the failure of the order'); refused = null; await js("document.getElementById('orderAgain').click()"); await wait(() => js("!document.getElementById('orderAgain') && !document.getElementById('gemStep')"), 'the order');
+    refused = 'bases'; await js("guideView = 'filter'; render()"); await wait(() => js("!!document.getElementById('dropAgain')"), 'the failure of the filter'); refused = null; await js("document.getElementById('dropAgain').click()"); await wait(() => js("!!document.getElementById('makeFilter')"), 'the filter');
+    refused = 'wornItems'; await js("compView = 'guide'; go('Compare')"); await wait(() => js('E.comp?.failed === true'), 'the failure of the comparison'); refused = null; await js("[...document.querySelectorAll('.panel button')].at(-1).click()"); await wait(() => js('!!E.comp?.places?.length && !E.comp.failed'), 'the comparison');
+  });
+  const errors = fs.existsSync(path.join(folder, 'log.txt')) ? fs.readFileSync(path.join(folder, 'log.txt'), 'utf8').split('\n').filter(l => /ERROR/.test(l)).map(l => l.slice(20, 160)) : []; console.log(errors);
+  console.log(failed ? `SWITCH FAILED ${failed}` : 'SWITCH OK'); app.exit(failed ? 1 : 0);
+})().catch(e => { console.log('SWITCH FAILED', e.stack); app.exit(1); });

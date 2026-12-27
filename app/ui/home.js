@@ -1,5 +1,5 @@
 const $ = id => document.getElementById(id), P = window.app.request, calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
-let E, u, T, tab = 'Home', step = 1, source = 'ninja', pasted = '', pastedGuide = '', builds = [], spectres = null, updating = false, guideMode = null, weaponSet = 1, asking = false, before = '', tried = null, waited = null, reported = false, showSettings = false, query = null, recording = null, keyError = false, pickedPiece = null, guideView = 'items', compView = 'stats', plan = null, planFor = null, stage = null;
+let E, u, T, tab = 'Home', step = 1, source = 'ninja', pasted = '', pastedGuide = '', builds = [], spectres = null, updating = false, guideMode = null, weaponSet = 1, asking = false, before = '', tried = null, waited = null, reported = false, showSettings = false, query = null, recording = null, keyError = false, pickedPiece = null, guideView = 'items', compView = 'stats', plan = null, planFor = null, planGuide = null, stage = null;
 const num = v => Math.round(v).toLocaleString(locale());
 const bt = (t, f, c = '', o = {}) => el('button', { className: 'bt ' + c, onclick: f, ...o }, t);
 const dropdown = (n, o, value, change) => { const s = el('select', { ariaLabel: n, onchange: () => change(s.value) }, o.map(([v, t]) => el('option', { value: v, textContent: t }))); s.value = value; return s; };
@@ -74,18 +74,18 @@ const segments = (name, list, on, pick) => el('div', { className: 'sets', style:
 const guideViews = () => segments(u.tabGuide, [['items', u.viewItems], ['skills', u.viewSkills], ['tree', u.viewTree], ['filter', u.viewFilter]], guideView, k => { guideView = k; stage = null; render(); });
 const planKey = () => [E.guide?.id, E.guide?.checked, E.turn].join();
 function loadPlan() { // asks once for each guide and character
-  const k = planKey(); if (planFor === k || E.status !== 'ready') return; planFor = k; plan = null;
+  const k = planKey(); if (planFor === k || E.status !== 'ready') return; planFor = k; plan = null; if (planGuide !== E.guide?.id) stage = null; planGuide = E.guide?.id; // another guide has its own stages
   P('follow').then(r => { if (planFor === k) { plan = r ?? { failed: true }; if (tab === 'Guide' || step === 2) render(); } }, () => { if (planFor === k) { plan = { failed: true }; render(); } });
 }
 const waitPlan = () => { loadPlan(); return !plan ? el('p', { className: 'm', role: 'status', style: 'text-align:center;margin-top:120px', textContent: T.calculating }) : plan.failed ? el('div', { style: 'text-align:center;margin-top:120px' }, el('p', { style: 'margin-bottom:14px', textContent: u.compFailed }), bt(u.tryAgain, () => { planFor = null; render(); }, 'pr')) : plan.old ? el('p', { style: 'text-align:center;margin:120px 40px 0', textContent: u.planOld }) : null; };
 const stageNow = () => plan.stages[stage ?? plan.now], stageName = s => s.from === 1 && s.to === 100 ? u.stageAll : fill(u.stage, s.from, s.to);
 // The order to get the missing gems in, measured once for each stage
-let orders = new Map();
+let orders = new Map(), askN = 0; const asks = new Map(); // asks: the newest request of each stage; an older one that was stopped doesn't count
 const orderKey = () => planFor + '|' + (stage ?? plan.now);
 function loadOrder(s) {
   const k = orderKey(); if (orders.has(k)) return orders.get(k);
   if (!s.skills.some(x => x.state !== 'have')) return {};
-  for (const x of orders.keys()) if (!x.startsWith(planFor + '|')) orders.delete(x); orders.set(k, null); P('order', s.skills).catch(() => ({ failed: true })).then(r => { if (!orders.has(k)) return; if (r) orders.set(k, r); else orders.delete(k); if (r && guideView === 'skills') render(); });
+  for (const x of orders.keys()) if (!x.startsWith(planFor + '|')) orders.delete(x); orders.set(k, null); const n = ++askN; asks.set(k, n); P('order', s.skills).catch(() => ({ failed: true })).then(r => { if (asks.get(k) !== n || !orders.has(k)) return; if (r) orders.set(k, r); else orders.delete(k); if (tab === 'Guide' && guideView === 'skills' && (r || E.status === 'ready' && plan && orderKey() === k)) render(); });
   return null;
 }
 const gains = x => [Math.abs(x.damage) >= .1 && `${u.damage} ${pct(x.damage, T)}`, Math.abs(x.survival) >= .1 && `${u.survivalLabel} ${pct(x.survival, T)}`].filter(Boolean).join(', ');
@@ -106,8 +106,9 @@ function skillsView() {
 // Loot filter: NeverSink's, with what the guide has and the character doesn't on top
 let drop = null, dropFor = null, making = false, filterError = null;
 function filterView() {
-  const k = planKey(); if (dropFor !== k && E.status === 'ready') { dropFor = k; drop = null; P('drops').catch(() => null).then(r => { if (dropFor === k) { drop = r ?? { uniques: [], rares: [] }; if (guideView === 'filter') render(); } }); }
+  const k = planKey(); if (dropFor !== k && E.status === 'ready') { dropFor = k; drop = null; P('drops').catch(() => null).then(r => { if (dropFor === k) { drop = r ?? { failed: true }; if (guideView === 'filter') render(); } }); }
   if (!drop) return [el('p', { className: 'm', role: 'status', style: 'text-align:center;margin-top:120px', textContent: T.calculating })];
+  if (drop.failed) return [el('div', { style: 'text-align:center;margin-top:120px' }, el('p', { style: 'margin-bottom:14px', textContent: u.compFailed }), bt(u.tryAgain, () => { dropFor = null; render(); }, 'pr', { id: 'dropAgain' }))];
   const chips = l => el('div', { className: 'chips' }, l.map(x => el('span', { className: 'chip drop' }, x.name ? `${x.name} (${x.base})` : x.base))), made = E.cfg.filterMade, sect = (t, l) => l.length > 0 && el('div', { className: 'sk' }, el('h3', {}, t), chips(l));
   const make = bt(making ? u.filterMaking : made ? u.filterAgain : u.filterMake, () => { making = true; filterError = null; render(); P('createFilter').catch(() => ({ error: u.compFailed })).then(r => { making = false; filterError = r?.error ?? null; render(); }); }, 'pr', { id: 'makeFilter' }); make.disabled = making;
   return [el('p', { textContent: u.filterSub }), error(filterError), el('div', { style: 'display:flex;align-items:center;gap:12px' }, el('span', { textContent: u.filterLevelLabel }), dropdown(u.filterLevelLabel, Object.values(u.filterLevels).map((t, i) => [i, t]), E.filterLevel, v => A('filterLevel', +v)), el('span', { style: 'margin-left:auto' }, make)),
@@ -122,7 +123,7 @@ function treeView() {
 function guideProgress() { // left column: how far along, and what comes next
   if (guideView === 'filter') return null;
   if (!plan || plan.failed || plan.old) return null;
-  if (guideView === 'skills') { const s = stageNow(); if (!s) return null; const order = loadOrder(s); return el('div', {}, el('p', { role: 'status', style: 'font-size:18px;line-height:1.4', textContent: fill(u.skillsDone, s.skills.filter(k => k.state === 'have').length, s.skills.length) }), s.skills.some(k => k.state !== 'have') && (!order ? el('p', { className: 'm', id: 'gemStep', style: 'margin-top:14px', role: 'status', textContent: gemStep() }) : order.failed ? el('p', { className: 'm', style: 'margin-top:14px', textContent: u.compFailed }) : gemFirst(s, order))); }
+  if (guideView === 'skills') { const s = stageNow(); if (!s) return null; const order = loadOrder(s); return el('div', {}, el('p', { role: 'status', style: 'font-size:18px;line-height:1.4', textContent: fill(u.skillsDone, s.skills.filter(k => k.state === 'have').length, s.skills.length) }), s.skills.some(k => k.state !== 'have') && (!order ? el('p', { className: 'm', id: 'gemStep', style: 'margin-top:14px', role: 'status', textContent: gemStep() }) : order.failed ? el('div', { style: 'margin-top:14px' }, el('p', { className: 'm', style: 'margin-bottom:10px', textContent: u.compFailed }), bt(u.tryAgain, () => { orders.delete(orderKey()); render(); }, 'pq', { id: 'orderAgain' })) : gemFirst(s, order))); }
   const p = plan.plan, byId = new Map(plan.nodes.map(n => [n.id, n])); if (!p.goal.length) return null;
   return el('div', {}, el('p', { role: 'status', style: 'font-size:18px;margin-bottom:10px', textContent: fill(u.treeDone, p.have.length, p.goal.length) }), el('div', { className: 'bar', style: 'margin:0 0 14px' }, el('i', { style: `width:${100 * p.have.length / p.goal.length}%` })),
     p.next.length > 0 && el('h2', { style: 'margin-bottom:8px;font-size:20px', textContent: u.nextPoints }), el('div', { className: 'next' }, p.next.slice(0, 10).map((id, i) => { const n = byId.get(id), b = el('button', { onclick: () => treeFocus(id) }, el('b', { textContent: i + 1 }), el('div', {}, el('b', { textContent: n.name }), el('p', { textContent: n.lines.join(', ') }))); b.dataset.next = id; return b; })), p.extra.length > 0 && el('p', { className: 'm', style: 'font-size:15px;margin-top:8px', textContent: fill(u.extraPoints, p.extra.length) }));

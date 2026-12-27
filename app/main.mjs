@@ -49,11 +49,13 @@ const notify = () => { mainWindow?.webContents.send('state', state()); menu(); }
 const invalidate = () => { sample = comp = tree = null; compN++; }; // what was measured is no longer valid
 // Loads a build; only replaces the one in use if the new one works
 const saveRecent = l => { recent = l; write('recent.json', JSON.stringify(l)); };
+let loadN = 0; // a newer load, or changing the character, makes the one being read not count
 async function load(xml, source, keep = false) {
-  const before = status, className = build?.className, t0 = Date.now(); status = 'reading'; error = savedPage = null; notify();
+  const n = ++loadN, before = build ? 'ready' : 'empty', className = build?.className, t0 = Date.now(); status = 'reading'; error = savedPage = null; notify();
   try {
     const choice = keep ? { mainSkill: cfg.mainSkill, spectre: cfg.spectre } : { mainSkill: null, spectre: null };
-    build = await enqueue(() => engine.request('load', { xml, scenario: cfg.scenario, ...choice }));
+    const b = await enqueue(() => engine.request('load', { xml, scenario: cfg.scenario, ...choice })); if (n !== loadN) return;
+    build = b;
     Object.assign(cfg, { mainSkill: choice.mainSkill ? build.mainSkill : null, spectre: choice.spectre });
     if (className && className !== build.className) Object.assign(cfg, { name: '', nameFrom: null, page: null }); // pasted another character
     if (source?.type === 'file' && (!cfg.name || cfg.source?.file !== source.file)) cfg.name = path.basename(source.file, path.extname(source.file)).slice(0, 40);
@@ -61,9 +63,10 @@ async function load(xml, source, keep = false) {
     if (source || mustRecalc) saveRecent([]); mustRecalc = false; invalidate(); // the old verdicts were against other gear
     saveCfg(); watchBuild(); status = 'ready'; log.add('character', { class: build.className, ascendancy: build.ascendancy, level: build.level, skill: build.mainSkill, skills: build.skills.length, items: build.equippedCount, damage: build.dps, ms: Date.now() - t0 });
   } catch (e) {
-    log.add('ERROR character', e);
+    if (n !== loadN) return; log.add('ERROR character', e);
     status = before === 'ready' ? 'ready' : 'empty'; error = message(e);
-    if (before === 'ready') await enqueue(() => engine.request('load', { xml: fs.readFileSync(data('character.xml'), 'utf8'), scenario: cfg.scenario, mainSkill: cfg.mainSkill, spectre: cfg.spectre })).then(b => { build = b; }, () => {});
+    if (before === 'ready') await enqueue(() => engine.request('load', { xml: fs.readFileSync(data('character.xml'), 'utf8'), scenario: cfg.scenario, mainSkill: cfg.mainSkill, spectre: cfg.spectre })).then(b => { if (n === loadN) build = b; }, () => {});
+    if (n !== loadN) return;
   }
   notify(); if (status === 'ready') { findName(); adviseSoon(); } checkUp();
 }
@@ -79,7 +82,7 @@ const connect = async text => { const p = ninjaPage(text); if (p) { Object.assig
 const connectFile = async (file, keep = true) => { let xml; try { xml = validate(fs.readFileSync(file, 'utf8')); } catch (e) { error = e instanceof Failure ? message(e) : T().errors.FILE; return notify(); } await load(xml, { type: 'file', file }, keep); };
 let watched = null, mustRecalc = false;
 // "I equipped this": puts the recent item in the stored build, without going through poe.ninja. The same shortcut undoes it.
-async function swapXml(xml) { build = await enqueue(() => engine.request('load', { xml, scenario: cfg.scenario, mainSkill: cfg.mainSkill, spectre: cfg.spectre })); write('character.xml', xml); invalidate(); adviseSoon(); }
+async function swapXml(xml) { const n = loadN, b = await enqueue(() => engine.request('load', { xml, scenario: cfg.scenario, mainSkill: cfg.mainSkill, spectre: cfg.spectre })); if (n !== loadN) throw new Error('STOPPED'); build = b; write('character.xml', xml); invalidate(); adviseSoon(); }
 async function equip(i = 0) {
   const r = recent[i]; if (status !== 'ready' || measuring || !r?.text || r.same || r.justEquipped) return;
   const xml = fs.readFileSync(data('character.xml'), 'utf8'), previous = { xml, recent, when: cfg.when }; measuring++; requestId++; // the reason still being measured stops here
@@ -87,12 +90,12 @@ async function equip(i = 0) {
     const next = (await enqueue(() => engine.request('equip', { text: r.text, slot: r.slot }))).xml; await swapXml(validate(next));
     log.add('equipped', r.slot); undo = previous; cfg.when = Date.now(); saveCfg(); saveRecent([{ ...r, justEquipped: true }]); notify();
     display({ type: 'notice', color: 'good', title: T().equippedMsg(r.name.split(', ')[0]), sub: T().equippedMsgSub(cfg.equipShortcut) }, 5);
-  } catch (e) { log.add('ERROR equip', e); await enqueue(() => engine.request('load', { xml, scenario: cfg.scenario, mainSkill: cfg.mainSkill, spectre: cfg.spectre })).then(b => { build = b; }, () => {}); notify(); display({ type: 'notice', color: 'bad', title: T().equipFailed }, 5); } finally { measuring--; }
+  } catch (e) { if (e.message === 'STOPPED') return; log.add('ERROR equip', e); await enqueue(() => engine.request('load', { xml, scenario: cfg.scenario, mainSkill: cfg.mainSkill, spectre: cfg.spectre })).then(b => { build = b; }, () => {}); notify(); display({ type: 'notice', color: 'bad', title: T().equipFailed }, 5); } finally { measuring--; }
 }
 async function unequip() {
   for (let i = 0; measuring && i < 200; i++) await new Promise(r => setTimeout(r, 50)); // an item still being measured finishes first
   if (!undo || measuring) return; const d = undo; measuring++;
-  try { await swapXml(d.xml); undo = null; cfg.when = d.when; saveCfg(); saveRecent(d.recent); notify(); display({ type: 'notice', title: T().undone }, 4); } catch (e) { log.add('ERROR undo', e); error = message(e); notify(); } finally { measuring--; }
+  try { await swapXml(d.xml); undo = null; cfg.when = d.when; saveCfg(); saveRecent(d.recent); notify(); display({ type: 'notice', title: T().undone }, 4); } catch (e) { if (e.message === 'STOPPED') return; log.add('ERROR undo', e); error = message(e); notify(); } finally { measuring--; }
 }
 let pressed = false;
 async function equipPressed() {
@@ -102,27 +105,27 @@ async function equipPressed() {
   try { for (let i = 0; measuring && i < 200; i++) await new Promise(r => setTimeout(r, 50)); if (!measuring && recent[0] !== old) await equip(0); } finally { pressed = false; }
 }
 async function compareGuide() {
-  if (status !== 'ready' || comp || !guide?.items?.length) return; const n = compN;
+  if (status !== 'ready' || (comp && !comp.failed) || !guide?.items?.length) return; const n = compN; asked++; // someone is waiting for this one
   comp = { done: 0, total: guide.items.length }; notify();
   try {
     const r = await compare((op, d) => enqueue(() => { if (n !== compN) throw new Error('STOPPED'); return engine.request(op, d); }), guide, cfg.language, (done, total) => { if (n !== compN) return false; comp = { done, total }; notify(); });
     if (r && n === compN) { comp = r; notify(); }
-  } catch (e) { if (n === compN) { log.add('ERROR compare', e); comp = { failed: true, places: [], improve: [] }; if (/^ENGINE/.test(e.message)) await enqueue(() => engine.request('load', { xml: fs.readFileSync(data('character.xml'), 'utf8'), scenario: cfg.scenario, mainSkill: cfg.mainSkill, spectre: cfg.spectre })).catch(() => {}); notify(); } }
+  } catch (e) { if (n === compN) { log.add('ERROR compare', e); comp = { failed: true, places: [], improve: [] }; if (/^ENGINE/.test(e.message)) await enqueue(() => engine.request('load', { xml: fs.readFileSync(data('character.xml'), 'utf8'), scenario: cfg.scenario, mainSkill: cfg.mainSkill, spectre: cfg.spectre })).catch(() => {}); notify(); } } finally { asked--; }
 }
 // What to improve first: measured in the background, one line at a time and at low priority, so the game and the copied items go first. Kept until the character changes.
-let adviceTimer = null, lastItem = 0; const slow = v => { try { os.setPriority(engine.p.pid, v ? os.constants.priority.PRIORITY_BELOW_NORMAL : os.constants.priority.PRIORITY_NORMAL); } catch {} };
+let adviceTimer = null, adviceN = 0, asked = 0, lastItem = 0; const slow = v => { try { os.setPriority(engine.p.pid, v ? os.constants.priority.PRIORITY_BELOW_NORMAL : os.constants.priority.PRIORITY_NORMAL); } catch {} };
 function adviseSoon() {
   let xml; try { xml = fs.readFileSync(data('character.xml'), 'utf8'); } catch { return; }
-  const key = createHash('sha1').update([xml, cfg.scenario, cfg.mainSkill, cfg.spectre, app.getVersion()].join('|')).digest('hex'); if (key === adviceKey && advice && !advice.failed) return;
+  const key = createHash('sha1').update([xml, cfg.scenario, cfg.mainSkill, cfg.spectre, app.getVersion()].join('|')).digest('hex'); if (key === adviceKey && advice?.fix) return; // one cut short by a reload starts again
   adviceKey = key; const kept = readJson('advice.json', null); advice = kept?.key === key ? kept.advice : null; notify();
-  clearTimeout(adviceTimer); if (!advice) adviceTimer = setTimeout(() => findAdvice(key), 1500);
+  adviceN++; clearTimeout(adviceTimer); if (!advice) adviceTimer = setTimeout(() => findAdvice(key), 1500);
 }
 async function findAdvice(key) {
-  const current = () => key === adviceKey && status === 'ready', b = build; if (!current()) return; const t0 = Date.now(); advice = { done: 0, total: 1 }; notify();
+  const n = adviceN, current = () => n === adviceN && key === adviceKey && status === 'ready', b = build; if (!current()) return; const t0 = Date.now(); advice = { done: 0, total: 1 }; notify();
   try {
-    const r = await advise(async (op, d) => { while (measuring || explaining || Date.now() - lastItem < 5000) await new Promise(r => setTimeout(r, 200)); return enqueue(async () => { if (!current()) throw new Error('STOPPED'); slow(true); try { return await engine.request(op, d); } finally { slow(false); } }); }, b, (done, total) => { if (!current()) return false; if (done !== advice?.done) { advice = { done, total }; notify(); } });
+    const r = await advise(async (op, d) => { while (measuring || explaining || asked || Date.now() - lastItem < 5000) await new Promise(r => setTimeout(r, 200)); return enqueue(async () => { if (!current()) throw new Error('STOPPED'); slow(true); try { return await engine.request(op, d); } finally { slow(false); } }); }, b, (done, total) => { if (!current()) return false; if (done !== advice?.done) { advice = { done, total }; notify(); } });
     if (r && current()) { advice = r; write('advice.json', JSON.stringify({ key, advice })); log.add('advice', { ms: Date.now() - t0, damage: r.damage.length, survival: r.survival.length }); notify(); }
-  } catch (e) { if (e.message !== 'STOPPED') { log.add('ERROR advice', e); if (key === adviceKey) advice = { failed: true }; if (/^ENGINE/.test(e.message)) await enqueue(() => engine.request('load', { xml: fs.readFileSync(data('character.xml'), 'utf8'), scenario: cfg.scenario, mainSkill: cfg.mainSkill, spectre: cfg.spectre })).catch(() => {}); notify(); } }
+  } catch (e) { if (e.message !== 'STOPPED') { log.add('ERROR advice', e); if (n === adviceN) advice = { failed: true }; if (/^ENGINE/.test(e.message)) await enqueue(() => engine.request('load', { xml: fs.readFileSync(data('character.xml'), 'utf8'), scenario: cfg.scenario, mainSkill: cfg.mainSkill, spectre: cfg.spectre })).catch(() => {}); notify(); } }
 }
 // Loot filter: what would be highlighted, and making it when the user asks
 const drops = async () => { const g = guide; if (!g || status !== 'ready') return null; const name = i => String(i.name).split(',')[0].trim(); const { bases } = await enqueue(() => engine.request('bases', { items: g.items.map(i => ({ name: name(i), base: i.base ?? undefined, unique: !!i.unique })) })), { items: worn } = await enqueue(() => engine.request('wornItems')); return wantedDrops(g.items, worn, bases); };
@@ -134,22 +137,22 @@ async function createFilter() {
 // Which missing gem comes first: asked by the Skills screen, one gem at a time, so a copied item never waits for it
 let orderN = 0, gemsDone = null;
 async function order(skills) {
-  if (status !== 'ready' || !Array.isArray(skills)) return null; gemsDone = null; const n = ++orderN, b = build, current = () => n === orderN && b === build && status === 'ready';
+  if (status !== 'ready' || !Array.isArray(skills)) return null; gemsDone = null; asked++; const n = ++orderN, b = build, current = () => n === orderN && b === build && status === 'ready';
   try {
     return await gemOrder(async (op, d) => { while (measuring || explaining) await new Promise(r => setTimeout(r, 100)); return enqueue(() => { if (!current()) throw new Error('STOPPED'); return engine.request(op, d); }); }, b, skills, (done, total) => { if (!current()) return false; gemsDone = { done, total }; notify(); });
-  } catch (e) { if (e.message === 'STOPPED') return null; log.add('ERROR gems', e); if (/^ENGINE/.test(e.message)) await enqueue(() => engine.request('load', { xml: fs.readFileSync(data('character.xml'), 'utf8'), scenario: cfg.scenario, mainSkill: cfg.mainSkill, spectre: cfg.spectre })).catch(() => {}); return { failed: true }; }
+  } catch (e) { if (e.message === 'STOPPED') return null; log.add('ERROR gems', e); if (/^ENGINE/.test(e.message)) await enqueue(() => engine.request('load', { xml: fs.readFileSync(data('character.xml'), 'utf8'), scenario: cfg.scenario, mainSkill: cfg.mainSkill, spectre: cfg.spectre })).catch(() => {}); return { failed: true }; } finally { asked--; }
 }
 // The guide's skills and passive tree beside the character's
 async function follow() {
   const g = guide; if (!g || status !== 'ready') return null; if (!g.skills && !g.passives) return { old: true };
-  tree ??= enqueue(() => engine.request('tree')); const { nodes } = await tree, skills = g.skills ?? [], ids = [...new Set(skills.flatMap(s => [s.id, ...s.supports.map(x => x.id)]))];
+  tree ??= enqueue(() => engine.request('tree')).catch(e => { tree = null; throw e; }); const { nodes } = await tree, skills = g.skills ?? [], ids = [...new Set(skills.flatMap(s => [s.id, ...s.supports.map(x => x.id)]))];
   const { names, mine } = await enqueue(() => engine.request('gems', { ids })), byId = new Map(ids.map((k, i) => [k, names[i]])), nameOf = k => byId.get(k) || k.replace(/^(Skill|Support)Gem/, '').replace(/([a-z])([A-Z])/g, '$1 $2');
   const { stages, now } = stagesOf(skills, build.level);
   return { nodes, plan: planTree(g.passives ?? [], nodes, build.level), stages: stages.map(s => ({ ...s, skills: planSkills(skills.filter(x => x.from === s.from && x.to === s.to), mine, nameOf) })), now };
 }
 async function forget() { // "Change character": deletes only what the app stored about it
   cfg = { ...cfg, lastCode: null, mainSkill: null, spectre: null, source: null, when: null, setupDone: false, name: '', nameFrom: null, page: null }; watchBuild(); saveCfg(); saveRecent([]);
-  fs.rmSync(data('character.xml'), { force: true }); log.clear(); build = error = undo = null; invalidate(); status = 'empty'; requestId++; notify();
+  loadN++; adviceN++; adviceKey = advice = null; clearTimeout(adviceTimer); fs.rmSync(data('character.xml'), { force: true }); log.clear(); build = error = undo = null; invalidate(); status = 'empty'; requestId++; notify();
 }
 const saveGuides = () => { write('guides.json', JSON.stringify(guides)); if (guide) write('guide.json', JSON.stringify(guide)); else fs.rmSync(data('guide.json'), { force: true }); };
 // A build saved by PoB2 has no name of its own: the file's name tells the variations apart
@@ -177,7 +180,7 @@ async function readAgain(id, byHand) {
     if (!guides.includes(old)) return says(null); // replaced or removed meanwhile
     if (!g.items.length && old.items.length) throw new Error('EMPTY_GUIDE');
     const places = changedPlaces(old.items, g.items); if (places.length) g.changed = { when: Date.now(), places };
-    const used = guide === old, other = JSON.stringify([g.name, g.items]) !== JSON.stringify([old.name, old.items]); guides = guides.map(x => x === old ? g : x); if (used) { guide = g; if (other) invalidate(); } saveGuides(); says('done'); notify();
+    const used = guide === old, what = x => JSON.stringify([x.name, x.items, x.skills, x.passives]), other = what(g) !== what(old); guides = guides.map(x => x === old ? g : x); if (used) { guide = g; if (other) invalidate(); } saveGuides(); says('done'); notify();
     if (places.length) { log.add('guide updated', places.length); const l = T().list(places.map(p => (T().slotNames[p] ?? p).replace(/^(o|a|os|as|um|uma|your) /, ''))).replace(/^./, c => c.toUpperCase()); if (!showing && !measuring) display({ type: 'notice', color: 'good', title: T().guideUpdated, sub: guides.length > 1 ? `${shortNames(guides.map(x => x.name))[guides.indexOf(g)]}: ${l}` : l }, 6); }
   } catch (e) { log.add('ERROR guide check', e); says('failed'); }
 }
@@ -192,7 +195,7 @@ async function tagTypes(g) { // type of each guide item, to pick its picture
 }
 async function prepareSample() { // options preview: a real item, measured on the user's character
   if (status !== 'ready') return null;
-  sample ??= await enqueue(() => evaluate(engine, EXAMPLE, cfg.language, guide, cfg.shown.includes('others'))).catch(() => null); notify();
+  if (!sample) { const n = compN, r = await enqueue(() => evaluate(engine, EXAMPLE, cfg.language, guide, cfg.shown.includes('others'))).catch(() => null); if (n === compN) sample = r; } notify();
 }
 function watchBuild() { // build saved in PoB2: follows the file
   const next = cfg.source?.type === 'file' ? cfg.source.file : null;
@@ -219,7 +222,7 @@ async function item(text, example = false) {
     if (r.slot && !example) { saveRecent([r, ...recent.filter(x => x.name !== r.name)].slice(0, 4)); notify(); if (whyWait) why(r, show, n); }
   } catch (e) {
     log.add('ERROR item', e);
-    if (/^ENGINE/.test(e.message)) { display({ type: 'notice', title: message(e) }, 5); await reload(); } // restarts the engine for the next item
+    if (/^ENGINE/.test(e.message)) { display({ type: 'notice', title: message(e) }, 5); if (status !== 'reading') await reload(); } // restarts the engine for the next item
     else if (n === requestId) display({ type: 'notice', title: message(e) }, 5);
   } finally { measuring--; if (!example) lastItem = Date.now(); }
 }

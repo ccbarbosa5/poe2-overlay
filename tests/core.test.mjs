@@ -90,3 +90,7 @@ test('missing attributes say who needs them: the new item or something already w
   r = j({ ReqStr: 56 }, [{ attr: 'Str', n: 6 }]); assert.deepEqual(r.warnings, ['Your support gems need 6 more Strength']);
   r = j({ ReqStr: 77 }, [sword], { ReqStr: 60 }); assert.equal(r.title, T.swap(T.slotNames['Body Armour'])); assert.deepEqual(r.warnings, []);
 });
+test('a white or magic item in a guide from PoB2 has no line of numbers as its base', async () => {
+  const item = (id, s) => `<Item id="${id}">\n${s}\n</Item>`, xml = `<PathOfBuilding2><Build level="9" className="Warrior" ascendClassName="None"></Build><Tree activeSpec="1"><Spec nodes="1"></Spec></Tree><Items activeItemSet="1">${item(1, 'Rarity: NORMAL\nStone Cuirass\nArmour: 426\nImplicits: 0')}${item(2, 'Rarity: MAGIC\nSombre Gloves of Combat\nEnergy Shield: 16\nImplicits: 0\n+5 to Strength')}${item(3, 'Rarity: RARE\nDusk Band\nRuby Ring\nImplicits: 0\n+9 to Strength')}<ItemSet id="1"><Slot name="Body Armour" itemId="1"/><Slot name="Gloves" itemId="2"/><Slot name="Ring 1" itemId="3"/></ItemSet></Items></PathOfBuilding2>`;
+  assert.deepEqual((await readGuide(xml)).items.map(i => [i.name, i.base]), [['Stone Cuirass', null], ['Sombre Gloves of Combat', null], ['Dusk Band', 'Ruby Ring']]);
+});
