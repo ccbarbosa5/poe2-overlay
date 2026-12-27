@@ -99,3 +99,8 @@ test('the reason starts again when something else is measured in the middle', as
   assert.deepEqual(asked, [true, false, true, false]); assert.match(l[0], /maximum Life/);
   await assert.rejects(explain(async (op, d) => { if (d.first) return { more: true }; throw new Error('NO_WHY'); }, { slot: 'Ring 1', text: '', damage: 0, survival: 5 }, 'en'), /NO_WHY/);
 });
+test('the notice the game puts above an item that cannot be used yet is not its name', async () => {
+  const cannot = (t, notice) => t.replace(/^((?:Rarity|Raridade): .*\n)/m, `$1${notice}\n--------\n`);
+  await m.request('load', { xml: BUILDS[0].xml });
+  for (const [t, notice, l] of [[RING, 'You cannot use this item. Its stats will be ignored', 'en'], [RING_PT, 'Este item não pode ser usado. Seus atributos serão ignorados', 'pt']]) { const a = await evaluate(m, t, l), b = await evaluate(m, cannot(t, notice), l); assert.equal(b.name, a.name); assert.deepEqual([b.damage, b.survival, b.warnings], [a.damage, a.survival, a.warnings]); }
+});

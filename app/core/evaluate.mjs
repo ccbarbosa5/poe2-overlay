@@ -46,7 +46,7 @@ export function judge(s, before, r, T, incomplete) {
 }
 
 export async function evaluate(engine, original, language = 'en', guide = null, withOthers = false, advice = null) {
-  const T = TEXTS[language], text = original.replace(/\r/g, '');
+  const T = TEXTS[language], text = original.replace(/\r/g, '').replace(/^((?:Rarity|Raridade): .*\n)[^\n]*\w\.(?: [^\n]*)?\n-{4,}\n/m, '$1'); // "You cannot use this item. Its stats will be ignored" comes before the name
   if (!/^(Rarity|Raridade): /m.test(text)) throw new Error('LANGUAGE');
   let en = text, leftOut = [], name;
   if (isPortuguese(text)) { try { ({ text: en, warnings: leftOut, name } = translate(text)); } catch { throw new Error('UNKNOWN_ITEM'); } }
