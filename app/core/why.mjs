@@ -20,8 +20,8 @@ export async function explain(request, r, language) {
   if (!hasReason(r)) return [];
   if (r.short) { const w = await request('worst', { slot: r.slot, text: r.text }), v = Math.round((w.worst / w.before - 1) * 1000) / 10; if (w.before > 0 && w.worst < w.dps * .995) first.push(T.worst(v)); }
   if (!big(r.damage) && !big(r.survival)) return first;
-  let w = await request('why', { first: true, slot: r.slot, text: r.text });
-  for (let i = 0; w.more && i < 60; i++) w = await request('why', {});
+  const begin = () => request('why', { first: true, slot: r.slot, text: r.text }); let w = await begin(), again = 0;
+  for (let i = 0; w.more && i < 60; i++) try { w = await request('why', {}); } catch (e) { if (!/^NO_WHY/.test(e.message) || again++ > 2) throw e; w = await begin(); } // something else was measured in between: starts again
   if (w.more) return first;
   return [...first, big(r.damage) && (w.stops != null ? T.why.stops(w.stops || T.ui.minions) : reason(w.lines, 'dps', w.dps, T, w.base)), big(r.survival) && reason(w.lines, 'ehp', w.ehp, T, w.base)].filter(Boolean);
 }

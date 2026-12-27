@@ -1,5 +1,5 @@
 import test, { after } from 'node:test'; import assert from 'node:assert/strict'; import path from 'node:path'; import zlib from 'node:zlib';
-import { Engine } from '../app/core/engine.mjs'; import { importBuild, rawLink } from '../app/core/import.mjs'; import { evaluate, judge, isItem } from '../app/core/evaluate.mjs'; import { originOf, checksAlone, canCheck, changedPlaces, isDue, DAY } from '../app/core/follow.mjs'; import { stored, put, remove, shortNames } from '../app/core/guides.mjs'; import { reason } from '../app/core/why.mjs'; import { TEXTS } from '../app/core/texts.mjs';
+import { Engine } from '../app/core/engine.mjs'; import { importBuild, rawLink } from '../app/core/import.mjs'; import { evaluate, judge, isItem } from '../app/core/evaluate.mjs'; import { explain } from '../app/core/why.mjs'; import { originOf, checksAlone, canCheck, changedPlaces, isDue, DAY } from '../app/core/follow.mjs'; import { stored, put, remove, shortNames } from '../app/core/guides.mjs'; import { reason } from '../app/core/why.mjs'; import { TEXTS } from '../app/core/texts.mjs';
 import { readGuide, guideTip } from '../app/core/guide.mjs'; import { LEVELS, OPTIONS, GROUPS, levelOf } from '../app/core/details.mjs';
 import { BUILDS, RING, RING_PT } from './builds.mjs';
 const R = path.resolve(import.meta.dirname, '..'), m = new Engine({ pob: path.join(R, 'resources/pob'), folder: path.join(R, 'app/engine') }), xml = BUILDS[0].xml;
@@ -93,4 +93,9 @@ test('missing attributes say who needs them: the new item or something already w
 test('a white or magic item in a guide from PoB2 has no line of numbers as its base', async () => {
   const item = (id, s) => `<Item id="${id}">\n${s}\n</Item>`, xml = `<PathOfBuilding2><Build level="9" className="Warrior" ascendClassName="None"></Build><Tree activeSpec="1"><Spec nodes="1"></Spec></Tree><Items activeItemSet="1">${item(1, 'Rarity: NORMAL\nStone Cuirass\nArmour: 426\nImplicits: 0')}${item(2, 'Rarity: MAGIC\nSombre Gloves of Combat\nEnergy Shield: 16\nImplicits: 0\n+5 to Strength')}${item(3, 'Rarity: RARE\nDusk Band\nRuby Ring\nImplicits: 0\n+9 to Strength')}<ItemSet id="1"><Slot name="Body Armour" itemId="1"/><Slot name="Gloves" itemId="2"/><Slot name="Ring 1" itemId="3"/></ItemSet></Items></PathOfBuilding2>`;
   assert.deepEqual((await readGuide(xml)).items.map(i => [i.name, i.base]), [['Stone Cuirass', null], ['Sombre Gloves of Combat', null], ['Dusk Band', 'Ruby Ring']]);
+});
+test('the reason starts again when something else is measured in the middle', async () => {
+  const asked = []; let cut = true, l = await explain(async (op, d) => { asked.push(!!d.first); if (d.first) return { more: true }; if (cut) { cut = false; throw new Error('NO_WHY'); } return { lines: [{ text: '+50 to maximum Life', dps: 0, ehp: 100 }], dps: 0, ehp: 100 }; }, { slot: 'Ring 1', text: '', damage: 0, survival: 5 }, 'en');
+  assert.deepEqual(asked, [true, false, true, false]); assert.match(l[0], /maximum Life/);
+  await assert.rejects(explain(async (op, d) => { if (d.first) return { more: true }; throw new Error('NO_WHY'); }, { slot: 'Ring 1', text: '', damage: 0, survival: 5 }, 'en'), /NO_WHY/);
 });

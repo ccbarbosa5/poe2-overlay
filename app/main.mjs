@@ -108,7 +108,7 @@ async function compareGuide() {
   if (status !== 'ready' || (comp && !comp.failed) || !guide?.items?.length) return; const n = compN; asked++; // someone is waiting for this one
   comp = { done: 0, total: guide.items.length }; notify();
   try {
-    const r = await compare((op, d) => enqueue(() => { if (n !== compN) throw new Error('STOPPED'); return engine.request(op, d); }), guide, cfg.language, (done, total) => { if (n !== compN) return false; comp = { done, total }; notify(); });
+    const r = await compare(async (op, d) => { while (measuring || explaining) await new Promise(r => setTimeout(r, 100)); return enqueue(() => { if (n !== compN) throw new Error('STOPPED'); return engine.request(op, d); }); }, guide, cfg.language, (done, total) => { if (n !== compN) return false; comp = { done, total }; notify(); });
     if (r && n === compN) { comp = r; notify(); }
   } catch (e) { if (n === compN) { log.add('ERROR compare', e); comp = { failed: true, places: [], improve: [] }; if (/^ENGINE/.test(e.message)) await enqueue(() => engine.request('load', { xml: fs.readFileSync(data('character.xml'), 'utf8'), scenario: cfg.scenario, mainSkill: cfg.mainSkill, spectre: cfg.spectre })).catch(() => {}); notify(); } } finally { asked--; }
 }
