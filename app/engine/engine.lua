@@ -42,6 +42,35 @@ local function spectreGems()
 	end
 	return r
 end
+-- Spectres the player is planning to use: each one copies the first Spectre gem (level and supports) with another monster. One that the build has by now isn't added
+local PLANNED = setmetatable({}, { __mode = "k" }) -- the skill groups that are not in the build
+local GEM_FIELDS = { "gemId", "skillId", "variantId", "nameSpec", "level", "quality", "enabled", "enableGlobal1", "enableGlobal2", "corrupted", "corruptLevel" }
+local function planSpectres(l)
+	local tab, first, has = build.skillsTab, nil, {}
+	for _, g in ipairs(tab.socketGroupList) do
+		local gem = mainGem(g)
+		if gem and g.enabled and isSpectre(gem) then first = first or g; if not untyped(gem) then has[clean(data.minions[gem.skillMinion].name)] = true end end
+	end
+	if not first then return end
+	for _, c in ipairs(l) do
+		local m = data.minions[c.id]
+		if m and not has[clean(m.name)] then
+			has[clean(m.name)] = true
+			local main, g = mainGem(first), { label = "", enabled = true, gemList = {}, mainActiveSkill = 1, mainActiveSkillCalcs = 1, set1 = first.set1, set2 = first.set2 }
+			for _, x in ipairs(first.gemList) do
+				if x == main or x.gemData and x.gemData.grantedEffect.support and not x.gemData.grantedEffect.isLineage then -- a lineage support can only be used once
+					local n = { count = 1 }
+					for _, k in ipairs(GEM_FIELDS) do n[k] = x[k] end
+					if x == main then n.skillMinion, n.skillMinionCalcs = c.id, c.id; FIXED[n] = c.count end
+					g.gemList[#g.gemList + 1] = n
+				end
+			end
+			if not isValueInArray(build.spectreList, c.id) then table.insert(build.spectreList, c.id) end
+			table.insert(tab.socketGroupList, g); tab:ProcessSocketGroup(g); PLANNED[g] = true
+		end
+	end
+end
+local ORIGINAL = setmetatable({}, { __mode = "k" }) -- the monster fields as they came, to save the build without the player's choices
 local function load(p)
 	-- A build from a game version newer than this engine would load as another class with no damage
 	local target = p.xml:match('<Build [^>]-targetVersion="([^"]*)"')
@@ -55,7 +84,7 @@ local function load(p)
 	build = __mainObject__.main.modes["BUILD"]
 	for i, gem in ipairs(spectreGems()) do
 		local c, own = p.spectres and p.spectres[i], untyped(gem) and "" or gem.skillMinion
-		OWNED[gem] = own
+		OWNED[gem], ORIGINAL[gem] = own, { gem.skillMinion, gem.skillMinionCalcs }
 		if c and (not c.was or c.was == own) then -- a choice made for another monster doesn't count any more
 			if c.id and data.minions[c.id] then
 				if not isValueInArray(build.spectreList, c.id) then table.insert(build.spectreList, c.id) end
@@ -64,6 +93,7 @@ local function load(p)
 			FIXED[gem] = c.count
 		end
 	end
+	if p.planned then planSpectres(p.planned) end
 	build.configTab.input.enemyIsBoss = SCENARIOS[p.scenario or "boss"] or SCENARIOS.boss
 	build.configTab:BuildModList()
 	build.itemsTab:PopulateSlots() -- takes off now what can't be worn, or it would only go when the first item is measured
@@ -302,9 +332,11 @@ function OPS.load(p)
 	for _, h in ipairs(options) do if h.key == p.mainSkill then best = h end end
 	best = best or own or auto or options[1]
 	local gems, names, defined = {}, {}, true
+	local planned = {}
+	for g in pairs(PLANNED) do local gem = mainGem(g); if gem then planned[gem] = true end end
 	for i, gem in ipairs(spectreGems()) do
 		local name = not untyped(gem) and clean(data.minions[gem.skillMinion].name) or nil
-		gems[i] = { name = name, own = OWNED[gem], id = name and gem.skillMinion, count = name and gem.count, fixed = FIXED[gem] and true or false }
+		gems[i] = { name = name, own = OWNED[gem], id = name and gem.skillMinion, count = name and gem.count, fixed = FIXED[gem] and true or false, planned = planned[gem] }
 		if name then names[#names + 1] = name else defined = false end
 	end
 	local spectreName = #gems > 0 and { defined = defined, name = names[1] and table.concat(names, ", ") or nil, gems = gems } or nil
@@ -580,7 +612,7 @@ function OPS.gems(p)
 	for i, id in ipairs(p.ids) do names[i] = byKey[id] and gemName(byKey[id]) or false end
 	for i, g in ipairs(build.skillsTab.socketGroupList) do
 		local gem = mainGem(g)
-		if gem and g.enabled and gem.gemData.gameId then
+		if gem and g.enabled and not PLANNED[g] and gem.gemData.gameId then
 			local s = {}
 			for _, x in ipairs(g.gemList) do if x.gemData and x.gemData.grantedEffect.support then s[#s + 1] = { id = gemKey(x.gemData.gameId), name = gemName(x.gemData) } end end
 			mine[#mine + 1] = { id = gemKey(gem.gemData.gameId), name = gemName(gem.gemData), level = gem.level, monster = isSpectre(gem) and not untyped(gem) and clean(data.minions[gem.skillMinion].name) or nil, group = i, supports = s, granted = g.source and true or nil }
@@ -663,6 +695,9 @@ end
 function OPS.equip(p) -- the user equipped the item in game: returns the build with it
 	if not LIVE then error("NO_BUILD", 0) end
 	equip(p.slot, p.text)
+	local l = build.skillsTab.socketGroupList -- only what the character has is saved
+	for i = #l, 1, -1 do if PLANNED[l[i]] then table.remove(l, i) end end
+	for _, gem in ipairs(spectreGems()) do local o = ORIGINAL[gem]; if o then gem.skillMinion, gem.skillMinionCalcs = o[1], o[2] end end
 	return { xml = build:SaveDB("app") }
 end
 function OPS.verify() -- measures the loaded build again (tests)

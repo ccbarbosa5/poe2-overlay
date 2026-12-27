@@ -121,3 +121,8 @@
 - Loot filter: the guide's items are highlighted by default. The player can turn any of them off and add other bases and uniques with a search. Off only removes the extra highlight: NeverSink's own rule decides the rest. Each guide keeps its own choices (`filterPicks`).
 - The list to add from comes from the engine's game data, without what never drops as a rare (flasks, charms, "Runeforged" bases) and weapon types the game doesn't have yet.
 - Guide skills say which monster each Spectre is. A `.build` file has no field for it, but the poe-vault link inside the file carries the whole build (Brotli, base64), so the app reads it from there without going online, and only when the skills in the link are exactly the ones in the file. PoB builds say it in the gem's name. When the guide doesn't say it, the screen says so.
+
+## New in 0.18.0
+- Spectres to plan ahead: "Add Spectre" on the Character screen puts another monster in the calculation, up to five, each with its own count. It copies the level and supports of the first Spectre gem (`planSpectres` in the engine), except lineage supports, which can only be used once. The screen says it is simulated.
+- A planned Spectre is never written to the saved character, and it leaves on its own when the build comes with a Spectre of the same monster.
+- Marking an item as equipped saves the character without the monster choices, so they stay in the settings with their counts.
