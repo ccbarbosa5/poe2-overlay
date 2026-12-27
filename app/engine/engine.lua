@@ -42,20 +42,57 @@ local function spectreGems()
 	end
 	return r
 end
--- Spectres the player is planning to use: each one copies the first Spectre gem (level and supports) with another monster. One that the build has by now isn't added
+-- Different monsters can share a name (there are three Vaal Guards). What tells them apart is what the player can see: the Spirit, the attacks and where they are found.
+-- KIND gives the same id to the ones with nothing to tell them apart, as some are in the game data more than once
+local KIND, DETAIL -- KIND: id -> id of the first equal one; DETAIL: by that id, only for repeated names
+local function kinds()
+	if KIND then return KIND end
+	KIND, DETAIL = {}, {}
+	local ids, look, first, names = {}, {}, {}, {}
+	for id in pairs(data.minions) do if id:match("^Metadata/Monsters") then ids[#ids + 1] = id end end
+	table.sort(ids, function(a, b) -- the ones with a known place first, then the shortest id: always the same order
+		local x, y = data.minions[a].spawnLocation, data.minions[b].spawnLocation
+		x, y = x and #x > 0 or false, y and #y > 0 or false
+		if x ~= y then return x end
+		return #a == #b and a < b or #a < #b
+	end)
+	for _, id in ipairs(ids) do
+		local m, l, seen = data.minions[id], {}, {}
+		for _, s in ipairs(m.skillList or {}) do
+			local x = data.skills[s]
+			local n = x and x.name and clean(x.name)
+			if n and n ~= "" and not seen[n] and #l < 3 then seen[n] = true; l[#l + 1] = n end
+		end
+		local place = m.spawnLocation and m.spawnLocation[1]
+		local d = { spirit = m.spectreReservation, skills = table.concat(l, ", "), place = place and clean(place) }
+		local base = table.concat({ m.name, tostring(d.spirit), d.skills }, "|")
+		local key = base .. "|" .. (d.place or "")
+		local same = first[key] or not d.place and look[base] -- one with no known place is taken as the one that has it
+		if not same then
+			same = id; first[key], look[base] = id, look[base] or id
+			names[m.name] = names[m.name] or {}; table.insert(names[m.name], { id = id, d = d })
+		end
+		KIND[id] = same
+	end
+	for _, l in pairs(names) do if #l > 1 then for _, x in ipairs(l) do DETAIL[x.id] = x.d end end end
+	return KIND
+end
+local function detail(id) return DETAIL[kinds()[id] or id] end
+-- Spectres the player adds by hand: each one copies the first Spectre gem (level and supports) with another monster. One that the build has by now isn't added
 local PLANNED = setmetatable({}, { __mode = "k" }) -- the skill groups that are not in the build
 local GEM_FIELDS = { "gemId", "skillId", "variantId", "nameSpec", "level", "quality", "enabled", "enableGlobal1", "enableGlobal2", "corrupted", "corruptLevel" }
 local function planSpectres(l)
 	local tab, first, has = build.skillsTab, nil, {}
 	for _, g in ipairs(tab.socketGroupList) do
 		local gem = mainGem(g)
-		if gem and g.enabled and isSpectre(gem) then first = first or g; if not untyped(gem) then has[clean(data.minions[gem.skillMinion].name)] = true end end
+		if gem and g.enabled and isSpectre(gem) then first = first or g; if not untyped(gem) then has[kinds()[gem.skillMinion] or gem.skillMinion] = true end end
 	end
 	if not first then return end
 	for _, c in ipairs(l) do
 		local m = data.minions[c.id]
-		if m and not has[clean(m.name)] then
-			has[clean(m.name)] = true
+		local kind = kinds()[c.id] or c.id
+		if m and not has[kind] then
+			has[kind] = true
 			local main, g = mainGem(first), { label = "", enabled = true, gemList = {}, mainActiveSkill = 1, mainActiveSkillCalcs = 1, set1 = first.set1, set2 = first.set2 }
 			for _, x in ipairs(first.gemList) do
 				if x == main or x.gemData and x.gemData.grantedEffect.support and not x.gemData.grantedEffect.isLineage then -- a lineage support can only be used once
@@ -113,18 +150,22 @@ local function countSpectres()
 	SPECTRES = {}
 	local gems = spectreGems()
 	for _, gem in ipairs(gems) do gem.count = FIXED[gem] or 1 end -- the ones the player set take their Spirit first
+	local function free() recalc(); return build.calcsTab.mainOutput.SpiritUnreserved or 0 end
+	local left, dirty = free(), false -- left: with the counts as they are. Each recalculation is slow, so none is made twice
 	for _, gem in ipairs(gems) do
 		if not untyped(gem) then
-			recalc()
-			local n, free = gem.count, build.calcsTab.mainOutput.SpiritUnreserved or 0
-			gem.count = n + 1; recalc()
-			local cost = free - (build.calcsTab.mainOutput.SpiritUnreserved or 0)
-			if not FIXED[gem] and cost > 0 then n = math.max(1, 1 + math.floor(free / cost)) end
-			gem.count = n; recalc()
-			while not FIXED[gem] and n > 1 and build.calcsTab.mainOutput.SpiritUnreserved < 0 do n = n - 1; gem.count = n; recalc() end
-			SPECTRES[#SPECTRES + 1] = { name = clean(data.minions[gem.skillMinion].name), count = n, cost = cost, fixed = FIXED[gem] and true or nil }
+			local n = gem.count
+			gem.count = n + 1
+			local after = free()
+			local cost, want = left - after, n
+			if not FIXED[gem] and cost > 0 then want = math.max(1, 1 + math.floor(left / cost)) end
+			gem.count, dirty = want, want == n
+			if want == n + 1 then left = after elseif want ~= n then left = free() end
+			while not FIXED[gem] and want > 1 and left < 0 do want = want - 1; gem.count = want; left = free() end
+			SPECTRES[#SPECTRES + 1] = { name = clean(data.minions[gem.skillMinion].name), count = want, cost = cost, fixed = FIXED[gem] and true or nil }
 		end
 	end
+	if dirty then recalc() end
 end
 
 -- Weapon sets count at the same time: the other one counts if it has something equipped
@@ -153,7 +194,7 @@ end
 
 -- Measures the skills. want = nil: all; "minions": minions only; any other key: just that one. only: every skill of this one group
 local function skills(want, only)
-	local list, seen, before, nth = {}, {}, build.mainSocketGroup, 0
+	local list, seen, before, nth, many = {}, {}, build.mainSocketGroup, 0, #spectreGems() > 1
 	for i, g in ipairs(build.skillsTab.socketGroupList) do
 		local gem = mainGem(g)
 		if gem and g.enabled and isSpectre(gem) then nth = nth + 1 end -- two Spectre gems are two skills
@@ -176,7 +217,9 @@ local function skills(want, only)
 						if seen[key] and not sk.minion then -- same skill in two groups: the strongest counts
 							if dps > seen[key].dps then seen[key].dps = round(dps) end
 						else
-							local h = { key = key, name = clean(ef.name), isDefault = isDefault, minion = sk.minion and sk.minion.minionData.name or nil, count = sk.minion and n or nil, dps = round(dps * n),
+							local name = clean(ef.name) -- the engine names every Spectre skill after the last monster of the build
+							if sk.minion and isSpectre(gem) then name = (many and "Spectre " .. nth or "Spectre") .. ": " .. clean(sk.minion.minionData.name) end
+							local h = { key = key, name = name, isDefault = isDefault, minion = sk.minion and sk.minion.minionData.name or nil, count = sk.minion and n or nil, dps = round(dps * n),
 								main = not sideSkill(sk, gem), supports = countSupports(g), own = i == OWN and k == (g.mainActiveSkill or 1) or nil,
 								hit = round(m.AverageDamage), speed = round(m.Speed), crit = round(m.CritChance), mult = round(m.CritMultiplier),
 								chance = round(m.HitChance or m.AccuracyHitChance), manaCost = round(o.ManaCost), lifeCost = round(o.LifeCost), manaPerSecond = round(o.ManaPerSecondCost), projectiles = round(m.ProjectileCount), radius = round(m.AreaOfEffectRadiusMetres) }
@@ -336,7 +379,7 @@ function OPS.load(p)
 	for g in pairs(PLANNED) do local gem = mainGem(g); if gem then planned[gem] = true end end
 	for i, gem in ipairs(spectreGems()) do
 		local name = not untyped(gem) and clean(data.minions[gem.skillMinion].name) or nil
-		gems[i] = { name = name, own = OWNED[gem], id = name and gem.skillMinion, count = name and gem.count, fixed = FIXED[gem] and true or false, planned = planned[gem] }
+		gems[i] = { name = name, own = OWNED[gem], id = name and gem.skillMinion, count = name and gem.count, fixed = FIXED[gem] and true or false, planned = planned[gem], kind = name and kinds()[gem.skillMinion], detail = name and detail(gem.skillMinion) }
 		if name then names[#names + 1] = name else defined = false end
 	end
 	local spectreName = #gems > 0 and { defined = defined, name = names[1] and table.concat(names, ", ") or nil, gems = gems } or nil
@@ -361,11 +404,9 @@ function OPS.types(p) -- type of each base, to pick its picture
 	return { types = r, isBase = isBase }
 end
 function OPS.spectres()
-	local r, seen = {}, {}
-	for id, m in pairs(data.minions) do
-		if id:match("^Metadata/Monsters") and not seen[m.name] then seen[m.name] = true; r[#r + 1] = { id = id, name = m.name } end
-	end
-	table.sort(r, function(a, b) return a.name < b.name end)
+	local r = {}
+	for id, kind in pairs(kinds()) do if id == kind then r[#r + 1] = { id = id, name = data.minions[id].name, detail = detail(id) } end end
+	table.sort(r, function(a, b) return a.name == b.name and a.id < b.id or a.name < b.name end)
 	return r
 end
 local PIECES = { "Weapon 1", "Weapon 2", "Helmet", "Body Armour", "Gloves", "Boots", "Amulet", "Ring 1", "Ring 2", "Ring 3", "Belt" }

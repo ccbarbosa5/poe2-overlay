@@ -126,3 +126,8 @@
 - Spectres to plan ahead: "Add Spectre" on the Character screen puts another monster in the calculation, up to five, each with its own count. It copies the level and supports of the first Spectre gem (`planSpectres` in the engine), except lineage supports, which can only be used once. The screen says it is simulated.
 - A planned Spectre is never written to the saved character, and it leaves on its own when the build comes with a Spectre of the same monster.
 - Marking an item as equipped saves the character without the monster choices, so they stay in the settings with their counts.
+
+## New in 0.18.1
+- "Add Spectre" is for builds that use more than one, and the added one is a Spectre like the others. The word "simulated" is gone.
+- Each Spectre skill is named after its own number and monster. The engine names all of them after the last monster of the build, so they looked the same in "Compare damage of".
+- Monsters that share a name are separate in the search, with their Spirit, attacks and where they are found (`kinds` in the engine). Before, the list kept one of each name at random, and there are three different Vaal Guards.
