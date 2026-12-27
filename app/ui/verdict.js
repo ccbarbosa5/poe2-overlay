@@ -38,6 +38,8 @@ function searchCard(c, u, copy) {
     c.unique ? el('p', { className: 'm', textContent: u.uniqueName }) : !c.lines.length ? el('p', { className: 'm', textContent: u.noStats }) : [group(c.equal ? u.allStats : u.searchFirst, first), group(u.searchExtra, rest), group(u.searchNone, none)]);
 }
 
+// The first n warnings, but never without the ones about the measurement itself
+const cut = (l, keep, n) => { const own = l.filter(x => keep.includes(x)); return [...l.filter(x => !keep.includes(x)).slice(0, Math.max(0, n - own.length)), ...own]; };
 function verdict(r, T, shown) {
   const has = k => shown.includes(k), det = r.details ?? {}, worth = r.survival != null && r.score != null && r.score >= 0;
   const [name, base] = names(r), groups = worth ? Object.keys(r.sides ? Object.assign({}, ...r.sides.map(s => s.details)) : det).filter(has) : [];
@@ -53,7 +55,7 @@ function verdict(r, T, shown) {
     worth && (r.why?.length ? r.why : r.whyWait ? [T.whyWait] : []).map(a => el('div', { className: 'note' }, ic('eye'), el('span', { className: r.why?.length ? '' : 'm', textContent: a }))),
     has('warnings') && (r.gains ?? []).slice(0, 3).map(a => el('div', { className: 'note' }, ic('ok'), el('span', { textContent: a }))),
     has('guide') && r.guide && el('div', { className: 'note' }, ic('guideL'), el('span', { textContent: r.guide })),
-    has('warnings') && (r.warnings ?? []).slice(0, sides ? 6 : 4).map(a => el('div', { className: 'note' }, ic('warning'), el('span', { textContent: a }))),
+    has('warnings') && cut(r.warnings ?? [], r.about ?? [], sides ? 6 : 4).map(a => el('div', { className: 'note' }, ic('warning'), el('span', { textContent: a }))),
     r.hotkey && el('div', { className: 'eq' }, (sides ? T.ui.equippedAsk.replace('?', () => ` (${sides.find(s => s.slot === r.slot)?.label})?`) : T.ui.equippedAsk).split('{}').flatMap((t, i) => i ? [el('span', { className: 'hotkey', textContent: r.hotkey }), t] : [t])),
     r.hint && el('div', { className: 'hint', textContent: T.hint })));
 }

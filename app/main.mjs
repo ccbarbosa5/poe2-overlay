@@ -8,8 +8,8 @@ import { evaluate, isItem } from './core/evaluate.mjs'; import { explain, hasRea
 import { OPTIONS, LEVELS, levelOf } from './core/details.mjs';
 import { readGuide } from './core/guide.mjs'; import { originOf, checksAlone, canCheck, changedPlaces, isDue } from './core/follow.mjs'; import { stored, put, remove, shortNames, MAX_GUIDES } from './core/guides.mjs';
 import { nameInGame } from './core/game.mjs';
-import { compare } from './core/compare.mjs'; import { advise } from './core/advice.mjs'; import { wantedDrops, makeFilter, applyPick, changePick, validDrop, NO_PICK, newest, saveFilter, filterName, STYLES, COLORS } from './core/filter.mjs'; import { cleanSettings, cleanRecent } from './core/settings.mjs'; import { gemOrder } from './core/gems.mjs'; import { stagesOf, planSkills, planTree } from './core/plan.mjs';
-import { validShortcut, createShortcut, createNotifyKey, createCopyWatch, CLOSE_KEYS } from './core/shortcut.mjs';
+import { compare } from './core/compare.mjs'; import { advise } from './core/advice.mjs'; import { wantedDrops, dropKey, makeFilter, applyPick, changePick, validDrop, NO_PICK, newest, saveFilter, filterName, STYLES, COLORS } from './core/filter.mjs'; import { cleanSettings, cleanRecent } from './core/settings.mjs'; import { gemOrder } from './core/gems.mjs'; import { stagesOf, planSkills, planTree } from './core/plan.mjs';
+import { validShortcut, createShortcut, createNotifyKey, createCopyWatch, createGameInfo, CLOSE_KEYS } from './core/shortcut.mjs';
 import { readStats, portugueseStats, portugueseNames, measureLines, searchList } from './core/market.mjs'; import { isPortuguese } from './translation/pt.mjs';
 import { WIDTH, CARD_POS, overlayCorner, positionOf } from './core/position.mjs';
 import { createUpdater } from './core/update.mjs';
@@ -44,7 +44,7 @@ const resources = app.isPackaged ? process.resourcesPath : path.join(HERE, '..',
 const engine = new Engine({ pob: path.join(resources, 'pob'), folder: app.isPackaged ? path.join(resources, 'engine') : path.join(HERE, 'engine'), koffi: require.resolve('koffi') });
 let queue = Promise.resolve();
 const enqueue = f => { const p = queue.then(f); queue = p.catch(() => {}); return p; };
-const state = () => ({ status, error, guideError, savedPage, moving, health, build, cfg, guide, guides: shortNames(guides.map(g => g.name)).map((name, i) => ({ id: guides[i].id, name })), guidesFull: guides.length >= MAX_GUIDES, guideCheck, guideAlone: checksAlone(guide?.source), recent, sample, comp, advice, gemsDone, filterLevel: filterLevel(), filterPick: filterPick(), filterLooks: { styles: STYLES, colors: COLORS }, turn: compN, undo: !!undo, support: !!SUPPORT, pinned: pinned?.at ?? null, marketLanguage: marketLanguage(), options: OPTIONS, level: levelOf(cfg.shown), levels: Object.keys(LEVELS), texts: forScreen(T()), update: updater?.state ?? null, version: app.getVersion(), startup: app.isPackaged && app.getLoginItemSettings(LOGIN).openAtLogin, packaged: app.isPackaged });
+const state = () => ({ status, saved: status === 'empty' && fs.existsSync(data('character.xml')), error, guideError, savedPage, moving, health, build, cfg, guide, guides: shortNames(guides.map(g => g.name)).map((name, i) => ({ id: guides[i].id, name })), guidesFull: guides.length >= MAX_GUIDES, guideCheck, guideAlone: checksAlone(guide?.source), recent, sample, comp, advice, gemsDone, filterLevel: filterLevel(), filterPick: filterPick(), filterLooks: { styles: STYLES, colors: COLORS }, turn: compN, undo: !!undo, support: !!SUPPORT, pinned: pinned?.at ?? null, marketLanguage: marketLanguage(), options: OPTIONS, level: levelOf(cfg.shown), levels: Object.keys(LEVELS), texts: forScreen(T()), update: updater?.state ?? null, version: app.getVersion(), startup: app.isPackaged && app.getLoginItemSettings(LOGIN).openAtLogin, packaged: app.isPackaged });
 const notify = () => { mainWindow?.webContents.send('state', state()); menu(); };
 
 const invalidate = () => { sample = comp = tree = null; compN++; }; // what was measured is no longer valid
@@ -83,20 +83,20 @@ const connect = async text => { const p = ninjaPage(text); if (p) { Object.assig
 const connectFile = async (file, keep = true) => { let xml; try { xml = validate(fs.readFileSync(file, 'utf8')); } catch (e) { error = e instanceof Failure ? message(e) : T().errors.FILE; return notify(); } await load(xml, { type: 'file', file }, keep); };
 let watched = null, mustRecalc = false;
 // "I equipped this": puts the recent item in the stored build, without going through poe.ninja. The same shortcut undoes it.
-async function swapXml(xml) { const n = loadN, b = await enqueue(() => engine.request('load', { xml, scenario: cfg.scenario, mainSkill: cfg.mainSkill, spectres: cfg.spectres, planned: cfg.planned })); if (n !== loadN) throw new Error('STOPPED'); build = b; write('character.xml', xml); invalidate(); adviseSoon(); }
+async function swapXml(xml, n) { const b = await enqueue(() => { if (n !== loadN) throw new Error('STOPPED'); return engine.request('load', { xml, scenario: cfg.scenario, mainSkill: cfg.mainSkill, spectres: cfg.spectres, planned: cfg.planned }); }); if (n !== loadN) throw new Error('STOPPED'); build = b; write('character.xml', xml); invalidate(); adviseSoon(); }
 async function equip(i = 0) {
   const r = recent[i]; if (status !== 'ready' || measuring || !r?.text || r.same || r.justEquipped) return;
-  const xml = fs.readFileSync(data('character.xml'), 'utf8'), previous = { xml, recent, when: cfg.when }; measuring++; requestId++; // the reason still being measured stops here
+  const n = loadN, xml = fs.readFileSync(data('character.xml'), 'utf8'), previous = { xml, recent, when: cfg.when }; measuring++; requestId++; // the reason still being measured stops here
   try {
-    const next = (await enqueue(() => engine.request('equip', { text: r.text, slot: r.slot }))).xml; await swapXml(validate(next));
+    const next = (await enqueue(() => engine.request('equip', { text: r.text, slot: r.slot }))).xml; await swapXml(validate(next), n); // n: another character loaded since the key was pressed wins
     log.add('equipped', r.slot); undo = previous; cfg.when = Date.now(); saveCfg(); saveRecent([{ ...r, justEquipped: true }]); notify();
     display({ type: 'notice', color: 'good', title: T().equippedMsg(r.name.split(', ')[0]), sub: T().equippedMsgSub(cfg.equipShortcut) }, 5);
-  } catch (e) { if (e.message === 'STOPPED') return; log.add('ERROR equip', e); await enqueue(() => engine.request('load', { xml, scenario: cfg.scenario, mainSkill: cfg.mainSkill, spectres: cfg.spectres, planned: cfg.planned })).then(b => { build = b; }, () => {}); notify(); display({ type: 'notice', color: 'bad', title: T().equipFailed }, 5); } finally { measuring--; }
+  } catch (e) { if (e.message === 'STOPPED' || n !== loadN) return; log.add('ERROR equip', e); await enqueue(() => engine.request('load', { xml, scenario: cfg.scenario, mainSkill: cfg.mainSkill, spectres: cfg.spectres, planned: cfg.planned })).then(b => { if (n === loadN) build = b; }, () => {}); if (n !== loadN) return; notify(); display({ type: 'notice', color: 'bad', title: T().equipFailed }, 5); } finally { measuring--; }
 }
 async function unequip() {
   while (measuring) await new Promise(r => setTimeout(r, 50)); // an item still being measured finishes first
-  if (!undo || measuring) return; const d = undo; measuring++;
-  try { await swapXml(d.xml); undo = null; cfg.when = d.when; saveCfg(); saveRecent(d.recent); notify(); display({ type: 'notice', title: T().undone }, 4); } catch (e) { if (e.message === 'STOPPED') return; log.add('ERROR undo', e); error = message(e); notify(); } finally { measuring--; }
+  if (!undo || measuring) return; const d = undo, n = loadN; measuring++;
+  try { await swapXml(d.xml, n); undo = null; cfg.when = d.when; saveCfg(); saveRecent(d.recent); notify(); display({ type: 'notice', title: T().undone }, 4); } catch (e) { if (e.message === 'STOPPED' || n !== loadN) return; log.add('ERROR undo', e); error = message(e); notify(); } finally { measuring--; }
 }
 let pressed = false, inHand = null; // inHand: the item copied last
 async function equipPressed() {
@@ -109,7 +109,7 @@ async function compareGuide() {
   if (status !== 'ready' || (comp && !comp.failed) || !guide?.items?.length) return; const n = compN; asked++; // someone is waiting for this one
   comp = { done: 0, total: guide.items.length }; notify();
   try {
-    const r = await compare(async (op, d) => { while (measuring || explaining) await new Promise(r => setTimeout(r, 100)); return enqueue(() => { if (n !== compN) throw new Error('STOPPED'); return engine.request(op, d); }); }, guide, cfg.language, (done, total) => { if (n !== compN) return false; comp = { done, total }; notify(); });
+    const r = await compare(async (op, d) => { while (measuring || explaining || seeking) await new Promise(r => setTimeout(r, 100)); return enqueue(() => { if (n !== compN) throw new Error('STOPPED'); return engine.request(op, d); }); }, guide, cfg.language, (done, total) => { if (n !== compN) return false; comp = { done, total }; notify(); });
     if (r && n === compN) { comp = r; notify(); }
   } catch (e) { if (n === compN) { log.add('ERROR compare', e); comp = { failed: true, places: [], improve: [] }; if (/^ENGINE/.test(e.message)) await enqueue(() => engine.request('load', { xml: fs.readFileSync(data('character.xml'), 'utf8'), scenario: cfg.scenario, mainSkill: cfg.mainSkill, spectres: cfg.spectres, planned: cfg.planned })).catch(() => {}); notify(); } } finally { asked--; }
 }
@@ -131,25 +131,31 @@ async function findAdvice(key) {
 // Market search: what to look for in the game's Market to find an item like the guide's
 const SUPPORT = null; // address of the page for donations; the link shows up once there is one
 const marketLanguage = () => cfg.marketLanguage ?? cfg.language; // the game's, known from the last item copied
-let stats = null, ptNames = null, measuredLines = new Map(), card = null, pinned = null, cardShown = false;
+let stats = null, ptNames = null, measuredLines = new Map(), cards = new Map(), seeking = null, pinned = null, cardShown = false;
+// One search at a time: measuring is a sequence of steps, and two of them would cancel each other. Opening another item stops the one before
+function linesOf(k, n, i) {
+  if (seeking?.k === k) return seeking.lines; const before = seeking?.lines.catch(() => {}), me = seeking = { k };
+  const ask = async (op, d) => { while (measuring || explaining) await new Promise(r => setTimeout(r, 100)); return enqueue(() => { if (n !== compN || seeking !== me) throw new Error('STOPPED'); return engine.request(op, d); }); };
+  return me.lines = (async () => { asked++; try { await before; return await measureLines(ask, i); } finally { asked--; if (seeking === me) seeking = null; } })();
+}
 async function search(at) {
   const g = guide, i = g?.items[at]; if (!i || status !== 'ready') return null; const n = compN, k = `${n}|${g.id}|${at}`;
   try {
     stats ??= readStats(path.join(resources, 'pob', 'Data', 'TradeSiteStats.lua')); const pt = marketLanguage() === 'pt'; if (pt) ptNames ??= (d => ({ stats: portugueseStats(d.stats), items: portugueseNames(d.items) }))(JSON.parse(fs.readFileSync(path.join(HERE, 'translation', 'pt.json'), 'utf8')));
     let lines = measuredLines.get(k);
     if (!lines) {
-      asked++; try { lines = await measureLines(async (op, d) => { while (measuring || explaining) await new Promise(r => setTimeout(r, 100)); return enqueue(() => { if (n !== compN) throw new Error('STOPPED'); return engine.request(op, d); }); }, i); } finally { asked--; }
-      for (const x of measuredLines.keys()) if (!x.startsWith(n + '|')) measuredLines.delete(x); measuredLines.set(k, lines);
+      lines = await linesOf(k, n, i); for (const x of measuredLines.keys()) if (!x.startsWith(n + '|')) measuredLines.delete(x);
+      if (!lines.length || lines.some(x => x.score != null)) measuredLines.set(k, lines); // one that couldn't be measured is tried again next time
     }
     const name = i.name.split(',')[0].trim(), base = i.base ?? (i.unique ? null : i.name.split(', ')[1] ?? null), say = (x, u = '') => pt && x ? ptNames.items.get(u + x) ?? x : x;
     const c = { type: 'search', key: k, at, slot: i.place, piece: i.piece ?? null, unique: i.unique, name: i.unique ? say(name, 'u:') : name, base: say(base), equal: cfg.marketEqual, ...searchList(i, lines, stats, { equal: cfg.marketEqual, pt: pt ? ptNames.stats : null }) };
-    card = c; if (pinned?.key === k) { pinned = c; if (cardShown) display(c, 0); } return c;
+    cards.delete(k); cards.set(k, c); if (cards.size > 30) cards.delete(cards.keys().next().value); if (pinned?.key === k) { pinned = c; if (cardShown) display(c, 0); } return c;
   } catch (e) { if (e.message === 'STOPPED') return null; log.add('ERROR market', e); if (/^ENGINE/.test(e.message)) await reload(); return { failed: true }; }
 }
 function copyFrom(c, n) { // one name at a time, only from the list the app made. Nothing is sent to the game
   const t = n === 'name' ? c?.unique && c.name : n === 'base' ? c?.base : c?.lines[n]?.copy; if (!t) return false; clipboard.writeText(t); copies.skip(); return true;
 }
-function pin(yes) { if (yes && card) { pinned = card; display(card, 0); } else { pinned = null; if (cardShown) hide(); } notify(); }
+function pin(yes, k) { const c = cards.get(k); if (yes && c) { pinned = c; display(c, 0); } else { pinned = null; if (cardShown) hide(); } notify(); }
 // Loot filter: what would be highlighted, and making it when the user asks
 const drops = async () => { const g = guide; if (!g || status !== 'ready') return null; const name = i => String(i.name).split(',')[0].trim(); const { bases } = await enqueue(() => engine.request('bases', { items: g.items.map(i => ({ name: name(i), base: i.base ?? undefined, unique: !!i.unique })) })), { items: worn } = await enqueue(() => engine.request('wornItems')); return wantedDrops(g.items, worn, bases); };
 const filterLevel = () => cfg.filterLevel ?? (build?.level >= 65 ? 2 : 1), filterFolder = () => process.env.POE2_OVERLAY_FILTERS ?? path.join(app.getPath('documents'), 'My Games', 'Path of Exile 2');
@@ -159,7 +165,7 @@ function pickDrop(x) {
   cfg.filterPicks = { ...Object.fromEntries(Object.entries(cfg.filterPicks).filter(([id]) => guides.some(g => g.id === id))), [guide.id]: p }; saveCfg(); notify();
 }
 async function createFilter() {
-  try { const pick = filterPick(), all = await drops(); if (!all) return { error: T().errors.NO_BUILD }; const d = applyPick(all, pick); const level = filterLevel(), title = filterName(build, level), { filterStyle: style, filterUnique: unique, filterBase: base } = cfg, { text, version } = makeFilter(await newest(filterFolder(), level, style), d, { unique, base }), name = saveFilter(filterFolder(), text, title); cfg.filterMade = { name, version, level, style, unique, base, pick, when: Date.now() }; saveCfg(); log.add('filter', { version, level, style, uniques: d.uniques.length, bases: d.rares.length }); notify(); return { name }; }
+  try { const pick = filterPick(), all = await drops(); if (!all) return { error: T().errors.NO_BUILD }; const d = applyPick(all, pick); const level = filterLevel(), title = filterName(build, level), { filterStyle: style, filterUnique: unique, filterBase: base } = cfg, { text, version } = makeFilter(await newest(filterFolder(), level, style), d, { unique, base }), name = saveFilter(filterFolder(), text, title); cfg.filterMade = { name, version, level, style, unique, base, pick, has: [...d.uniques, ...d.rares].map(dropKey).sort(), when: Date.now() }; saveCfg(); log.add('filter', { version, level, style, uniques: d.uniques.length, bases: d.rares.length }); notify(); return { name }; }
   catch (e) { log.add('ERROR filter', e); return { error: message(e) }; }
 }
 // Which missing gem comes first: asked by the Skills screen, one gem at a time, so a copied item never waits for it
@@ -167,7 +173,7 @@ let orderN = 0, gemsDone = null;
 async function order(skills) {
   if (status !== 'ready' || !Array.isArray(skills)) return null; gemsDone = null; asked++; const n = ++orderN, b = build, current = () => n === orderN && b === build && status === 'ready';
   try {
-    return await gemOrder(async (op, d) => { while (measuring || explaining) await new Promise(r => setTimeout(r, 100)); return enqueue(() => { if (!current()) throw new Error('STOPPED'); return engine.request(op, d); }); }, b, skills, (done, total) => { if (!current()) return false; gemsDone = { done, total }; notify(); });
+    return await gemOrder(async (op, d) => { while (measuring || explaining || seeking) await new Promise(r => setTimeout(r, 100)); return enqueue(() => { if (!current()) throw new Error('STOPPED'); return engine.request(op, d); }); }, b, skills, (done, total) => { if (!current()) return false; gemsDone = { done, total }; notify(); });
   } catch (e) { if (e.message === 'STOPPED') return null; log.add('ERROR gems', e); if (/^ENGINE/.test(e.message)) await enqueue(() => engine.request('load', { xml: fs.readFileSync(data('character.xml'), 'utf8'), scenario: cfg.scenario, mainSkill: cfg.mainSkill, spectres: cfg.spectres, planned: cfg.planned })).catch(() => {}); return { failed: true }; } finally { asked--; }
 }
 // The guide's skills and passive tree beside the character's
@@ -180,7 +186,7 @@ async function follow() {
 }
 async function forget() { // "Change character": deletes only what the app stored about it
   cfg = { ...cfg, lastCode: null, mainSkill: null, spectres: [], planned: [], source: null, when: null, setupDone: false, name: '', nameFrom: null, page: null }; watchBuild(); saveCfg(); saveRecent([]);
-  loadN++; adviceN++; engine.forget(); adviceKey = advice = null; clearTimeout(adviceTimer); fs.rmSync(data('character.xml'), { force: true }); log.clear(); if (pinned) pin(false); card = null; build = error = undo = null; invalidate(); status = 'empty'; requestId++; notify();
+  loadN++; adviceN++; engine.forget(); adviceKey = advice = null; clearTimeout(adviceTimer); fs.rmSync(data('character.xml'), { force: true }); log.clear(); if (pinned) pin(false); cards.clear(); build = error = undo = null; invalidate(); status = 'empty'; requestId++; notify();
 }
 const saveGuides = () => { write('guides.json', JSON.stringify(guides)); if (guide) write('guide.json', JSON.stringify(guide)); else fs.rmSync(data('guide.json'), { force: true }); };
 // A build saved by PoB2 has no name of its own: the file's name tells the variations apart
@@ -196,7 +202,7 @@ async function setGuides(l, replacing = false) {
   if (first) { guide = guides.find(g => g.id === first.id); saveGuides(); watchGuides(); invalidate(); } notify(); return !!first && !guideError;
 }
 function useGuide(id) { const g = guides.find(x => x.id === id); if (!g || g === guide) return; guide = g; guideCheck = null; saveGuides(); invalidate(); notify(); }
-function removeGuide() { if (!guide) return; ({ guides, guide } = remove(guides, guide.id)); guideError = guideCheck = null; saveGuides(); watchGuides(); invalidate(); notify(); }
+function removeGuide() { if (!guide) return; const { [guide.id]: _, ...picks } = cfg.filterPicks; cfg.filterPicks = picks; saveCfg(); ({ guides, guide } = remove(guides, guide.id)); guideError = guideCheck = null; saveGuides(); watchGuides(); invalidate(); notify(); }
 // A guide may change where it came from: reads it again and says which pieces are different. If anything goes wrong, the stored copy stays.
 let guideCheck = null, guideQueue = Promise.resolve(); const followed = new Map();
 const checkGuide = (id, byHand = false) => guideQueue = guideQueue.then(() => readAgain(id, byHand));
@@ -243,7 +249,8 @@ async function item(text, example = false) {
   try {
     const r = await enqueue(() => n === requestId ? evaluate(engine, text, cfg.language, guide, cfg.shown.includes('others'), advice) : null); // only the last item matters
     if (!r || n !== requestId) return;
-    const days = Math.floor((Date.now() - (cfg.when ?? Date.now())) / 864e5); if (days >= 2 && !example && r.slot && cfg.source?.type !== 'file') r.warnings.push(T().oldCharacter(days)); // a file from PoB2 is followed by itself
+    if (r.same && undo && recent.some(x => x.justEquipped && x.name === r.name)) r.justEquipped = true; // looking at it again must not take Undo away
+    const days = Math.floor((Date.now() - (cfg.when ?? Date.now())) / 864e5); if (days >= 2 && !example && r.slot && cfg.source?.type !== 'file') { r.warnings.push(T().oldCharacter(days)); (r.about ??= []).push(T().oldCharacter(days)); } // a file from PoB2 is followed by itself
     log.add('item', { slot: r.slot, verdict: r.title, damage: r.damage, survival: r.survival, leftOut: r.leftOut?.length || undefined, ms: Date.now() - t0 });
     const hint = !example && cfg.setupDone && cfg.hints < 5 && levelOf(cfg.shown) === 'simple'; if (hint) { cfg.hints++; saveCfg(); }
     const whyWait = !example && hasReason(r), show = { ...r, hint, hotkey: example ? null : hotkeyFor(r) };
@@ -265,7 +272,10 @@ async function why(r, show, n) {
 }
 const hotkeyFor = r => r.slot && !r.same && !r.justEquipped && r.color !== 'bad' ? cfg.equipShortcut : null;
 let seq = null, copies = null, shortcut = null, equipKey = null, closeKey = null, showing = false;
-const noItem = () => display({ type: 'notice', title: T().noItem }, 3);
+const noItem = () => gameIsAdmin() ? tellAdmin() : display({ type: 'notice', title: T().noItem }, 3);
+let gameInfo = null, toldAdmin = false; const gameIsAdmin = () => { try { return !!gameInfo?.isAdmin(); } catch { return false; } }, gameWrote = () => { try { return !!gameInfo?.wroteClipboard(); } catch { return false; } };
+const tellAdmin = () => { log.add('game runs as administrator'); display({ type: 'notice', color: 'mixed', title: T().gameAdmin, sub: T().gameAdminSub }, 12); };
+const copyMissed = () => { if (toldAdmin || !cfg.enabled || cfg.shortcut || !gameIsAdmin()) return; toldAdmin = true; tellAdmin(); }; // said once
 async function watchCopy() { // reads once, only right after the user copies by hand
   if (!copies.tick(waiting) || (!waiting && (!cfg.enabled || cfg.shortcut))) return; // with a custom shortcut, the app reads only when the user presses it
   let t; try { t = await clipboard.readText(); copyOk = true; } catch (e) { copyOk = false; log.add('ERROR clipboard', e); return; }
@@ -316,7 +326,7 @@ function createOverlay() {
 }
 function display(r, seconds) {
   if (!overlay || overlay.isDestroyed() || moving) return;
-  cardShown = r.type === 'search'; overlay.setIgnoreMouseEvents(!cardShown); // only the search list has buttons
+  grabbed = null; cardShown = r.type === 'search'; overlay.setIgnoreMouseEvents(!cardShown); // only the search list has buttons
   showing = true; closeKey?.watch(true); const key = closeKey?.held() ? cfg.closeShortcut : null;
   overlay.webContents.send('result', { ...r, closeKey: key }, forScreen(T()), cfg.shown);
   clearTimeout(hideTimer); hideAt = 0; if (seconds || (!key && !cardShown)) hideIn((seconds || 60) * 1000); // 0: stays until closed, but never without a key that closes it
@@ -324,7 +334,7 @@ function display(r, seconds) {
 let hideAt = 0; function hideIn(ms) { clearTimeout(hideTimer); hideAt = Date.now() + ms; hideTimer = setTimeout(hide, ms); }
 function hide() { if (pinned && !cardShown && !moving) return display(pinned, 0); // the list comes back after the verdict of an item copied from the Market
   if (cardShown) { cardShown = false; pinned = null; if (overlay && !overlay.isDestroyed()) overlay.setIgnoreMouseEvents(true); notify(); }
-  clearTimeout(hideTimer); showing = false; closeKey?.release(); if (overlay && !overlay.isDestroyed()) overlay.hide(); }
+  grabbed = null; clearTimeout(hideTimer); showing = false; closeKey?.release(); if (overlay && !overlay.isDestroyed()) overlay.hide(); }
 function closePressed() { if (!showing || moving) return; if (measuring) { requestId++; inHand = null; } hide(); } // closed while measuring: that verdict doesn't come back
 ipcMain.on('height', (e, h) => {
   if (e.sender !== overlay?.webContents || !(h > 0 && h < 2000)) return;
@@ -348,7 +358,7 @@ ipcMain.on('drag', (e, action, x, y) => {
   if (e.sender !== overlay?.webContents || !(moving || cardShown)) return;
   if (action === 'grab') grabbed = overlay.getBounds();
   else if (action === 'drag' && grabbed && Number.isFinite(x) && Number.isFinite(y)) overlay.setBounds({ x: Math.round(grabbed.x + x), y: Math.round(grabbed.y + y), width: WIDTH, height: grabbed.height });
-  else if (action === 'released') { grabbed = null; const b = overlay.getBounds(), a = screenOf(b); const p = positionOf(b, a); cfg[cardShown ? 'searchPos' : 'pos'] = p; overlay.setBounds({ ...overlayCorner(a, p, b.height), width: WIDTH, height: b.height }); saveCfg(); notify(); }
+  else if (action === 'released') { if (!grabbed) return; grabbed = null; const b = overlay.getBounds(), a = screenOf(b); const p = positionOf(b, a); cfg[cardShown ? 'searchPos' : 'pos'] = p; overlay.setBounds({ ...overlayCorner(a, p, b.height), width: WIDTH, height: b.height }); saveCfg(); notify(); }
   else if (action === 'reset') { cfg.pos = null; const b = overlay.getBounds(); overlay.setBounds({ ...overlayCorner(screenOf(b), null, b.height), width: WIDTH, height: b.height }); saveCfg(); notify(); }
   else if (action === 'ready') move(false);
 });
@@ -410,8 +420,9 @@ const REQUESTS = {
   state, setOption, connect: t => typeof t === 'string' && t.length < 2e6 ? connect(t) : null,
   check: () => updater?.check(), updateNow: () => updater?.install(),
   wait: v => { waiting = v === true; }, report, issue: () => shell.openExternal('https://github.com/ccbarbosa5/poe2-overlay/issues/new?template=problem.yml'),
-  search: at => Number.isInteger(at) ? search(at) : null, copySearch: n => copyFrom(card, n), pinSearch: v => pin(v === true), support: () => SUPPORT && shell.openExternal(SUPPORT), author: () => shell.openExternal('https://github.com/ccbarbosa5/poe2-overlay'),
-  clearErrors: () => { error = guideError = savedPage = null; notify(); },
+  search: at => Number.isInteger(at) ? search(at) : null, copySearch: (k, n) => copyFrom(cards.get(k), n), pinSearch: (v, k) => pin(v === true, k), // k: the list on screen
+  support: () => SUPPORT && shell.openExternal(SUPPORT), author: () => shell.openExternal('https://github.com/ccbarbosa5/poe2-overlay'),
+  retry: () => status === 'empty' ? reload() : null, clearErrors: () => { error = guideError = savedPage = null; notify(); },
   ninja: () => shell.openExternal('https://poe.ninja/account'), page: () => cfg.page && shell.openExternal(cfg.page), move: v => move(v === true),
   example: () => item(EXAMPLE, true), preview: prepareSample, forget, compare: compareGuide, follow, order, drops, createFilter, advise: () => advice?.failed && adviseSoon(), equip: i => Number.isInteger(i) ? equip(i) : null, unequip,
   level: n => Object.hasOwn(LEVELS, n) ? setOption('shown', LEVELS[n]) : null,
@@ -441,12 +452,14 @@ app.whenReady().then(async () => {
   if (hasBuild && !fs.existsSync(data('recent.json'))) cfg.setupDone = true; // people who already used 0.1 don't repeat the setup
   if (!process.argv.some(a => a === '--hidden' || a === OLD_HIDDEN) || !hasBuild) open();
   const u = require('koffi').load('user32.dll'); seq = u.func('uint32_t __stdcall GetClipboardSequenceNumber()');
+  try { gameInfo = createGameInfo({ user32: u, kernel32: require('koffi').load('kernel32.dll'), advapi32: require('koffi').load('advapi32.dll') }); } catch (e) { log.add('ERROR game info', e); }
   shortcut = createShortcut({ user32: u, shortcuts: globalShortcut, read: () => clipboard.readText(), onRead: t => typeof t === 'string' && t.length < 20000 && isItem(t) ? item(t) : noItem(), onFail: noItem }); shortcut.use(cfg.shortcut);
   equipKey = createNotifyKey({ shortcuts: globalShortcut, gameInFront: shortcut.gameInFront, action: equipPressed }); equipKey.use(cfg.equipShortcut);
   closeKey = createNotifyKey({ shortcuts: globalShortcut, gameInFront: () => true, action: closePressed }); closeKey.use(cfg.closeShortcut); // held only while the verdict is on screen, whatever program is in front
-  copies = createCopyWatch({ user32: u, gameInFront: shortcut.gameInFront }); // what was already copied doesn't count
+  copies = createCopyWatch({ user32: u, gameInFront: shortcut.gameInFront, gameWrote: () => shortcut.gameInFront() && gameWrote(), onMissed: copyMissed }); // what was already copied doesn't count
   setInterval(watchCopy, 40); setInterval(() => { shortcut.watch(cfg.enabled && !!cfg.shortcut); equipKey.watch(cfg.enabled && status === 'ready' && !!(undo || recent[0]?.text)); }, 250);
-  if (hasBuild) { if (cfg.source?.type === 'file' && fs.existsSync(cfg.source.file) && fs.statSync(cfg.source.file).mtimeMs > (cfg.when ?? 0)) await connectFile(cfg.source.file); else await reload(); for (const g of guides) await tagTypes(g); notify(); } else checkUp();
+  if (hasBuild) { if (cfg.source?.type === 'file' && fs.existsSync(cfg.source.file) && fs.statSync(cfg.source.file).mtimeMs > (cfg.when ?? 0)) await connectFile(cfg.source.file); else await reload(); if (status === 'empty') await reload(); // one more try: the engine may only have been slow to open
+    for (const g of guides) await tagTypes(g); notify(); } else checkUp();
   watchGuides(); for (const g of guides) checkGuide(g.id); setInterval(() => { for (const g of guides) if (isDue(g)) checkGuide(g.id); }, 36e5);
   if (app.isPackaged && fs.existsSync(path.join(process.resourcesPath, 'app-update.yml'))) {
     const { autoUpdater } = require('electron-updater');

@@ -8,19 +8,19 @@ export class Engine {
   start() {
     return this.ready ??= new Promise((ok, fail) => {
       const p = this.p = spawn(process.execPath, [path.join(this.folder, 'host.cjs'), this.pob, path.join(this.folder, 'engine.lua')], { windowsHide: true, env: { ...process.env, ELECTRON_RUN_AS_NODE: '1', ...(this.koffi && { KOFFI: this.koffi }) } });
-      let err = '';
+      let err = ''; const late = setTimeout(() => { fail(new Error('ENGINE_TIMEOUT start')); p.kill(); }, this.limitMs); late.unref();
       p.stderr.on('data', d => { err = (err + d).slice(-2000); });
       p.stdin.on('error', () => {});
       createInterface({ input: p.stdout }).on('line', l => {
         if (!l.startsWith('@@')) return;
         const m = JSON.parse(l.slice(2));
-        if (m.ready) { this.version = m.version; return ok(); }
+        if (m.ready) { clearTimeout(late); this.version = m.version; return ok(); }
         const q = this.pend.get(m.id); if (!q) return;
         this.pend.delete(m.id); clearTimeout(q.t); m.ok ? q.ok(m.r) : q.fail(new Error(m.error));
       });
       const end = e => {
+        clearTimeout(late); const x = new Error('ENGINE_STOPPED ' + (err || e)); fail(x); // whoever waits for this start is told, even if another process took its place
         if (this.p !== p) return;
-        const x = new Error('ENGINE_STOPPED ' + (err || e)); fail(x);
         for (const q of this.pend.values()) { clearTimeout(q.t); q.fail(x); }
         this.pend.clear(); this.ready = null; this.p = null;
       };

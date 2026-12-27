@@ -142,3 +142,13 @@
 - Settings says who made the app. The link to support it only shows up once there is an address (`SUPPORT` in `main.mjs`).
 - Clipboard (`createCopyWatch` in `core/shortcut.mjs`): one read for each copy made by hand, as the game's rules for apps ask (https://www.pathofexile.com/developer/docs). Before, any program that changed the clipboard caused a read. An item copied on a website no longer opens a verdict.
 - The notice about Grinding Gear Games uses the sentence they ask for, in Settings and in the README.
+
+## New in 0.19.1
+Fixes from a review of the whole code. No new features.
+- Engine: a restart or a slow start tells whoever is waiting (it used to freeze), and a request that breaks halfway loads the character again, so the item being tried never stays on.
+- Market list: one search at a time (`linesOf` in `main.mjs`), and each screen copies from its own list (`cards`). A list that couldn't be measured is measured again next time, and a guide weapon that stops the current skill shows its lines instead of an empty list.
+- Copying: a quick Ctrl+C with Ctrl already let go counts, and a site has 15 s to put the code on the clipboard. When the game runs as administrator, Windows hides its keys: then a text written by the game's own window counts as the copy, and the app says what to do when it can't tell (`createGameInfo` in `core/shortcut.mjs`).
+- Character: another one connected while an item is being equipped wins, looking at the equipped item again keeps Undo, and a character that doesn't load at startup is tried again instead of going to the setup.
+- Name from the log: class names in Portuguese (from poe2db.tw/pt) are known too. Not checked against a real Portuguese log yet.
+- Guide: a removed guide takes its filter choices along, and the filter screen notices when the guide itself changed the highlighted items.
+- The warnings about the measurement itself are always shown, a list that comes back is no longer dragged by an old click, and the name being typed survives a redraw.

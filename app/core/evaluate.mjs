@@ -72,5 +72,6 @@ export async function evaluate(engine, original, language = 'en', guide = null, 
     base.sides = sides.map(x => ({ slot: x.slot, label: label(x), current: x.current, best: x === m && x.score >= 2, damage: x.damage, survival: x.survival, amounts: x.amounts, details: x.details, otherSkill: x.otherSkill }));
   }
   const onList = r.results[0].jewel ? [] : wanted(advice, en);
-  return { ...base, ...m, gains: [...(onList.length ? [T.wanted(onList.join(', '))] : []), ...(m.gains ?? [])], warnings: [...m.warnings, ...(hidden ? [T.hidden] : leftOut.length ? [T.incomplete] : []), ...(r.before.dps > 0 ? [] : [T.noDamage])], leftOut, others: others.slice(0, 2).map(({ where, current, damage, survival, color }) => ({ where, current, damage, survival, color })) };
+  const about = [...(hidden ? [T.hidden] : leftOut.length ? [T.incomplete] : []), ...(r.before.dps > 0 ? [] : [T.noDamage])]; // about the measurement itself: always shown
+  return { ...base, ...m, about, gains: [...(onList.length ? [T.wanted(onList.join(', '))] : []), ...(m.gains ?? [])], warnings: [...m.warnings, ...about], leftOut, others: others.slice(0, 2).map(({ where, current, damage, survival, color }) => ({ where, current, damage, survival, color })) };
 }

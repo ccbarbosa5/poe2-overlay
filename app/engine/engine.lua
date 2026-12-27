@@ -764,6 +764,7 @@ for line in io.stdin:lines() do
 			return (OPS[req.op] or error("unknown op"))(req) end,
 			function(e) return clean(e) .. "\n" .. debug.traceback("", 2):sub(1, 900) end)
 		emit(json.encode({ id = req.id, ok = ok, r = ok and r or nil, error = not ok and r or nil }))
+		if not ok and req.op ~= "load" and LIVE and not r:match("^[A-Z_]+\n") then AFTER = function() WHY = nil; load(LIVE.p) end end -- it broke halfway: what was being tried may still be on. The app's own codes come before anything is touched
 		if AFTER then local f = AFTER; AFTER = nil; f() end
 	end
 end

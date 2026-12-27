@@ -56,8 +56,8 @@ export async function measureLines(request, item) {
   try {
     const text = guideText(item), r = await request('item', { text, slot: / (Swap|Set \d)$/.test(item.place) ? item.place : undefined }), slot = (r.results.find(x => x.slot === item.place) ?? r.results[0])?.slot; if (!slot) return plainLines;
     const tag = 'market' + Math.random(), begin = () => request('why', { first: true, slot, text, alone: true, tag }); let w = await begin(), again = 0;
-    for (let i = 0; w.more && i < 80; i++) try { w = await request('why', { tag }); } catch (e) { if (!/^NO_WHY/.test(e.message) || again++ > 3) throw e; w = await begin(); }
-    if (w.more) return plainLines;
+    for (let i = 0; w.more && i < 80; i++) try { w = await request('why', { tag }); } catch (e) { if (!/^NO_WHY/.test(e.message) || again++ > 8) throw e; w = await begin(); }
+    if (w.more || !w.lines.length) return plainLines; // none: with this item on, the main skill stops, so there is nothing to compare
     const part = (v, total) => total > 0 ? 100 * v / total : 0;
     return w.lines.map(l => ({ text: l.text, own: l.own, score: part(l.dps, w.with.dps) + part(l.ehp, w.with.ehp) }));
   } catch (e) { if (/^ENGINE|^STOPPED/.test(e.message)) throw e; return plainLines; }

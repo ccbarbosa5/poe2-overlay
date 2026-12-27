@@ -10,7 +10,11 @@ fs.writeFileSync(file, a); fs.writeFileSync(path.join(folder, 'settings.json'), 
 const wait = async (f, o, ms = 15000) => { const end = Date.now() + ms; for (;;) { const v = await f(); if (v) return v; if (Date.now() > end) throw new Error('timed out: ' + o); await sleep(30); } };
 let failed = 0; const check = async (name, f) => { try { await f(); console.log('ok', name); } catch (e) { failed++; console.log('FAILED', name, '|', e.message.split('\n')[0]); } };
 (async () => {
+  const open = Engine.prototype.request; let broken = 2, tries = 0; Engine.prototype.request = function (op, ...l) { if (op === 'load') { tries++; if (broken-- > 0) return Promise.reject(new Error('ENGINE_STOPPED test')); } return open.call(this, op, ...l); };
   await import('../app/main.mjs'); await app.whenReady(); const w = await wait(() => BrowserWindow.getAllWindows().find(x => x.webContents.getURL().endsWith('home.html')), 'window'), js = s => w.webContents.executeJavaScript(s), request = (...l) => js(`void app.request(${l.join()})`), is = s => js(`E?.status === '${s}'`).catch(() => false);
+  await check('an engine that does not open: one more try, then Try again, and the character is kept', async () => {
+    await wait(() => js("E?.status === 'empty' && !!E.saved && !!document.getElementById('retry')").catch(() => false), 'Try again'); assert.equal(tries, 2); assert.ok(fs.existsSync(file)); await js("document.getElementById('retry').click()"); await wait(() => is('ready'), 'ready'); assert.ok(!await js('E.saved')); Engine.prototype.request = open;
+  });
   await wait(() => is('ready'), 'ready');
   await check('what to improve starts again after the character is read again', async () => {
     await wait(() => js('E.advice?.total > 1 && !E.advice.fix'), 'the measuring'); await request("'setOption'", "'scenario'", "'maps'"); await wait(() => js("E.cfg.scenario === 'maps' && E.status === 'ready'"), 'maps'); await request("'setOption'", "'scenario'", "'boss'"); await wait(() => js("E.cfg.scenario === 'boss' && E.status === 'ready'"), 'boss');
@@ -52,6 +56,19 @@ let failed = 0; const check = async (name, f) => { try { await f(); console.log(
     let slow = 6500; const now = Engine.prototype.request; Engine.prototype.request = async function (op, ...l) { if (op === 'item') await sleep(slow); return now.call(this, op, ...l); };
     copy(RING); await sleep(600); await wait(() => keys['Alt+E'], 'the key'); keys['Alt+E'](); await sleep(100); copy(RING); await wait(() => js('E.recent[0]?.justEquipped === true'), 'equipped', 30000);
     slow = 1500; await sleep(700); copy(RING.replace('Good Ring', 'First Ring')); await sleep(700); keys['Alt+E'](); await sleep(300); copy(RING.replace('Good Ring', 'Second Ring')); await wait(() => js("E.recent[0]?.name.startsWith('Second Ring')"), 'the second item', 12000); await sleep(1500); assert.ok(!await js('E.recent[0].justEquipped'), 'the wrong item was equipped'); Engine.prototype.request = now;
+  });
+  await check('another character connected while an item is being equipped wins', async () => {
+    const now = Engine.prototype.request; Engine.prototype.request = async function (op, ...l) { if (op === 'equip') await sleep(1500); return now.call(this, op, ...l); };
+    await sleep(700); copy(RING.replace('Good Ring', 'Third Ring')); await wait(() => js("E.recent[0]?.name.startsWith('Third Ring') && E.recent[0].slot"), 'the item'); await sleep(500); await request("'equip'", 0); await sleep(300); const other = BUILDS[2].xml; await request("'connect'", code(other));
+    await wait(() => js(`E.status === 'ready' && E.build.className === '${BUILDS[2].className}'`), 'the other character'); await sleep(2500); Engine.prototype.request = now; assert.equal(await js('E.build.className'), BUILDS[2].className); assert.ok(!fs.readFileSync(file, 'utf8').includes('Third Ring'), 'the old character came back');
+  });
+  await check('a guide that is removed takes its filter choices along', async () => {
+    const id = await js('E.guide.id'); const cfgFile = path.join(folder, 'settings.json'), kept = () => id in (JSON.parse(fs.readFileSync(cfgFile, 'utf8')).filterPicks ?? {}); await js("app.request('pickDrop', { base: 'Ruby Ring' })"); await wait(kept, 'its choices saved');
+    await js("app.request('noGuide')"); await sleep(400); assert.ok(!kept(), 'its choices stayed');
+  });
+  await check('a name being typed is kept when the screen is drawn again', async () => {
+    await js("go('Character')"); await wait(() => js("!!document.getElementById('name')"), 'the name'); await js("(() => { const i = document.getElementById('name'); i.focus(); i.value = 'Half ty'; i.setSelectionRange(4, 4); i.dispatchEvent(new Event('input')); render(); })()");
+    assert.equal(await js("document.getElementById('name').value + document.getElementById('name').selectionStart"), 'Half ty4'); await js("go('Home'); go('Character')"); assert.notEqual(await js("document.getElementById('name').value"), 'Half ty');
   });
   const errors = fs.existsSync(path.join(folder, 'log.txt')) ? fs.readFileSync(path.join(folder, 'log.txt'), 'utf8').split('\n').filter(l => /ERROR/.test(l)).map(l => l.slice(20, 160)) : []; console.log(errors);
   console.log(failed ? `SWITCH FAILED ${failed}` : 'SWITCH OK'); app.exit(failed ? 1 : 0);

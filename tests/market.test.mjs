@@ -37,6 +37,13 @@ test('measured by the engine: the base line is known, and the character stays as
   const first = await m.request('why', { first: true, slot: 'Ring 1', text: 'Rarity: RARE\nA\nRuby Ring\n--------\n+90 to maximum Life', alone: true, tag: 'a' }); if (first.more) await assert.rejects(m.request('why', {}), /NO_WHY/); assert.deepEqual((await m.request('verify')).now.stats, before.stats);
   assert.deepEqual(await measureLines(asks, { ...item, unique: true }), []); assert.equal((await measureLines(asks, { ...item, base: 'Not A Base' }))[0].score, null);
 });
+test('a measurement that keeps being cut starts again, and still ends with the scores', async () => {
+  await m.request('load', { xml: BUILDS[1].xml }); let cuts = 0; const item = { slot: 'Ring', place: 'Ring 1', name: 'Dusk Band, Ruby Ring', base: 'Ruby Ring', unique: false, lines: ['+90 to maximum Life', '+200 to Accuracy Rating'] };
+  const l = await measureLines(async (o, d) => { if (o === 'why' && !d.first && cuts < 6) { cuts++; await m.request('wornItems'); } return m.request(o, d); }, item); assert.ok(l.some(x => x.score > 0));
+});
+test('a guide weapon that stops the main skill still gives its lines', async () => {
+  await m.request('load', { xml: BUILDS[0].xml }); const l = await measureLines(asks, { slot: 'Weapon 1', place: 'Weapon 1', name: 'Plague Gnarl, Rattling Sceptre', base: 'Rattling Sceptre', unique: false, lines: ['+3 to Level of all Minion Skills'] }); assert.deepEqual(l, [{ text: '+3 to Level of all Minion Skills', score: null }]);
+});
 test('Portuguese names of bases and uniques, both languages of the screen and damaged settings', () => {
   const n = portugueseNames(data.items); assert.equal(n.get('Absent Amulet'), 'Amuleto da ausência'); assert.ok(n.get("u:Adonia's Ego"));
   assert.deepEqual(Object.keys(TEXTS.pt.ui).sort(), Object.keys(TEXTS.en.ui).sort()); const d = { marketEqual: false, marketLanguage: null, searchPos: null }; assert.deepEqual(cleanSettings({ marketEqual: 3, marketLanguage: 'xx', searchPos: { x: 'a' } }, d), d);

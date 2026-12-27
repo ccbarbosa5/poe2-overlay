@@ -15,10 +15,12 @@ export async function logFiles() {
   return [...new Set(folders.map(p => path.normalize(path.join(p, 'logs', 'Client.txt')).toLowerCase()))].filter(f => fs.existsSync(f));
 }
 
+// Class names as the game writes them in Portuguese
+const PT = { Ranger: 'Patrulheira', Deadeye: 'Atiradora', Pathfinder: 'Desbravadora', Huntress: 'Caçadora', Amazon: 'Amazona', 'Spirit Walker': 'Andarilha Espiritual', Ritualist: 'Ritualista', Warrior: 'Guerreiro', Titan: 'Titã', Warbringer: 'Arauto da Guerra', 'Smith of Kitava': 'Ferreiro de Kitava', Duelist: 'Duelista', 'Master at Arms': 'Mestre de Armas', Knight: 'Cavaleiro', Mercenary: 'Mercenário', Tactician: 'Estrategista', Witchhunter: 'Caçador de Bruxas', 'Gemling Legionnaire': 'Legionário Gemante', Druid: 'Druida', Oracle: 'Oráculo', Shaman: 'Xamã', Witch: 'Bruxa', Infernalist: 'Infernalista', 'Blood Mage': 'Maga Sangrenta', Lich: 'Necromante', 'Abyssal Lich': 'Lich Abissal', Sorceress: 'Feiticeira', Stormweaver: 'Tempesta', Chronomancer: 'Cronomante', 'Disciple of Varashta': 'Discípula de Varashta', Shadow: 'Sombra', Assassin: 'Assassino', Infiltrator: 'Infiltrador', Monk: 'Monge', 'Martial Artist': 'Artista Marcial', Invoker: 'Invocador', 'Acolyte of Chayula': 'Acólito de Chayula' };
 // Who reached the build's level with the same class. A party member shows up rarely; the user's own character, on every level.
 export function choose(lines, { className, ascendancy, level }) {
-  const l = new Map();
-  lines.forEach((t, i) => { const m = t.match(LINE); if (!m) return; const p = l.get(m[1]) ?? { name: m[1], times: 0, when: -1 }; p.times++; if (+m[3] === level && [className, ascendancy].includes(m[2])) p.when = i; l.set(m[1], p); });
+  const l = new Map(), classes = [className, ascendancy, PT[className], PT[ascendancy]].filter(Boolean);
+  lines.forEach((t, i) => { const m = t.match(LINE); if (!m) return; const p = l.get(m[1]) ?? { name: m[1], times: 0, when: -1 }; p.times++; if (+m[3] === level && classes.includes(m[2])) p.when = i; l.set(m[1], p); });
   const matches = [...l.values()].filter(p => p.when >= 0 && p.times > 1), most = Math.max(...matches.map(p => p.times));
   return matches.filter(p => p.times >= most / 2).sort((a, b) => b.when - a.when)[0]?.name ?? null;
 }

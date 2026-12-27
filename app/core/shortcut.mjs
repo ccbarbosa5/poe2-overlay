@@ -17,21 +17,34 @@ export function createNotifyKey({ shortcuts, gameInFront, action, limit = 600 })
 
 // The clipboard is read once for each copy the user makes by hand, and never for another reason: Ctrl+C with the game in front or,
 // while the connect screen is open and says it is waiting, Ctrl+C or a click on the site's copy button. Anything else that changes the clipboard is not read.
-const LEFT_BUTTON = 0x01, PATIENCE = 2000;
-export function createCopyWatch({ user32, gameInFront, now = Date.now }) {
+// When the game runs as administrator Windows hides its keys. Then a text the game itself wrote counts as the user's hand: it only writes one on Ctrl+C.
+const LEFT_BUTTON = 0x01, PATIENCE = 2000, SITE_PATIENCE = 15000; // a site may take a while to fetch the code after the click
+export function createCopyWatch({ user32, gameInFront, gameWrote = () => false, onMissed = () => {}, now = Date.now }) {
   const isDown = user32.func('int16_t __stdcall GetAsyncKeyState(int vk)'), seq = user32.func('uint32_t __stdcall GetClipboardSequenceNumber()');
-  let last = seq(), before = last, pressed = -1e9, cHeld = false, clickHeld = false;
+  let last = seq(), before = last, pressed = -1e9, cHeld = false, ctrlHeld = false, clickHeld = false, seen = false, readAt = -1e9; // seen: the keys pressed in the game are visible
   return {
     skip() { last = before = seq(); pressed = -1e9; }, // the app itself wrote there
     // Called all the time. True: the user has just copied something, read it now
     tick(waiting) {
       const c = isDown(C), ctrl = isDown(CTRL), click = isDown(LEFT_BUTTON); // the low bit is a press quicker than the interval
-      if (!cHeld && c & 0x8001 && ctrl & 0x8001 && (waiting || gameInFront())) pressed = now();
+      if (!cHeld && c & 0x8001 && (ctrl & 0x8001 || ctrlHeld) && (waiting || gameInFront())) { pressed = now(); seen ||= gameInFront(); }
       if (waiting && !clickHeld && click & 0x8001) pressed = now();
-      cHeld = !!(c & 0x8000); clickHeld = !!(click & 0x8000);
+      cHeld = !!(c & 0x8000); ctrlHeld = !!(ctrl & 0x8000); clickHeld = !!(click & 0x8000);
       const s = seq(), settled = s === before; before = s; if (s === last || !settled) return false; // one copy can change it a few times in a row
-      last = s; const byHand = now() - pressed < PATIENCE; pressed = -1e9; return byHand;
+      last = s; const byHand = now() - pressed < (waiting ? SITE_PATIENCE : PATIENCE) || !seen && now() - readAt > 1000 && gameWrote(); pressed = -1e9; if (byHand) readAt = now(); if (!byHand && gameInFront()) onMissed(); return byHand;
     },
+  };
+}
+
+// What Windows tells about the program in front. Asks only who it is: nothing is read from it
+export function createGameInfo({ user32, kernel32, advapi32 }) {
+  const foreground = user32.func('intptr_t __stdcall GetForegroundWindow()'), owner = user32.func('intptr_t __stdcall GetClipboardOwner()'), pidOf = user32.func('uint32_t __stdcall GetWindowThreadProcessId(intptr_t hwnd, _Out_ uint32_t *pid)');
+  const open = kernel32.func('intptr_t __stdcall OpenProcess(uint32_t access, int inherit, uint32_t pid)'), close = kernel32.func('int __stdcall CloseHandle(intptr_t h)'), token = advapi32.func('int __stdcall OpenProcessToken(intptr_t process, uint32_t access, _Out_ intptr_t *token)');
+  const pid = w => { const p = [0]; return w && pidOf(w, p) ? p[0] : 0; };
+  return {
+    wroteClipboard() { const p = pid(foreground()); return p > 0 && p === pid(owner()); },
+    // A program without administrator rights can find one that has them, but can't look at its token
+    isAdmin() { const h = open(0x1000, 0, pid(foreground())); if (!h) return false; const t = [0], ok = token(h, 8, t); if (ok) close(t[0]); close(h); return !ok; },
   };
 }
 
