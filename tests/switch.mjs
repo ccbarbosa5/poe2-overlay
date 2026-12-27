@@ -1,9 +1,10 @@
 // Changing or reading the character again while something is still being measured. Hidden, with temporary data. Usage: electron tests/switch.mjs
 import { app, BrowserWindow, clipboard, globalShortcut, shell } from 'electron'; import './hidden.mjs';
-import { createRequire } from 'node:module'; import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path'; import zlib from 'node:zlib'; import assert from 'node:assert/strict'; import { BUILDS } from './builds.mjs'; import { Engine } from '../app/core/engine.mjs';
+import { createRequire } from 'node:module'; import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path'; import zlib from 'node:zlib'; import assert from 'node:assert/strict'; import { BUILDS, RING } from './builds.mjs'; import { Engine } from '../app/core/engine.mjs';
 const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'poe2switch')); process.env.POE2_OVERLAY_DATA = folder; process.env.POE2_OVERLAY_LOG = path.join(folder, 'Client.txt');
-const koffi = createRequire(import.meta.url)('koffi'), load = koffi.load; koffi.load = f => f === 'user32.dll' ? { func: a => a.includes('GetClipboardSequenceNumber') ? () => 1 : () => 0 } : load(f);
-clipboard.readText = async () => ''; globalShortcut.register = () => true; shell.openExternal = async () => {};
+const koffi = createRequire(import.meta.url)('koffi'), load = koffi.load; let copies = 1, text = ''; const keys = {}, GAME = 'Path of Exile 2', copy = t => { text = t; copies++; };
+koffi.load = f => f === 'user32.dll' ? { func: a => a.includes('GetClipboardSequenceNumber') ? () => copies : a.includes('GetWindowTextW') ? (_, b) => { [...GAME].forEach((c, i) => { b[i] = c.charCodeAt(0); }); return GAME.length; } : () => 0 } : load(f);
+clipboard.readText = async () => text; globalShortcut.register = (k, f) => { keys[k] = f; return true; }; globalShortcut.unregister = k => { delete keys[k]; }; globalShortcut.isRegistered = k => k in keys; shell.openExternal = async () => {};
 const [a, b] = [BUILDS[1].xml, BUILDS[0].xml], file = path.join(folder, 'character.xml'), code = x => JSON.stringify(zlib.deflateSync(x).toString('base64')), sleep = ms => new Promise(r => setTimeout(r, ms));
 fs.writeFileSync(file, a); fs.writeFileSync(path.join(folder, 'settings.json'), JSON.stringify({ language: 'en', setupDone: true, source: { type: 'code' }, when: Date.now(), name: 'Test' }));
 const wait = async (f, o, ms = 15000) => { const end = Date.now() + ms; for (;;) { const v = await f(); if (v) return v; if (Date.now() > end) throw new Error('timed out: ' + o); await sleep(30); } };
@@ -46,6 +47,11 @@ let failed = 0; const check = async (name, f) => { try { await f(); console.log(
     refused = 'tryGem'; await js("orders.clear(); render()"); await wait(() => js("!!document.getElementById('orderAgain')"), 'the failure of the order'); refused = null; await js("document.getElementById('orderAgain').click()"); await wait(() => js("!document.getElementById('orderAgain') && !document.getElementById('gemStep')"), 'the order');
     refused = 'bases'; await js("guideView = 'filter'; render()"); await wait(() => js("!!document.getElementById('dropAgain')"), 'the failure of the filter'); refused = null; await js("document.getElementById('dropAgain').click()"); await wait(() => js("!!document.getElementById('makeFilter')"), 'the filter');
     refused = 'wornItems'; await js("compView = 'guide'; go('Compare')"); await wait(() => js('E.comp?.failed === true'), 'the failure of the comparison'); refused = null; await js("[...document.querySelectorAll('.panel button')].at(-1).click()"); await wait(() => js('!!E.comp?.places?.length && !E.comp.failed'), 'the comparison');
+  });
+  await check('Alt+E pressed while a slow item is measured waits for it, and never takes another item', async () => {
+    let slow = 11000; const now = Engine.prototype.request; Engine.prototype.request = async function (op, ...l) { if (op === 'item') await sleep(slow); return now.call(this, op, ...l); };
+    copy(RING); await sleep(600); await wait(() => keys['Alt+E'], 'the key'); keys['Alt+E'](); await wait(() => js('E.recent[0]?.justEquipped === true'), 'equipped', 25000);
+    slow = 1500; copy(RING.replace('Good Ring', 'First Ring')); await sleep(700); keys['Alt+E'](); await sleep(300); copy(RING.replace('Good Ring', 'Second Ring')); await wait(() => js("E.recent[0]?.name.startsWith('Second Ring')"), 'the second item', 12000); await sleep(1500); assert.ok(!await js('E.recent[0].justEquipped'), 'the wrong item was equipped'); Engine.prototype.request = now;
   });
   const errors = fs.existsSync(path.join(folder, 'log.txt')) ? fs.readFileSync(path.join(folder, 'log.txt'), 'utf8').split('\n').filter(l => /ERROR/.test(l)).map(l => l.slice(20, 160)) : []; console.log(errors);
   console.log(failed ? `SWITCH FAILED ${failed}` : 'SWITCH OK'); app.exit(failed ? 1 : 0);

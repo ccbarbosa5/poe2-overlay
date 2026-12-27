@@ -93,7 +93,7 @@ async function equip(i = 0) {
   } catch (e) { if (e.message === 'STOPPED') return; log.add('ERROR equip', e); await enqueue(() => engine.request('load', { xml, scenario: cfg.scenario, mainSkill: cfg.mainSkill, spectre: cfg.spectre })).then(b => { build = b; }, () => {}); notify(); display({ type: 'notice', color: 'bad', title: T().equipFailed }, 5); } finally { measuring--; }
 }
 async function unequip() {
-  for (let i = 0; measuring && i < 200; i++) await new Promise(r => setTimeout(r, 50)); // an item still being measured finishes first
+  while (measuring) await new Promise(r => setTimeout(r, 50)); // an item still being measured finishes first
   if (!undo || measuring) return; const d = undo; measuring++;
   try { await swapXml(d.xml); undo = null; cfg.when = d.when; saveCfg(); saveRecent(d.recent); notify(); display({ type: 'notice', title: T().undone }, 4); } catch (e) { if (e.message === 'STOPPED') return; log.add('ERROR undo', e); error = message(e); notify(); } finally { measuring--; }
 }
@@ -101,8 +101,8 @@ let pressed = false;
 async function equipPressed() {
   if (pressed) return;
   if (!measuring) return undo && recent[0]?.justEquipped ? unequip() : equip(0);
-  pressed = true; const old = recent[0]; // pressed while the item is still being measured: waits for it, and never takes the one before it
-  try { for (let i = 0; measuring && i < 200; i++) await new Promise(r => setTimeout(r, 50)); if (!measuring && recent[0] !== old) await equip(0); } finally { pressed = false; }
+  pressed = true; const old = recent[0], id = requestId; // pressed while the item is still being measured: waits for it, and never takes the one before it or another one copied since
+  try { while (measuring && id === requestId) await new Promise(r => setTimeout(r, 50)); if (id === requestId && recent[0] !== old) await equip(0); } finally { pressed = false; }
 }
 async function compareGuide() {
   if (status !== 'ready' || (comp && !comp.failed) || !guide?.items?.length) return; const n = compN; asked++; // someone is waiting for this one
