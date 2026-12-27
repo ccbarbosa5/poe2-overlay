@@ -28,3 +28,7 @@ test('an item copied with the game in another language is noticed and explained'
   const { isItem, evaluate } = await import('../app/core/evaluate.mjs'); for (const w of ['Rarity: Rare', 'Raridade: Raro', 'Seltenheit: Selten', 'Rareté: Rare', 'Редкость: Редкий', '稀有度: 稀有']) assert.ok(isItem(`${w}\r\nX\r\nY\r\n--------\r\nZ`), w);
   assert.ok(!isItem('Rarity: Rare')); assert.ok(!isItem('hello\n--------\n')); await assert.rejects(evaluate({}, 'Seltenheit: Selten\nX\n--------\nZ', 'en'), /LANGUAGE/);
 });
+test('life leech in Portuguese is understood on rings and on weapons', async () => {
+  const { translate } = await import('../app/translation/pt.mjs'), item = (c, b) => translate(`Classe do Item: ${c}\nRaridade: Raro\nX\n${b}\n--------\nNível do Item: 80\n--------\n6,77% do dano de ataques físicos é roubado como vida`);
+  const ring = item('Anéis', 'Anel de Rubi'), bow = item('Arcos', 'Arco Rústico'); assert.match(ring.text, /Leech 6\.77% of Physical Attack Damage as Life/); assert.deepEqual(ring.warnings, []); assert.match(bow.text, /Leeches 6\.77% of Physical Damage as Life/); assert.deepEqual(bow.warnings, []);
+});

@@ -122,7 +122,7 @@ function treeView() {
 function guideProgress() { // left column: how far along, and what comes next
   if (guideView === 'filter') return null;
   if (!plan || plan.failed || plan.old) return null;
-  if (guideView === 'skills') { const s = stageNow(); if (!s) return null; const order = loadOrder(s); return el('div', {}, el('p', { role: 'status', style: 'font-size:18px;line-height:1.4', textContent: fill(u.skillsDone, s.skills.filter(k => k.state === 'have').length, s.skills.length) }), s.skills.some(k => k.state !== 'have') && (!order ? el('p', { className: 'm', style: 'margin-top:14px', role: 'status', textContent: u.gemsWait + (E.gemsDone ? ` ${fill(u.gemsStep, E.gemsDone.done, E.gemsDone.total)}` : '') }) : order.failed ? el('p', { className: 'm', style: 'margin-top:14px', textContent: u.compFailed }) : gemFirst(s, order))); }
+  if (guideView === 'skills') { const s = stageNow(); if (!s) return null; const order = loadOrder(s); return el('div', {}, el('p', { role: 'status', style: 'font-size:18px;line-height:1.4', textContent: fill(u.skillsDone, s.skills.filter(k => k.state === 'have').length, s.skills.length) }), s.skills.some(k => k.state !== 'have') && (!order ? el('p', { className: 'm', id: 'gemStep', style: 'margin-top:14px', role: 'status', textContent: gemStep() }) : order.failed ? el('p', { className: 'm', style: 'margin-top:14px', textContent: u.compFailed }) : gemFirst(s, order))); }
   const p = plan.plan, byId = new Map(plan.nodes.map(n => [n.id, n])); if (!p.goal.length) return null;
   return el('div', {}, el('p', { role: 'status', style: 'font-size:18px;margin-bottom:10px', textContent: fill(u.treeDone, p.have.length, p.goal.length) }), el('div', { className: 'bar', style: 'margin:0 0 14px' }, el('i', { style: `width:${100 * p.have.length / p.goal.length}%` })),
     p.next.length > 0 && el('h2', { style: 'margin-bottom:8px;font-size:20px', textContent: u.nextPoints }), el('div', { className: 'next' }, p.next.slice(0, 10).map((id, i) => { const n = byId.get(id), b = el('button', { onclick: () => treeFocus(id) }, el('b', { textContent: i + 1 }), el('div', {}, el('b', { textContent: n.name }), el('p', { textContent: n.lines.join(', ') }))); b.dataset.next = id; return b; })), p.extra.length > 0 && el('p', { className: 'm', style: 'font-size:15px;margin-top:8px', textContent: fill(u.extraPoints, p.extra.length) }));
@@ -208,7 +208,7 @@ function homeScreen() {
 }
 // ---------------------------------------------------------------- character and settings
 function characterScreen() {
-  const b = E.build, c = E.cfg; if (b.spectre && !spectres) { spectres = []; P('spectres').then(l => { spectres = l ?? []; render(); }); }
+  const b = E.build, c = E.cfg; if (b.spectre && !spectres) { spectres = []; P('spectres').then(l => { spectres = l ?? []; render(); }, () => { spectres = null; }); }
   // Spectre search: the list filters as the user types
   const finder = () => {
     const l = el('div', { className: 'list' }), pick = x => { query = null; A('spectre', x.id); }, found = () => { const p = query.toLowerCase().split(/\s+/).filter(Boolean); return (spectres ?? []).filter(x => p.every(q => x.name.toLowerCase().includes(q))); };
@@ -263,7 +263,11 @@ function render() {
 // The animation stops when the window loses focus: the game keeps the graphics card
 const playArt = () => { const v = $('art'); !calm && document.hasFocus() && !document.hidden ? v.play().catch(() => {}) : v.pause(); };
 for (const [o, e] of [[window, 'focus'], [window, 'blur'], [document, 'visibilitychange']]) o.addEventListener(e, playArt);
+// While something is measured in the background only a counter changes: drawing the whole screen again would close an open list
+const still = s => JSON.stringify({ ...s, gemsDone: null, advice: s.advice?.total ? 0 : s.advice, comp: s.comp?.total ? 0 : s.comp });
+const gemStep = () => u.gemsWait + (E.gemsDone ? ` ${fill(u.gemsStep, E.gemsDone.done, E.gemsDone.total)}` : '');
 window.app.state(e => {
+  if (E && tab !== 'Compare' && still(e) === still(E)) { E = e; const c = $('gemStep'); if (c) c.textContent = gemStep(); return; }
   if (E?.status === 'reading' && e.status === 'ready' && !e.error) { updating = false; pasted = ''; }
   if (e.savedPage && !E?.savedPage) pasted = '';
   if (e.recent[0] && e.recent[0].name !== E?.recent[0]?.name) tried = names(e.recent[0])[0];

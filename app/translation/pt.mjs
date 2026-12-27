@@ -34,6 +34,7 @@ export function translate(text) {
   out.push('Rarity: ' + rar);
   if (rar === 'Unique' && names[1]) { const u = T().items['u:' + names[0].toLowerCase()]; if (!u) warnings.push('unique name without a translation: ' + names[0]); out.push(u ?? names[0], base); }
   else if (rar === 'Rare' && names[1]) out.push(names[0], base); else out.push(base);
+  const isWeapon = !!header[0]?.startsWith('Classe') && !/An[eé]i|Amuleto|Cinto|Luva|Bota|Elmo|Capacete|Peitor|Armadura|Joia|Aljava|Escudo|Broqu|Foco|Frasco|Amuleto/i.test(header[0]);
   for (const sec of rest) {
     const s = [], misses = []; let matched = false;
     for (let i = 0; i < sec.length; i++) {
@@ -53,6 +54,7 @@ export function translate(text) {
       let en = [], n = 0;
       for (n = Math.min(5, sec.length - i); n >= 1; n--) { en = mod([strip(l), ...sec.slice(i + 1, i + n).map(strip)].join(' ')); if (en.length) break; }
       if (!en.length) { misses.push(l); if (sf) matched = true; continue; }
+      if (en.length === 2 && en.every(x => /^Leech(es)? /.test(x))) en = en.filter(x => /^Leeches /.test(x) === isWeapon); // the game uses the same Portuguese line for a weapon's own leech and for the other items
       if (en.length > 1) warnings.push(`ambiguous translation: "${strip(l)}" (${en.join(' or ')})`);
       i += n - 1; matched = true;
       const tag = sf ? ` (${SUF[sf[1].toLowerCase()] ?? sf[1].toLowerCase()})` : '';

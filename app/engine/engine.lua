@@ -52,6 +52,7 @@ local function load(p)
 	end
 	build.configTab.input.enemyIsBoss = SCENARIOS[p.scenario or "boss"] or SCENARIOS.boss
 	build.configTab:BuildModList()
+	build.itemsTab:PopulateSlots() -- takes off now what can't be worn, or it would only go when the first item is measured
 	frame()
 end
 

@@ -134,7 +134,7 @@ async function createFilter() {
 // Which missing gem comes first: asked by the Skills screen, one gem at a time, so a copied item never waits for it
 let orderN = 0, gemsDone = null;
 async function order(skills) {
-  if (status !== 'ready' || !Array.isArray(skills)) return null; const n = ++orderN, b = build, current = () => n === orderN && b === build && status === 'ready';
+  if (status !== 'ready' || !Array.isArray(skills)) return null; gemsDone = null; const n = ++orderN, b = build, current = () => n === orderN && b === build && status === 'ready';
   try {
     return await gemOrder(async (op, d) => { while (measuring || explaining) await new Promise(r => setTimeout(r, 100)); return enqueue(() => { if (!current()) throw new Error('STOPPED'); return engine.request(op, d); }); }, b, skills, (done, total) => { if (!current()) return false; gemsDone = { done, total }; notify(); });
   } catch (e) { if (e.message === 'STOPPED') return null; log.add('ERROR gems', e); if (/^ENGINE/.test(e.message)) await enqueue(() => engine.request('load', { xml: fs.readFileSync(data('character.xml'), 'utf8'), scenario: cfg.scenario, mainSkill: cfg.mainSkill, spectre: cfg.spectre })).catch(() => {}); return { failed: true }; }
