@@ -27,7 +27,7 @@ let failed = 0; const check = async (name, f) => { try { await f(); console.log(
     await wait(async () => !await is('reading'), 'the end of the reading'); await sleep(2500); assert.ok(await is('ready'), 'no character left'); assert.ok(await js('!!E.build?.dps'), 'no numbers');
   });
   // The engine refuses one kind of request while "refused" says so
-  let refused = null; const real = Engine.prototype.request; Engine.prototype.request = function (op, ...l) { return op === refused ? Promise.reject(new Error('REFUSED')) : real.call(this, op, ...l); };
+  let refused = null, loads = 0; const real = Engine.prototype.request; Engine.prototype.request = function (op, ...l) { if (op === 'load') loads++; return op === refused ? Promise.reject(new Error('REFUSED')) : real.call(this, op, ...l); };
   const skill = (id, x, y) => ({ id: `Metadata/Items/Gems/SkillGem${id}`, level_interval: [x, y], support_skills: [] }), guide = (name, skills) => JSON.stringify(JSON.stringify({ name, skills, passives: [], inventory_slots: [{ inventory_id: 'Ring1', additional_text: 'Good Hoop, Ruby Ring\n+50 to maximum Life' }] }));
   await check('another guide starts at its own stage', async () => {
     await request("'setOption'", "'setupDone'", 'true'); // forgetting the character goes back to the setup
@@ -38,6 +38,9 @@ let failed = 0; const check = async (name, f) => { try { await f(); console.log(
   await check('going to another stage and back still gives the order of the gems', async () => {
     await js('void app.request("useGuide", E.guides[1].id)'); await wait(() => js('E.guide.id === E.guides[1].id && plan?.stages?.length === 2 && planGuide === E.guide.id'), 'the plan'); await js('orders.clear(); asks.clear(); stage = 0; render(); stage = 1; render(); stage = 0; render()'); await wait(() => js("!document.getElementById('gemStep') && !!orders.get(orderKey())"), 'the order');
     await js('void app.request("useGuide", E.guides[0].id)'); await wait(() => js('E.guide.id === E.guides[0].id && plan?.stages?.length === 1 && planGuide === E.guide.id'), 'the first guide');
+  });
+  await check('several changes in a row read the character once or twice, and the last one counts', async () => {
+    loads = 0; await js("void ['maps', 'boss', 'maps', 'boss', 'maps', 'boss', 'maps'].map(x => app.request('setOption', 'scenario', x))"); await sleep(300); await wait(() => js("E.status === 'ready' && E.cfg.scenario === 'maps'"), 'ready'); assert.ok(loads <= 2, `${loads} readings`);
   });
   await check('Try again works after a failure: gem order, loot filter and comparison', async () => {
     refused = 'tryGem'; await js("orders.clear(); render()"); await wait(() => js("!!document.getElementById('orderAgain')"), 'the failure of the order'); refused = null; await js("document.getElementById('orderAgain').click()"); await wait(() => js("!document.getElementById('orderAgain') && !document.getElementById('gemStep')"), 'the order');

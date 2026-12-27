@@ -54,7 +54,7 @@ async function load(xml, source, keep = false) {
   const n = ++loadN, before = build ? 'ready' : 'empty', className = build?.className, t0 = Date.now(); status = 'reading'; error = savedPage = null; notify();
   try {
     const choice = keep ? { mainSkill: cfg.mainSkill, spectre: cfg.spectre } : { mainSkill: null, spectre: null };
-    const b = await enqueue(() => engine.request('load', { xml, scenario: cfg.scenario, ...choice })); if (n !== loadN) return;
+    const b = await enqueue(() => n === loadN ? engine.request('load', { xml, scenario: cfg.scenario, ...choice }) : null); if (n !== loadN) return; // the old ones in the queue are skipped
     build = b;
     Object.assign(cfg, { mainSkill: choice.mainSkill ? build.mainSkill : null, spectre: choice.spectre });
     if (className && className !== build.className) Object.assign(cfg, { name: '', nameFrom: null, page: null }); // pasted another character
