@@ -1,6 +1,6 @@
 import test, { after } from 'node:test'; import assert from 'node:assert/strict'; import path from 'node:path'; import zlib from 'node:zlib';
 import { Engine } from '../app/core/engine.mjs'; import { TEXTS } from '../app/core/texts.mjs'; import { effects } from '../app/core/effects.mjs'; import { advise, wanted } from '../app/core/advice.mjs'; import { evaluate } from '../app/core/evaluate.mjs';
-import { stagesOf, planSkills, planTree } from '../app/core/plan.mjs'; import { readGuide } from '../app/core/guide.mjs'; import { gemOrder, supportOrder, gemSteps } from '../app/core/gems.mjs'; import { cleanSettings, cleanRecent } from '../app/core/settings.mjs'; import { sameness } from '../app/core/import.mjs'; import { BUILDS, RING } from './builds.mjs';
+import { stagesOf, planSkills, planTree } from '../app/core/plan.mjs'; import { readGuide } from '../app/core/guide.mjs'; import { gemOrder, gemSteps } from '../app/core/gems.mjs'; import { cleanSettings, cleanRecent } from '../app/core/settings.mjs'; import { sameness } from '../app/core/import.mjs'; import { BUILDS, RING } from './builds.mjs';
 const R = path.resolve(import.meta.dirname, '..'), m = new Engine({ pob: path.join(R, 'resources/pob'), folder: path.join(R, 'app/engine') }), T = TEXTS.en; after(() => m.close());
 const stats = o => ({ SpiritUnreserved: 10, ManaUnreserved: 100, LifeUnreserved: 900, PowerChargesMax: 3, FrenzyChargesMax: 3, EnduranceChargesMax: 3, EnemyCurseLimit: 1, MovementSpeedMod: 1.3, StunThreshold: 1000, ...o });
 const side = (o = {}, skill = {}, more = {}) => ({ stats: stats(o), skill: { key: 'a', name: 'Arc', dps: 100, manaCost: 50, lifeCost: 0, projectiles: 5, radius: 2, ...skill }, minions: [], spectres: [], spirit: [], ...more });
@@ -94,14 +94,6 @@ test('damaged settings and history go back to what works, and good ones are kept
 test('a gem that brings a skill of its own is taken out whole after being measured', async () => {
   await m.request('load', { xml: BUILDS[0].xml }); const x = await m.request('tryGem', { skill: 'SkillGemScavengedPlating', supports: [] }); assert.ok(x.stats);
   const v = await m.request('verify'); assert.deepEqual(v.now, v.before);
-});
-test('the supports of one skill are ordered one on top of the other, and the swap keeps the sockets in use', async () => {
-  const skill = { id: 'A', group: 1, worn: 2, extra: [{ id: 'X' }], supports: [{ id: 'S1', state: 'missing' }, { id: 'S2', has: 'S2', state: 'have' }, { id: 'S3', state: 'missing' }, { id: 'S4', state: 'missing' }] }, stats = { TotalEHP: 1000, SpiritUnreserved: 10 }, b = { dps: 100, stats, lacking: [] };
-  const own = l => 100 * (l.includes('S1') ? 1.5 : 1) * (l.includes('S2') ? 1.2 : 1) * (l.includes('S3') && l.includes('S1') ? 1.3 : 1); // S3 only works beside S1
-  const seen = [], ask = async (op, d) => { assert.equal(op, 'tryGem'); assert.equal(d.only, true); assert.equal(d.group, 1); seen.push(d.add.length); return { own: own(d.add), dps: 1, stats, lacking: [] }; };
-  const r = await supportOrder(ask, b, skill); assert.deepEqual(r.steps.map(s => [s.id, s.damage]), [['S1', 50], ['S2', 20], ['S3', 30]]); assert.deepEqual(r.rest, ['S4']);
-  assert.deepEqual([r.swap.put, r.swap.out, r.swap.damage], [['S1'], ['X'], 50]);
-  assert.equal(await supportOrder(ask, b, skill, () => false), null); assert.deepEqual(await supportOrder(async () => ({ failed: true }), b, skill), { failed: true });
 });
 test('a skill measured with only some supports comes back as it was', async () => {
   const b = BUILDS.find(x => x.skill === 'Fireball'); await m.request('load', { xml: b.xml }); const { mine } = await m.request('gems', { ids: [] }), f = mine.find(x => x.name === 'Fireball');

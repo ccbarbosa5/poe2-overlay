@@ -96,26 +96,13 @@ function gemFirst(s, order) { // left column: what to get first
   return l.length ? [el('h2', { style: 'margin:16px 0 8px;font-size:20px', textContent: u.gemsFirst }), el('div', { className: 'next' }, l.map(([k, x]) => { const [n, where] = nameAt(k), b = el('div', { className: 'gem' }, el('b', { textContent: x.order }), el('div', {}, el('b', { textContent: n }), el('p', { textContent: where + (insteadOf(x) ? `, ${fill(u.gemInstead, insteadOf(x))}` : '') }), el('p', { className: 'v', textContent: gains(x) }), x.needs.length > 0 && el('p', { className: 'd', textContent: needsOf(x) }))); b.dataset.gem = k; return b; })), el('p', { className: 'm', style: 'font-size:15px;margin-top:8px', textContent: u.gemsNote })]
     : [el('p', { className: 'm', style: 'margin-top:14px', textContent: u.gemsNone })];
 }
-// The order of the supports of one skill, measured when the user opens it. Kept until the character, the guide or the stage changes
-const ranks = new Map(); let rankOpen = null, rankAsk = 0;
-const rankKey = i => orderKey() + '|' + i;
-function loadRank(s, k) {
-  for (const [x, r] of ranks) if (!r || !x.startsWith(planFor + '|')) ranks.delete(x); // a newer one stops the one being measured
-  const n = ++rankAsk; ranks.set(k, null); P('rank', s).catch(() => ({ failed: true })).then(r => { if (n !== rankAsk || !ranks.has(k)) return; if (r) ranks.set(k, r); else { ranks.delete(k); if (rankOpen === k) rankOpen = null; } if (tab === 'Guide' && guideView === 'skills') render(); });
-}
-function rankView(s, k) {
-  const r = ranks.get(k), nameOf = id => [...s.supports, ...s.extra].find(x => x.id === id)?.name ?? s.supports.find(x => x.has === id)?.name ?? id, list = l => l.map(nameOf).join(', ');
-  if (!r) return el('p', { className: 'm', id: 'rankStep', role: 'status', style: 'margin-top:8px', textContent: rankStep() });
-  if (r.failed) return el('div', { style: 'margin-top:8px;display:flex;gap:12px;align-items:center' }, el('p', { className: 'm', textContent: u.rankFailed }), bt(u.tryAgain, () => { loadRank(s, k); render(); }, 'pq', { id: 'rankAgain' }));
-  return el('div', { className: 'rank' }, r.steps.length ? [el('b', { textContent: u.rankT }), el('ol', {}, r.steps.map(x => { const own = s.supports.find(y => y.id === x.id); return el('li', {}, el('span', { textContent: nameOf(x.id) }), own?.state === 'have' && el('small', { className: 'm', textContent: u.chipHave }), el('small', { className: 'v', textContent: gains(x) }), x.needs.length > 0 && el('small', { className: 'd', textContent: needsOf(x) })); })),
-    s.worn > 0 && el('p', { className: r.swap ? 'd' : 'v', textContent: r.swap ? fill(u.rankSwap, s.worn, list(r.swap.put), list(r.swap.out), [gains(r.swap), needsOf(r.swap)].filter(Boolean).join(', ')) : fill(u.rankKeep, s.worn) }), r.rest.length > 0 && el('p', { className: 'm', textContent: fill(u.rankRest, list(r.rest)) }), el('p', { className: 'm', textContent: u.rankNote })] : el('p', { className: 'm', textContent: u.rankNone }));
-}
 function skillsView() {
   const w = waitPlan(); if (w) return [w]; const s = stageNow(); if (!s) return [el('p', { style: 'text-align:center;margin-top:120px', textContent: u.noSkills })];
-  const order = loadOrder(s) ?? {}, num = k => order[k]?.order && el('b', { className: 'n', textContent: order[k].order }), tipOf = (k, t) => { const x = order[k]; return !x || x.failed ? t : [t, x.order || x.damage + x.survival <= -.5 ? gains(x) : u.gemSmall, needsOf(x)].filter(Boolean).join('. '); };
-  const chip = (t, k, tip, n) => el('span', { className: 'chip ' + k, title: tip }, n || null, k === 'have' ? ic('ok') : k === 'missing' ? ic('close') : k === 'lower' ? ic('warning') : null, t);
+  const order = loadOrder(s) ?? {}, tipOf = (k, t) => { const x = order[k]; return !x || x.failed ? t : [t, x.order || x.damage + x.survival <= -.5 ? gains(x) : u.gemSmall, needsOf(x)].filter(Boolean).join('. '); };
+  const chip = (t, k, tip, n, next) => el('span', { className: 'chip ' + k + (next ? ' next1' : ''), title: tip }, n || null, k === 'have' ? ic('ok') : k === 'missing' ? ic('close') : k === 'lower' ? ic('warning') : null, t, next && el('b', { className: 'nx', textContent: u.nextGem }));
   return [plan.stages.length > 1 && el('div', { style: 'display:flex;align-items:center;gap:12px;justify-content:center' }, el('span', { className: 'm', textContent: u.stageLabel }), dropdown(u.stageLabel, plan.stages.map((x, i) => [i, stageName(x) + (i === plan.now ? ` (${u.stageNow})` : '')]), stage ?? plan.now, v => { stage = +v; render(); })),
-    ...s.skills.map((k, i) => { const key = rankKey(i), open = rankOpen === key, e = el('div', { className: 'sk' }, el('h3', {}, num(`${i}`), k.name, el('small', { className: { have: 'v', partial: 'd', missing: 'x' }[k.state], textContent: { have: u.skillHave, partial: u.skillPartial, missing: u.skillMissing }[k.state] })), (k.supports.length > 0 || k.extra.length > 0) && el('div', { className: 'chips' }, k.supports.map((x, n) => chip(x.name, x.state, tipOf(`${i}.${n}`, { have: u.chipHave, lower: u.chipLower, missing: u.chipMissing }[x.state]), num(`${i}.${n}`))), k.extra.map(x => chip(fill(u.chipExtra, x.name), 'extra', u.chipExtraTip))), k.supports.length > 1 && bt(open ? u.rankClose : u.rankOpen, () => { rankOpen = open ? null : key; if (!open && !ranks.get(key)) loadRank(k, key); render(); }, 'pq', { id: 'rank' + i, ariaExpanded: String(open) }), open && rankView(k, key)); e.dataset.skill = k.state; return e; })];
+    s.skills.some(k => k.supports.length > 1) && el('p', { className: 'm', style: 'font-size:16px;line-height:1.35', textContent: u.supportNote }),
+    ...s.skills.map((k, i) => { const next = k.supports.findIndex(x => x.state !== 'have'), e = el('div', { className: 'sk' }, el('h3', {}, k.name, el('small', { className: { have: 'v', partial: 'd', missing: 'x' }[k.state], textContent: { have: u.skillHave, partial: u.skillPartial, missing: u.skillMissing }[k.state] })), (k.supports.length > 0 || k.extra.length > 0) && el('div', { className: 'chips' }, k.supports.map((x, n) => chip(x.name, x.state, tipOf(`${i}.${n}`, { have: u.chipHave, lower: u.chipLower, missing: u.chipMissing }[x.state]), el('b', { className: 'n', textContent: n + 1 }), n === next && k.supports.length > 1)), k.extra.map(x => chip(fill(u.chipExtra, x.name), 'extra', u.chipExtraTip)))); e.dataset.skill = k.state; return e; })];
 }
 // Loot filter: NeverSink's, with what the guide has and the character doesn't on top
 let legendOpen = false, drop = null, dropFor = null, making = false, filterError = null;
@@ -290,11 +277,10 @@ function render() {
 const playArt = () => { const v = $('art'); !calm && document.hasFocus() && !document.hidden ? v.play().catch(() => {}) : v.pause(); };
 for (const [o, e] of [[window, 'focus'], [window, 'blur'], [document, 'visibilitychange']]) o.addEventListener(e, playArt);
 // While something is measured in the background only a counter changes: drawing the whole screen again would close an open list
-const still = s => JSON.stringify({ ...s, gemsDone: null, rankDone: null, advice: s.advice?.total ? 0 : s.advice, comp: s.comp?.total ? 0 : s.comp });
-const rankStep = () => u.rankWait + (E.rankDone ? ` ${fill(u.gemsStep, E.rankDone.done, E.rankDone.total)}` : '');
+const still = s => JSON.stringify({ ...s, gemsDone: null, advice: s.advice?.total ? 0 : s.advice, comp: s.comp?.total ? 0 : s.comp });
 const gemStep = () => u.gemsWait + (E.gemsDone ? ` ${fill(u.gemsStep, E.gemsDone.done, E.gemsDone.total)}` : '');
 window.app.state(e => {
-  if (E && tab !== 'Compare' && still(e) === still(E)) { E = e; const c = $('gemStep'); if (c) c.textContent = gemStep(); const r = $('rankStep'); if (r) r.textContent = rankStep(); return; }
+  if (E && tab !== 'Compare' && still(e) === still(E)) { E = e; const c = $('gemStep'); if (c) c.textContent = gemStep(); return; }
   if (E?.status === 'reading' && e.status === 'ready' && !e.error) { updating = false; pasted = ''; }
   if (e.savedPage && !E?.savedPage) pasted = '';
   if (e.recent[0] && e.recent[0].name !== E?.recent[0]?.name) tried = names(e.recent[0])[0];

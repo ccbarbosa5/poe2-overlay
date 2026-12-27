@@ -107,3 +107,4 @@
 
 ## New in 0.15.0
 - "What each color means" on the loot filter screen: a legend with the labels of the chosen style, grouped by value (currency, runes, essences, omens), uniques, gear and other. The looks are in `core/filter-looks.mjs`, written by `scripts/filter-looks.mjs` from NeverSink's own filters, so they are real colors and not a copy by hand. Meanings come from the conditions of each rule.
+- The order of the supports in a skill is the guide's, shown at once as a number on each one, with the next one to add highlighted. It replaces the measuring of 0.13.0 (`supportOrder`), which took up to half a minute for each skill. A ready table with the strength of each support was tried on real builds and dropped: most supports depend on conditions of the build, so an average would mislead.
