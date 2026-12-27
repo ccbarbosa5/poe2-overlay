@@ -49,5 +49,9 @@ test('the copy the game keeps is used when it is the right one and not older', a
 });
 test('the guide items get the chosen color, and an unknown one falls back', () => {
   const d = { uniques: [{ name: 'H', base: 'Heavy Belt' }], rares: [{ base: 'Vile Robe' }] }, t = makeFilter(SOURCE, d, { unique: 'Green', base: 'nope' }).text; assert.match(t, /PlayEffect Green\n\tMinimapIcon 0 Green Star/); assert.match(t, /MinimapIcon 1 Purple Diamond/); assert.match(t, /SetBackgroundColor 20 125 45 255/);
-  for (const c of Object.values(COLORS)) for (const x of [...c.unique, ...c.base]) assert.match(x, /^\d+ \d+ \d+$/); for (const s of Object.values(STYLES)) assert.equal(s.length, 5);
+  for (const c of Object.values(COLORS)) for (const x of [...c.unique, ...c.base]) assert.match(x, /^\d+ \d+ \d+$/); for (const s of Object.values(STYLES)) for (const [k, l] of Object.entries(s)) { assert.match(l[0], /^\d+ \d+ \d+$/); assert.ok(l.slice(1).every(x => x === null || /^\d+ \d+ \d+$/.test(x)), k); }
+});
+test('the legend explains every color, in both languages and in every style', async () => {
+  const { TEXTS } = await import('../app/core/texts.mjs'), find = o => o && typeof o === 'object' ? o.legend ? [o] : Object.values(o).flatMap(find) : [];
+  for (const l of Object.keys(TEXTS)) { const [u] = find(TEXTS[l]), keys = u.legend.flatMap(g => Object.keys(g.items)); for (const s of Object.values(STYLES)) { assert.deepEqual([...keys].sort(), Object.keys(s).sort()); for (const k of Object.keys(u.filterSamples)) assert.ok(s[k], k); } }
 });

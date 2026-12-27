@@ -104,3 +104,6 @@
 ## New in 0.14.0
 - The loot filter starts from the newest NeverSink there is (`newest` in `core/filter.mjs`): the copy the game keeps in `OnlineFilters` for players who follow NeverSink, when it is the same strictness, the default style and not an older release than the one on GitHub. It is rebuilt more often. The game's copy is only read, never changed, and it also works when GitHub is unreachable.
 - Colors: six of NeverSink's own styles, plus a color for the guide's uniques and one for its bases. A style only gives its look to each rule (`paint`), so what shows and what hides is the same in all of them. Mythic and Zen are left out because their rules differ from the default. The guide colors are the ones the game has for the light beam and the map icon.
+
+## New in 0.15.0
+- "What each color means" on the loot filter screen: a legend with the labels of the chosen style, grouped by value (currency, runes, essences, omens), uniques, gear and other. The looks are in `core/filter-looks.mjs`, written by `scripts/filter-looks.mjs` from NeverSink's own filters, so they are real colors and not a copy by hand. Meanings come from the conditions of each rule.

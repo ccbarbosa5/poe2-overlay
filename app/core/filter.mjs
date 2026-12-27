@@ -16,16 +16,8 @@ export function wantedDrops(items, worn, bases) { // bases: the game's base for 
   });
   return r;
 }
-// NeverSink's own color styles, only the ones with the same rules as the default. What each label looks like in them: [text, border, background]
-export const STYLES = {
-  default: [['0 0 0', '0 0 0', '245 139 87'], ['0 240 190', '0 240 190', '0 75 30'], ['0 0 0', '0 0 0', '188 96 37'], ['20 240 240', '20 240 240', null], ['0 0 0', null, '235 235 235']],
-  aura: [['154 222 210', '154 222 210', '20 20 0'], ['164 234 166', '164 234 166', '20 20 0'], ['255 119 119', '234 226 164', '20 20 0'], ['184 205 255', '184 205 255', null], ['255 255 255', '255 255 255', '50 50 50']],
-  cobalt: [['255 255 255', '255 255 255', '130 30 190'], ['0 240 190', '0 240 190', '20 20 0'], ['255 255 255', '255 255 255', '188 96 37'], ['20 240 240', '20 240 240', null], ['255 255 255', '255 255 255', '50 50 50']],
-  darkmode: [['245 139 87', '245 139 87', null], ['0 240 190', '0 240 190', '20 20 0'], ['188 96 37', '188 96 37', '53 13 13'], ['20 240 240', '20 240 240', null], ['255 255 255', '255 255 255', '50 50 50']],
-  nebula: [['0 0 0', '0 0 0', '148 228 255'], ['255 255 255', '255 255 255', '146 8 68'], ['0 0 0', '0 0 0', '255 122 42'], ['42 244 244', '42 244 244', null], ['0 0 0', null, '237 245 252']],
-  sunprism: [['0 0 0', '0 0 0', '255 176 32'], ['0 240 190', '0 240 190', '0 75 30'], ['0 0 0', '0 0 0', '255 154 134'], ['79 224 255', '79 224 255', '9 36 64'], ['0 0 0', null, '235 235 235']],
-  vaal: [['0 0 0', '0 0 0', '180 76 58'], ['0 240 190', '0 240 190', '0 75 30'], ['0 0 0', '0 0 0', '188 96 37'], ['20 240 240', '20 240 240', null], ['0 0 0', null, '235 235 235']],
-};
+// NeverSink's own color styles, only the ones with the same rules as the default
+export { STYLES } from './filter-looks.mjs';
 // Colors for the guide's items. The names are the ones the game has for the light beam and the map icon. [background of a unique, background of a base, border of a base]
 const TINTS = { Purple: ['120 40 160', '60 20 90', '190 110 255'], Red: ['170 20 30', '80 10 15', '255 90 90'], Orange: ['190 85 10', '85 38 5', '255 160 60'], Yellow: ['165 135 0', '75 60 0', '255 225 70'], Green: ['20 125 45', '8 60 22', '90 235 120'], Cyan: ['0 125 135', '0 58 64', '80 235 245'], Blue: ['30 70 190', '12 30 90', '110 160 255'], Pink: ['190 40 120', '90 18 56', '255 130 200'] };
 export const COLORS = Object.fromEntries(Object.entries(TINTS).map(([k, [strong, dark, bright]]) => [k, { unique: ['255 255 255', '255 190 90', strong], base: ['255 240 140', bright, dark] }]));
