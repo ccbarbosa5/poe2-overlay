@@ -1,6 +1,6 @@
 import test, { after } from 'node:test'; import assert from 'node:assert/strict'; import path from 'node:path'; import zlib from 'node:zlib';
 import { Engine } from '../app/core/engine.mjs'; import { TEXTS } from '../app/core/texts.mjs'; import { effects } from '../app/core/effects.mjs'; import { advise, wanted } from '../app/core/advice.mjs'; import { evaluate } from '../app/core/evaluate.mjs';
-import { stagesOf, planSkills, planTree } from '../app/core/plan.mjs'; import { readGuide } from '../app/core/guide.mjs'; import { gemOrder, gemSteps } from '../app/core/gems.mjs'; import { cleanSettings, cleanRecent } from '../app/core/settings.mjs'; import { sameness } from '../app/core/import.mjs'; import { BUILDS, RING } from './builds.mjs';
+import { stagesOf, planSkills, planTree, slotsOf } from '../app/core/plan.mjs'; import { readGuide } from '../app/core/guide.mjs'; import { gemOrder, gemSteps } from '../app/core/gems.mjs'; import { cleanSettings, cleanRecent } from '../app/core/settings.mjs'; import { sameness } from '../app/core/import.mjs'; import { BUILDS, RING } from './builds.mjs';
 const R = path.resolve(import.meta.dirname, '..'), m = new Engine({ pob: path.join(R, 'resources/pob'), folder: path.join(R, 'app/engine') }), T = TEXTS.en; after(() => m.close());
 const stats = o => ({ SpiritUnreserved: 10, ManaUnreserved: 100, LifeUnreserved: 900, PowerChargesMax: 3, FrenzyChargesMax: 3, EnduranceChargesMax: 3, EnemyCurseLimit: 1, MovementSpeedMod: 1.3, StunThreshold: 1000, ...o });
 const side = (o = {}, skill = {}, more = {}) => ({ stats: stats(o), skill: { key: 'a', name: 'Arc', dps: 100, manaCost: 50, lifeCost: 0, projectiles: 5, radius: 2, ...skill }, minions: [], spectres: [], spirit: [], ...more });
@@ -99,4 +99,9 @@ test('a skill measured with only some supports comes back as it was', async () =
   const b = BUILDS.find(x => x.skill === 'Fireball'); await m.request('load', { xml: b.xml }); const { mine } = await m.request('gems', { ids: [] }), f = mine.find(x => x.name === 'Fireball');
   const none = await m.request('tryGem', { only: true, group: f.group, add: [] }), one = await m.request('tryGem', { only: true, group: f.group, add: ['SupportGemElementalFocus'] }), v = await m.request('verify');
   assert.ok(none.own > 0 && one.own > none.own, `${none.own} ${one.own}`); assert.deepEqual(v.now, v.before); assert.deepEqual((await m.request('gems', { ids: [] })).mine, mine); assert.equal((await m.request('tryGem', { only: true, group: f.group, add: ['nothing'] })).failed, true);
+});
+test('the supports in use keep the first slots, and the missing ones wait for the next slot', () => {
+  const s = (...l) => l.map(([id, state]) => ({ id, state })), show = l => l.map(x => `${x.slot}${x.id}${x.instead ?? ''}`).join(' ');
+  assert.equal(show(slotsOf(s(['A', 'have'], ['B', 'have'], ['C', 'missing'], ['D', 'lower'], ['E', 'have']), [])), '1A 2B 3D 4E 5C');
+  assert.equal(show(slotsOf(s(['A', 'have'], ['B', 'missing'], ['C', 'have'], ['D', 'missing']), [{ name: 'X' }])), '1A 2C 3BX 4D'); assert.equal(show(slotsOf(s(['A', 'missing'], ['B', 'missing']), [])), '1A 2B');
 });
