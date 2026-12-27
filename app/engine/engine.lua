@@ -597,7 +597,7 @@ function OPS.tryGem(p)
 		table.insert(tab.socketGroupList, g)
 	end
 	local ok, d = pcall(function() tab:ProcessSocketGroup(g); frame(); return measure(LIVE.want) end)
-	if kept then g.gemList = kept; tab:ProcessSocketGroup(g) else table.remove(tab.socketGroupList) end
+	if kept then g.gemList = kept; tab:ProcessSocketGroup(g) else for i, x in ipairs(tab.socketGroupList) do if x == g then table.remove(tab.socketGroupList, i) break end end end -- not always the last one: an item may have added its own skill
 	frame(); countSpectres()
 	return ok and d or { failed = true }
 end
@@ -636,6 +636,7 @@ function OPS.text(p) -- text of the item worn in a slot (tests)
 	return { text = it and it:BuildRaw() or nil }
 end
 
+collectgarbage("setpause", 130) -- cleans up sooner than usual: about a third less memory beside the game, for about 10% more time
 emit(json.encode({ ready = true, version = launch.versionNumber }))
 for line in io.stdin:lines() do
 	local req = json.decode(line)

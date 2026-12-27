@@ -91,3 +91,7 @@ test('damaged settings and history go back to what works, and good ones are kept
   assert.deepEqual(cleanSettings({ seconds: 'x', when: 'yesterday', equipShortcut: {}, closeShortcut: 5, source: 'x', name: 7, pos: 'left' }, d), d);
   const r = { name: 'Ring', title: 'Keep' }; assert.deepEqual(cleanRecent([null, 5, { name: 3 }, r]), [r]); assert.deepEqual(cleanRecent({}), []);
 });
+test('a gem that brings a skill of its own is taken out whole after being measured', async () => {
+  await m.request('load', { xml: BUILDS[0].xml }); const x = await m.request('tryGem', { skill: 'SkillGemScavengedPlating', supports: [] }); assert.ok(x.stats);
+  const v = await m.request('verify'); assert.deepEqual(v.now, v.before);
+});
