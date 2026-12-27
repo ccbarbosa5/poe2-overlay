@@ -119,14 +119,21 @@ function skillsView() {
 }
 // Loot filter: NeverSink's, with what the guide has and the character doesn't on top
 let drop = null, dropFor = null, making = false, filterError = null;
+const dropLabel = (text, [ink, border, back]) => { const rgb = x => x ? `rgb(${x.split(' ').join(',')})` : 'transparent'; return el('span', { className: 'lab', style: `color:${rgb(ink)};border-color:${rgb(border)};background:${back ? rgb(back) : 'rgba(0,0,0,.75)'}`, textContent: text }); };
+const styleName = s => u.filterStyles[s] ?? s[0].toUpperCase() + s.slice(1);
+function filterColors() { // how the labels look on the ground
+  const { styles, colors } = E.filterLooks, pick = (title, key, kind, sample) => el('div', { className: 'pick' }, el('span', { textContent: title }), el('div', { className: 'sws', role: 'group', ariaLabel: title }, Object.entries(colors).map(([k, c]) => { const b = el('button', { id: key + k, title: u.filterColors[k], ariaLabel: u.filterColors[k], ariaPressed: String(E.cfg[key] === k), className: 'sw' + (E.cfg[key] === k ? ' on' : ''), style: `background:rgb(${c.unique[2].split(' ').join(',')})`, onclick: () => A(key, k) }); return b; })), dropLabel(sample, colors[E.cfg[key]][kind]));
+  return el('div', { className: 'sk' }, el('div', { className: 'pick' }, el('span', { textContent: u.filterStyleLabel }), dropdown(u.filterStyleLabel, Object.keys(styles).map(s => [s, styleName(s)]), E.cfg.filterStyle, v => A('filterStyle', v))), el('div', { className: 'labs' }, styles[E.cfg.filterStyle].map((c, i) => dropLabel(u.filterSamples[i], c))),
+    pick(u.filterUniqueColor, 'filterUnique', 'unique', u.filterUniqueSample), pick(u.filterBaseColor, 'filterBase', 'base', u.filterBaseSample));
+}
 function filterView() {
   const k = planKey(); if (dropFor !== k && E.status === 'ready') { dropFor = k; drop = null; P('drops').catch(() => null).then(r => { if (dropFor === k) { drop = r ?? { failed: true }; if (guideView === 'filter') render(); } }); }
   if (!drop) return [el('p', { className: 'm', role: 'status', style: 'text-align:center;margin-top:120px', textContent: T.calculating })];
   if (drop.failed) return [el('div', { style: 'text-align:center;margin-top:120px' }, el('p', { style: 'margin-bottom:14px', textContent: u.compFailed }), bt(u.tryAgain, () => { dropFor = null; render(); }, 'pr', { id: 'dropAgain' }))];
   const chips = l => el('div', { className: 'chips' }, l.map(x => el('span', { className: 'chip drop' }, x.name ? `${x.name} (${x.base})` : x.base))), made = E.cfg.filterMade, sect = (t, l) => l.length > 0 && el('div', { className: 'sk' }, el('h3', {}, t), chips(l));
   const make = bt(making ? u.filterMaking : made ? u.filterAgain : u.filterMake, () => { making = true; filterError = null; render(); P('createFilter').catch(() => ({ error: u.compFailed })).then(r => { making = false; filterError = r?.error ?? null; render(); }); }, 'pr', { id: 'makeFilter' }); make.disabled = making;
-  return [el('p', { textContent: u.filterSub }), error(filterError), el('div', { style: 'display:flex;align-items:center;gap:12px' }, el('span', { textContent: u.filterLevelLabel }), dropdown(u.filterLevelLabel, Object.values(u.filterLevels).map((t, i) => [i, t]), E.filterLevel, v => A('filterLevel', +v)), el('span', { style: 'margin-left:auto' }, make)),
-    made && el('div', { className: 'sk done' }, el('h3', {}, ic('ok'), fill(u.filterDone, made.name)), el('p', { style: 'margin-top:5px', textContent: fill(u.filterHow, made.name) })),
+  return [el('p', { textContent: u.filterSub }), error(filterError), el('div', { style: 'display:flex;align-items:center;gap:12px' }, el('span', { textContent: u.filterLevelLabel }), dropdown(u.filterLevelLabel, Object.values(u.filterLevels).map((t, i) => [i, t]), E.filterLevel, v => A('filterLevel', +v)), el('span', { style: 'margin-left:auto' }, make)), filterColors(),
+    made && (made.level !== E.filterLevel || (made.style ?? 'default') !== E.cfg.filterStyle || (made.unique ?? 'Purple') !== E.cfg.filterUnique || (made.base ?? 'Purple') !== E.cfg.filterBase) ? el('p', { className: 'd', id: 'filterChanged', role: 'status', textContent: u.filterChanged }) : made && el('div', { className: 'sk done' }, el('h3', {}, ic('ok'), fill(u.filterDone, made.name)), el('p', { style: 'margin-top:5px', textContent: fill(u.filterHow, made.name) })),
     sect(u.filterUniques, drop.uniques), sect(u.filterBases, drop.rares), !drop.uniques.length && !drop.rares.length && el('p', { textContent: u.filterNothing }), el('p', { className: 'm', style: 'font-size:15px;line-height:1.35', textContent: u.filterNote })];
 }
 function treeView() {

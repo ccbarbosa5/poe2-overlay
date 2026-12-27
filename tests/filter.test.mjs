@@ -1,5 +1,5 @@
 import { test } from 'node:test'; import assert from 'node:assert/strict'; import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path';
-import { wantedDrops, makeFilter, saveFilter, filterName, download, LEVEL_FILES } from '../app/core/filter.mjs';
+import { wantedDrops, makeFilter, saveFilter, filterName, download, newest, followed, paint, STYLES, COLORS, LEVEL_FILES } from '../app/core/filter.mjs';
 const SOURCE = `# NeverSink's Indepth Loot Filter\r\n# VERSION:  1.0.3b\r\n\r\n${'Show\r\n\tClass == "Rings"\r\n\r\n'.repeat(60)}Hide\r\n\tRarity Normal\r\n`;
 test('highlights only what the guide has and the player lacks', () => {
   const items = [{ name: 'Headhunter', unique: true, place: 'Belt' }, { name: 'Bones of Ullr', unique: true, place: 'Boots' }, { name: 'Dusk Band, Ruby Ring', place: 'Ring 1' }, { name: 'Dire Crown, Twilight Tiara', place: 'Helmet' }, { name: 'Pain Shell, Vile Robe', place: 'Body Armour' }, { name: 'Odd', place: 'Gloves' }];
@@ -34,4 +34,20 @@ test('life leech in Portuguese is understood on rings and on weapons', async () 
 });
 test('the filter is named after the build and how much it hides', () => {
   assert.equal(filterName({ ascendancy: 'Infernalist', className: 'Witch' }, 3), 'Infernalist 3'); assert.equal(filterName({ ascendancy: 'None', className: 'Monk' }, 0), 'Monk 0'); assert.equal(filterName({ className: 'a/b:c' }, 1), 'abc 1'); assert.equal(filterName(null, 2), 'PoE2 Overlay 2');
+});
+const rules = (n, color, version, level = '3-STRICT') => `#====\n# NeverSink's\n# VERSION:  ${version}\n# TYPE:     ${level}\n# STYLE:    DEFAULT\n\n` + Array.from({ length: n }, (_, i) => `Show # %D7 $type->a $tier->t${i} !x\n\tClass == "Rings"\n\tSetTextColor ${color} 0 0 255\n\tContinue\n\n`).join('');
+test('a style changes the look of each rule and nothing else', () => {
+  const r = paint(rules(62, 1, '1.0.0'), rules(60, 9, '1.0.0').replaceAll('\tContinue\n', '\tPlayEffect Red\n\tContinue\n').replaceAll('"Rings"', '"Belts"')); assert.equal((r.match(/SetTextColor 9 /g) ?? []).length, 60); assert.equal((r.match(/SetTextColor 1 /g) ?? []).length, 2); assert.equal((r.match(/PlayEffect Red\n\tContinue/g) ?? []).length, 60); assert.ok(!r.includes('Belts'));
+  assert.throws(() => paint(r, '<html>'), /FILTER_BAD/);
+});
+test('the copy the game keeps is used when it is the right one and not older', async () => {
+  const f = fs.mkdtempSync(path.join(os.tmpdir(), 'poe2filter')), o = path.join(f, 'OnlineFilters'), put = (n, t, name = 'NeverSink-3strict-PoE2') => fs.writeFileSync(path.join(o, n), `#Online Item Filter\r\n#name:${name}\r\n` + t.replace(/\n/g, '\r\n')), site = v => async () => ({ ok: true, text: async () => rules(60, 5, v) }), off = async () => { throw new Error('x'); };
+  assert.equal(followed(f, 3), null); fs.mkdirSync(o); put('a', rules(60, 1, '1.0.3b.2026.360.21')); put('b', rules(60, 2, '1.0.3b.2026.359.2')); put('c', rules(60, 3, '9.9.9.2026.1.1'), 'My own'); put('d', rules(60, 4, '9.9.9.2026.1.1', '2-SEMI-STRICT')); put('e', 'x');
+  assert.match(followed(f, 3), /^#====[^]*SetTextColor 1 /); assert.ok(!followed(f, 3).includes('#name')); assert.equal(followed(f, 5), null);
+  assert.match(await newest(f, 3, 'default', site('1.0.3b')), /TextColor 1 /); assert.match(await newest(f, 3, 'default', site('1.0.3')), /TextColor 1 /); assert.match(await newest(f, 3, 'default', site('1.0.10')), /TextColor 5 /); assert.match(await newest(f, 3, 'default', off), /TextColor 1 /); await assert.rejects(newest(f, 5, 'default', off), /OFFLINE/);
+  const asked = []; const r = await newest(f, 3, 'aura', async u => { asked.push(decodeURIComponent(u)); return site('1.0.3b')(); }); assert.match(asked[1], /\(STYLE\) AURA\/NeverSink's filter 2 - 3-STRICT \(aura\) \.filter$/); assert.match(r, /TextColor 5 /); assert.match(r, /360\.21/); fs.rmSync(f, { recursive: true });
+});
+test('the guide items get the chosen color, and an unknown one falls back', () => {
+  const d = { uniques: [{ name: 'H', base: 'Heavy Belt' }], rares: [{ base: 'Vile Robe' }] }, t = makeFilter(SOURCE, d, { unique: 'Green', base: 'nope' }).text; assert.match(t, /PlayEffect Green\n\tMinimapIcon 0 Green Star/); assert.match(t, /MinimapIcon 1 Purple Diamond/); assert.match(t, /SetBackgroundColor 20 125 45 255/);
+  for (const c of Object.values(COLORS)) for (const x of [...c.unique, ...c.base]) assert.match(x, /^\d+ \d+ \d+$/); for (const s of Object.values(STYLES)) assert.equal(s.length, 5);
 });
