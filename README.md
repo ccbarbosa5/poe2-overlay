@@ -2,6 +2,7 @@
 
 <p align="center">
   <a href="https://github.com/ccbarbosa5/poe2-overlay/releases/latest"><img src="https://img.shields.io/github/v/release/ccbarbosa5/poe2-overlay?style=for-the-badge&labelColor=14110c&color=7a2411&label=version" alt="Latest version"></a>
+  <img src="https://img.shields.io/badge/status-beta-c9a04e?style=for-the-badge&labelColor=14110c" alt="Status: beta">
   <img src="https://img.shields.io/badge/Windows-x64-8f7040?style=for-the-badge&labelColor=14110c&color=8f7040" alt="Windows x64">
   <img src="https://img.shields.io/badge/Path%20of%20Exile%202-any%20class-8f7040?style=for-the-badge&labelColor=14110c&color=8f7040" alt="Path of Exile 2, any class">
   <img src="https://img.shields.io/badge/items%20in-English%20%7C%20Portuguese-8f7040?style=for-the-badge&labelColor=14110c&color=8f7040" alt="Items in English or Portuguese">
@@ -10,6 +11,8 @@
 <h3 align="center"><a href="https://github.com/ccbarbosa5/poe2-overlay/releases/latest">Download for Windows</a></h3>
 
 <p align="center"><a href="#get-started">Get started</a> · <a href="#what-you-get">What you get</a> · <a href="#good-to-know">Good to know</a> · <a href="#privacy">Privacy</a> · <a href="#development">Development</a></p>
+
+> **Beta:** the app is still being tested, and some results may be wrong. If something looks off, [tell us](https://github.com/ccbarbosa5/poe2-overlay/issues/new?template=problem.yml).
 
 Is this item better than mine? PoE2 Overlay answers over the game, using **your** character: what you gain or lose in damage and survival, and what to watch out for.
 
