@@ -25,3 +25,10 @@ test('another item cuts in while the reason is being measured, and nothing is le
   const c = await m.request('verify'); assert.deepEqual(c.now, c.before);
 });
 test('text that is not an item gives a known error', async () => { await assert.rejects(m.request('item', { text: 'Rarity: Rare\nNothing\nFake Base' }), /UNKNOWN_ITEM/); });
+test('an engine that stops comes back with its build, and without one after it is forgotten', async () => {
+  const e = new Engine({ pob: path.join(R, 'resources/pob'), folder: path.join(R, 'app/engine') }), stop = () => { const p = e.p; return new Promise(r => { p.on('exit', () => setTimeout(r, 50)); p.kill(); }); };
+  try {
+    const { dps } = await e.request('load', { xml: BUILDS[0].xml }); await stop(); assert.equal((await e.request('verify')).now.dps, dps);
+    await stop(); e.forget(); await assert.rejects(e.request('equip', { slot: 'Ring 1', text: RING }), /NO_BUILD/);
+  } finally { e.close(); }
+});

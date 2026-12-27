@@ -28,19 +28,23 @@ export class Engine {
     });
   }
   async request(op, data = {}) {
-    await this.start();
-    if (op !== 'load') return this.send(op, data);
+    const fresh = !this.ready; await this.start();
+    if (op !== 'load') {
+      if (fresh && this.last) try { await this.send('load', this.last); } catch (e) { this.last = null; throw e; } // it stopped and started again: gets its build back first
+      return this.send(op, data);
+    }
     // A build that breaks PoB2 leaves it broken: the process starts clean for the next one
-    const p = this.p; try { return await this.send(op, data); } catch (e) { if (this.p === p) { this.p = this.ready = null; } p.kill(); throw e; }
+    const p = this.p; try { const r = await this.send(op, data); this.last = data; return r; } catch (e) { if (this.p === p) { this.p = this.ready = null; } p.kill(); throw e; }
   }
   send(op, data) {
-    const id = ++this.n;
+    if (!this.p) return Promise.reject(new Error('ENGINE_STOPPED')); const id = ++this.n;
     return new Promise((ok, fail) => {
       const t = setTimeout(() => { this.pend.delete(id); fail(new Error('ENGINE_TIMEOUT')); this.p?.kill(); }, this.limitMs);
       this.pend.set(id, { ok, fail, t });
       this.p.stdin.write(JSON.stringify({ id, op, ...data }) + '\n');
     });
   }
+  forget() { this.last = null; }
   close() { this.p?.stdin.end(); }
   restart() { const p = this.p; this.p = this.ready = null; p?.kill(); for (const q of this.pend.values()) { clearTimeout(q.t); q.fail(new Error('ENGINE_STOPPED restart')); } this.pend.clear(); }
 }

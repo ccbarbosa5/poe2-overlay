@@ -31,9 +31,9 @@ function passiveTree(data, u) {
   const near = (x, y) => { let best = null, d = 14; for (const n of shown) { const e = Math.hypot(X(n) - x, Y(n) - y) - (state.has(n.id) ? 3 : 0); if (e < d) { d = e; best = n; } } return best; };
   const text = (c, t) => { const e = document.createElement(c === 'name' ? 'div' : 'p'); if (c) e.className = c; e.textContent = t; return e; };
   function show(n) {
-    if (n === hover) return; hover = n; tip.remove(); draw(); if (!n) return;
+    if (n === hover) return; hover = n; tip.remove(); draw(); const home = box.closest('#m'); if (!n || !home) return; // the screen may have been drawn again meanwhile
     const d = document.createElement('div'), s = state.get(n.id); d.className = 'den'; d.append(text('name', n.name), ...n.lines.map(l => text('', l))); if (s) d.append(text('m', { have: u.treeHave, next: u.treeNext, missing: u.treeMissing, extra: u.treeExtra }[s])); tip.replaceChildren(d);
-    box.closest('#m').append(tip); const m = tip.offsetParent.getBoundingClientRect(), q = canvas.getBoundingClientRect(), left = q.left - m.left + X(n), top = q.top - m.top + Y(n); tip.style.left = Math.max(8, left - tip.offsetWidth - 14 > 0 ? left - tip.offsetWidth - 14 : left + 14) + 'px'; tip.style.top = Math.max(8, Math.min(top - 20, 740 - tip.offsetHeight)) + 'px';
+    home.append(tip); const m = tip.offsetParent.getBoundingClientRect(), q = canvas.getBoundingClientRect(), left = q.left - m.left + X(n), top = q.top - m.top + Y(n); tip.style.left = Math.max(8, left - tip.offsetWidth - 14 > 0 ? left - tip.offsetWidth - 14 : left + 14) + 'px'; tip.style.top = Math.max(8, Math.min(top - 20, 740 - tip.offsetHeight)) + 'px';
   }
   canvas.onwheel = e => { e.preventDefault(); show(null); zoom(Math.exp(-e.deltaY * .0016), e.offsetX, e.offsetY); };
   canvas.onpointerdown = e => { canvas.setPointerCapture(e.pointerId); drag = { x: e.offsetX, y: e.offsetY }; show(null); };

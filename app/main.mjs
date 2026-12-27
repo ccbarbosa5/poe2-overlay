@@ -152,7 +152,7 @@ async function follow() {
 }
 async function forget() { // "Change character": deletes only what the app stored about it
   cfg = { ...cfg, lastCode: null, mainSkill: null, spectre: null, source: null, when: null, setupDone: false, name: '', nameFrom: null, page: null }; watchBuild(); saveCfg(); saveRecent([]);
-  loadN++; adviceN++; adviceKey = advice = null; clearTimeout(adviceTimer); fs.rmSync(data('character.xml'), { force: true }); log.clear(); build = error = undo = null; invalidate(); status = 'empty'; requestId++; notify();
+  loadN++; adviceN++; engine.forget(); adviceKey = advice = null; clearTimeout(adviceTimer); fs.rmSync(data('character.xml'), { force: true }); log.clear(); build = error = undo = null; invalidate(); status = 'empty'; requestId++; notify();
 }
 const saveGuides = () => { write('guides.json', JSON.stringify(guides)); if (guide) write('guide.json', JSON.stringify(guide)); else fs.rmSync(data('guide.json'), { force: true }); };
 // A build saved by PoB2 has no name of its own: the file's name tells the variations apart
