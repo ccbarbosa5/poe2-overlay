@@ -158,3 +158,6 @@ Fixes from a review of the whole code. No new features.
 
 ## New in 0.20.0
 - Each skill of the guide says the character level it unlocks at, next to the character's own level. The engine reads it (`unlockLevel`): the level asked by the lowest uncut gem that makes the skill (its tier in PoB2's data). A locked skill is highlighted, and in the list of what to get first it comes after what can be used today. Supports have no level in the data, so none is shown.
+
+## New in 0.21.0
+- Guide, Runes: what goes in the slots of each guide item (`core/runes.mjs`, engine `runes`). A code names the runes; in a `.build` file they are the author's text, either after a label ("Runes: A and B", also in Portuguese) or a line that is exactly the name of a rune. Each one is compared with the item worn in the same place: there, a weaker tier, or missing. What it does in that base comes from PoB2's data. When the guide doesn't say, the app says so and suggests nothing. The math is the same as before: runes written as text in a `.build` file are not measured.

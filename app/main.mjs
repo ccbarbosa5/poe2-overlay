@@ -8,7 +8,7 @@ import { evaluate, isItem } from './core/evaluate.mjs'; import { explain, hasRea
 import { OPTIONS, LEVELS, levelOf } from './core/details.mjs';
 import { readGuide } from './core/guide.mjs'; import { originOf, checksAlone, canCheck, changedPlaces, isDue } from './core/follow.mjs'; import { stored, put, remove, shortNames, MAX_GUIDES } from './core/guides.mjs';
 import { nameInGame } from './core/game.mjs';
-import { compare } from './core/compare.mjs'; import { advise } from './core/advice.mjs'; import { wantedDrops, dropKey, makeFilter, applyPick, changePick, validDrop, NO_PICK, newest, saveFilter, filterName, STYLES, COLORS } from './core/filter.mjs'; import { cleanSettings, cleanRecent } from './core/settings.mjs'; import { gemOrder } from './core/gems.mjs'; import { stagesOf, planSkills, planTree } from './core/plan.mjs';
+import { compare } from './core/compare.mjs'; import { advise } from './core/advice.mjs'; import { wantedDrops, dropKey, makeFilter, applyPick, changePick, validDrop, NO_PICK, newest, saveFilter, filterName, STYLES, COLORS } from './core/filter.mjs'; import { cleanSettings, cleanRecent } from './core/settings.mjs'; import { gemOrder } from './core/gems.mjs'; import { runeTexts, planRunes } from './core/runes.mjs'; import { stagesOf, planSkills, planTree } from './core/plan.mjs';
 import { validShortcut, createShortcut, createNotifyKey, createCopyWatch, createGameInfo, CLOSE_KEYS } from './core/shortcut.mjs';
 import { readStats, portugueseStats, portugueseNames, measureLines, searchList } from './core/market.mjs'; import { isPortuguese } from './translation/pt.mjs';
 import { WIDTH, CARD_POS, overlayCorner, positionOf } from './core/position.mjs';
@@ -183,6 +183,12 @@ async function follow() {
   const { names, unlocks, mine } = await enqueue(() => engine.request('gems', { ids })), byId = new Map(ids.map((k, i) => [k, names[i]])), unlockAt = new Map(ids.map((k, i) => [k, unlocks[i]])), nameOf = k => byId.get(k) || k.replace(/^(Skill|Support)Gem/, '').replace(/([a-z])([A-Z])/g, '$1 $2');
   const { stages, now } = stagesOf(skills, build.level);
   return { nodes, level: build.level, plan: planTree(g.passives ?? [], nodes, build.level), stages: stages.map(s => ({ ...s, skills: planSkills(s.skills, mine, nameOf, k => unlockAt.get(k)) })), now };
+}
+// The runes of the guide's items, and which ones are already in the character's
+async function runes() {
+  const g = guide; if (!g || status !== 'ready') return null; const texts = g.items.map(runeTexts), list = v => Array.isArray(v) ? v : [];
+  const { items } = await enqueue(() => engine.request('runes', { items: g.items.map((i, n) => ({ slot: i.place ?? i.slot, name: String(i.name).split(',')[0].trim(), base: i.base ?? undefined, unique: !!i.unique, texts: [...texts[n].said, ...texts[n].maybe] })) }));
+  return { items: g.items.map((i, n) => { const { known, worn } = items[n], mine = worn && { ...worn, runes: list(worn.runes) }; return { place: i.place ?? i.slot, name: i.name, unique: !!i.unique, mine: mine ? { name: mine.name, sockets: mine.sockets } : null, runes: planRunes(texts[n], Object.fromEntries(list(known).map(k => [k.text, k])), mine) }; }) };
 }
 async function forget() { // "Change character": deletes only what the app stored about it
   cfg = { ...cfg, lastCode: null, mainSkill: null, spectres: [], planned: [], source: null, when: null, setupDone: false, name: '', nameFrom: null, page: null }; watchBuild(); saveCfg(); saveRecent([]);
@@ -424,7 +430,7 @@ const REQUESTS = {
   support: () => SUPPORT && shell.openExternal(SUPPORT), author: () => shell.openExternal('https://github.com/ccbarbosa5/poe2-overlay'),
   retry: () => status === 'empty' ? reload() : null, clearErrors: () => { error = guideError = savedPage = null; notify(); },
   ninja: () => shell.openExternal('https://poe.ninja/account'), page: () => cfg.page && shell.openExternal(cfg.page), move: v => move(v === true),
-  example: () => item(EXAMPLE, true), preview: prepareSample, forget, compare: compareGuide, follow, order, drops, createFilter, advise: () => advice?.failed && adviseSoon(), equip: i => Number.isInteger(i) ? equip(i) : null, unequip,
+  example: () => item(EXAMPLE, true), preview: prepareSample, forget, compare: compareGuide, follow, runes, order, drops, createFilter, advise: () => advice?.failed && adviseSoon(), equip: i => Number.isInteger(i) ? equip(i) : null, unequip,
   level: n => Object.hasOwn(LEVELS, n) ? setOption('shown', LEVELS[n]) : null,
   showAgain: i => { const r = recent[i]; if (r) display({ ...r, hotkey: i === 0 ? hotkeyFor(r) : null }, cfg.seconds); },
   guide: (t, replacing) => typeof t === 'string' && t.length < 5e6 ? setGuides([[() => t, originOf(t)]], replacing === true) : null, useGuide,

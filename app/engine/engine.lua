@@ -720,6 +720,35 @@ function OPS.bases(p) -- the base type of each item of the guide, only if the ga
 end
 -- What the player can add to the loot filter: bases that drop as rares, and uniques with the base they have today
 local NO_DROP = { ["One Hand Axe"] = true, ["Two Hand Axe"] = true, Claw = true, Flail = true, Flask = true, Charm = true, ["Fishing Rod"] = true, ["Prospero's Coin"] = true, ["Transcendent Limb"] = true }
+-- For each item of the guide: which texts are runes of the game and what each one gives in that base, and the runes in the item the user wears there
+local RUNES
+function OPS.runes(p)
+	if not RUNES then RUNES = {} for name in pairs(data.itemMods.Runes) do RUNES[name:lower()] = name end end
+	local r, bases = {}, OPS.bases(p).bases
+	for i, x in ipairs(p.items) do
+		local known, slot = {}, build.itemsTab.slots[x.slot]
+		for _, text in ipairs(x.texts) do
+			local name = RUNES[text:lower()]
+			if name then
+				local effect = {}
+				if bases[i] then pcall(function()
+					local it = new("Item"):Item("Rarity: RARE\nX\n" .. bases[i])
+					it.runes, it.itemSocketCount = { name }, 1
+					it:UpdateRunes()
+					for _, ml in ipairs(it.runeModLines) do if not ml.bonded then effect[#effect + 1] = clean(ml.line) end end
+				end) end
+				known[#known + 1] = { text = text:lower(), name = name, effect = table.concat(effect, ", ") }
+			end
+		end
+		local it, worn = slot and slot.selItemId and build.itemsTab.items[slot.selItemId], nil
+		if it and it.base then
+			worn = { name = clean(it.title or it.name), sockets = it.itemSocketCount or 0, runes = {} }
+			for _, n in ipairs(it.runes or {}) do if n ~= "None" then worn.runes[#worn.runes + 1] = n end end
+		end
+		r[i] = { known = known, worn = worn or false }
+	end
+	return { items = r }
+end
 function OPS.dropList()
 	local bases, uniques, seen = {}, {}, {}
 	local function known(b) local l = data.itemBasesByName[b]; return l and l[1] and not l[1].hidden and l[1] end
