@@ -15,7 +15,7 @@ export function slotsOf(supports, extra) {
   const have = supports.filter(x => x.state !== 'missing'), missing = supports.filter(x => x.state === 'missing');
   return [...have.map((x, i) => ({ id: x.id, slot: i + 1, instead: null })), ...missing.map((x, i) => ({ id: x.id, slot: have.length + i + 1, instead: extra[i]?.name ?? null }))];
 }
-export function planSkills(skills, mine, nameOf) {
+export function planSkills(skills, mine, nameOf, unlockOf = () => null) { // unlocks: the character level the skill asks for
   const free = [...mine], owns = new Map(), low = x => x?.trim().toLowerCase();
   for (const exact of [true, false]) for (const s of skills) { // a Spectre of the same monster first, whatever its supports are
     if (owns.has(s) || (exact && !s.monster)) continue;
@@ -26,7 +26,7 @@ export function planSkills(skills, mine, nameOf) {
     const wants = s.supports, own = owns.get(s), other = own?.monster && s.monster && low(own.monster) !== low(s.monster) ? own.monster : null;
     const supports = wants.map(x => { const [base, tier] = tierOf(x.id), y = own?.supports.find(z => tierOf(z.id)[0] === base); return { id: x.id, has: y?.id, name: nameOf(x.id), state: !y ? 'missing' : tierOf(y.id)[1] < tier ? 'lower' : 'have' }; });
     const extra = own ? own.supports.filter(y => !wants.some(x => tierOf(x.id)[0] === tierOf(y.id)[0])).map(y => ({ id: y.id, name: y.name })) : [];
-    return { id: s.id, group: own?.group, worn: own?.supports.length ?? 0, name: s.monster ? `${nameOf(s.id)}: ${s.monster}` : nameOf(s.id), unnamed: !s.monster && /Spectre/.test(s.id), other, from: s.from, to: s.to, state: !own ? 'missing' : !other && supports.every(x => x.state === 'have') ? 'have' : 'partial', supports, extra, slots: slotsOf(supports, extra) };
+    return { id: s.id, unlocks: unlockOf(s.id) || null, group: own?.group, worn: own?.supports.length ?? 0, name: s.monster ? `${nameOf(s.id)}: ${s.monster}` : nameOf(s.id), unnamed: !s.monster && /Spectre/.test(s.id), other, from: s.from, to: s.to, state: !own ? 'missing' : !other && supports.every(x => x.state === 'have') ? 'have' : 'partial', supports, extra, slots: slotsOf(supports, extra) };
   });
 }
 

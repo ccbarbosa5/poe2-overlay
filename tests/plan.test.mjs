@@ -48,6 +48,13 @@ test('guide stages: overlapping levels become stages in a row, each with everyth
   assert.deepEqual(brief([s('A', 1, 10), s('B', 20, 100)], 15), [0, '1-10 A', '20-100 B'], 'levels the guide says nothing about');
   assert.deepEqual(brief([s('A', 1, 100), s('B', 100, 100)], 100), [1, '1-99 A', '100-100 A B']); assert.deepEqual(brief([s('A', 1, 100, ['x', 1, 100])]), [0, '1-100 A+x']);
 });
+test('each skill has the level it unlocks at, and a locked one is not the first to get', async () => {
+  await m.request('load', { xml: BUILDS[0].xml }); const ids = ['SkillGemEmberFusillade', 'SkillGemOrbOfStorms', 'SkillGemManaRemnants', 'SkillGemContagion', 'SkillGemBlasphemy', 'SupportGemRageTwo', 'nothing'], { unlocks } = await m.request('gems', { ids });
+  assert.deepEqual(unlocks.slice(0, 4), [14, 14, 10, 1]); assert.ok(unlocks[4] > 1); assert.deepEqual(unlocks.slice(5), [false, false]);
+  const skills = planSkills(['A', 'B'].map(id => ({ id, from: 1, to: 100, supports: [] })), [], k => k, k => ({ A: 14, B: 1 })[k]); assert.deepEqual(skills.map(s => s.unlocks), [14, 1]);
+  const stats = { SpiritUnreserved: 0, TotalEHP: 100 }, order = level => gemOrder(async (op, d) => ({ dps: d.skill === 'A' ? 200 : 110, stats, lacking: [] }), { level, dps: 100, stats, lacking: [] }, skills);
+  const low = await order(13), high = await order(14); assert.deepEqual([low[1].order, low[0].order, low[0].needs], [1, 2, [{ n: 14, attr: 'Level' }]]); assert.deepEqual([high[0].order, high[0].needs], [1, []]);
+});
 test('guide passives: done, next in an order that can be taken, and what is not in the guide', () => {
   const n = (id, links, o = {}) => ({ id, key: 'k' + id, links, type: 'Normal', x: 0, y: 0, name: 'n' + id, lines: [], ...o }), nodes = [n(1, [2], { type: 'ClassStart', own: true }), n(2, [3, 6], { own: true }), n(3, [4]), n(4, [5]), n(5, []), n(6, [], { own: true }), n(7, [], { quest: true, own: true })];
   const p = planTree([['k2', 1], ['k5', 2], ['k4', 3], ['3', 4], ['k7', 5], ['gone', 6]].map(([id, order]) => ({ id, from: 1, to: 100, order })), nodes, 50);

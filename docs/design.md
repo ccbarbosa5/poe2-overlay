@@ -155,3 +155,6 @@ Fixes from a review of the whole code. No new features.
 
 ## New in 0.19.2
 - Guide stages (`stagesOf` in `core/plan.mjs`) follow one another and never overlap. Every skill and support in the file has its own range of levels; a stage is what lies between two changes and has everything used in it, with the supports of that moment only. Before, each different range was its own stage, so the one marked as yours could miss skills of the same level.
+
+## New in 0.20.0
+- Each skill of the guide says the character level it unlocks at, next to the character's own level. The engine reads it (`unlockLevel`): the level asked by the lowest uncut gem that makes the skill (its tier in PoB2's data). A locked skill is highlighted, and in the list of what to get first it comes after what can be used today. Supports have no level in the data, so none is shown.

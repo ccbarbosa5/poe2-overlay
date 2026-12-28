@@ -652,9 +652,14 @@ local function byKeys()
 	end
 	return BYKEY
 end
+-- The character level a skill unlocks at: what its lowest uncut gem asks for. Supports have no level of their own in the data
+local function unlockLevel(d)
+	local l = d and not d.grantedEffect.support and (d.Tier or 0) > 0 and d.grantedEffect.levels[d.Tier]
+	return l and l.levelRequirement and math.max(1, l.levelRequirement) or false
+end
 function OPS.gems(p)
-	local byKey, names, mine = byKeys(), {}, {}
-	for i, id in ipairs(p.ids) do names[i] = byKey[id] and gemName(byKey[id]) or false end
+	local byKey, names, unlocks, mine = byKeys(), {}, {}, {}
+	for i, id in ipairs(p.ids) do names[i] = byKey[id] and gemName(byKey[id]) or false; unlocks[i] = unlockLevel(byKey[id]) end
 	for i, g in ipairs(build.skillsTab.socketGroupList) do
 		local gem = mainGem(g)
 		if gem and g.enabled and not PLANNED[g] and gem.gemData.gameId then
@@ -663,7 +668,7 @@ function OPS.gems(p)
 			mine[#mine + 1] = { id = gemKey(gem.gemData.gameId), name = gemName(gem.gemData), level = gem.level, monster = isSpectre(gem) and not untyped(gem) and clean(data.minions[gem.skillMinion].name) or nil, group = i, supports = s, granted = g.source and true or nil }
 		end
 	end
-	return { names = names, mine = mine }
+	return { names = names, unlocks = unlocks, mine = mine }
 end
 -- One more gem on the character, measured and taken out: a support on a skill (in place of 'out'), or a whole skill with its supports. only: the skill with exactly these supports
 function OPS.tryGem(p)

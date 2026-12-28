@@ -1,6 +1,6 @@
 // Which of the guide's missing gems to get first: each one is put on the character by itself, measured, and taken out.
 const tenth = v => Math.round(v * 10) / 10, FULL = 5; // a skill takes five support gems
-export const gemSteps = skills => skills.flatMap((k, i) => k.state === 'missing' ? [{ key: `${i}`, skill: k.id, supports: k.supports.slice(0, FULL).map(x => x.id) }]
+export const gemSteps = skills => skills.flatMap((k, i) => k.state === 'missing' ? [{ key: `${i}`, skill: k.id, unlocks: k.unlocks, supports: k.supports.slice(0, FULL).map(x => x.id) }]
   : k.supports.flatMap((x, n) => x.state === 'have' ? [] : [{ key: `${i}.${n}`, group: k.group, add: x.id, out: x.state === 'lower' ? [x.has] : k.worn >= FULL ? k.extra.map(y => y.id) : [null] }]));
 // What the character would still lack to use it
 const missing = (build, x) => {
@@ -21,7 +21,7 @@ export async function gemOrder(request, build, skills, onProgress = () => true) 
     for (const out of p.out ?? [null]) {
       const x = await request('tryGem', { group: p.group, add: p.add, out, skill: p.skill, supports: p.supports }); if (x.failed) continue;
       const damage = dps > 0 ? tenth((x.dps / dps - 1) * 100) : 0, survival = s.TotalEHP > 0 ? tenth((x.stats.TotalEHP / s.TotalEHP - 1) * 100) : 0;
-      if (!best || damage + survival > best.damage + best.survival) best = { damage, survival, instead: out && p.out.length && !skills.some(k => k.supports.some(y => y.has === out && y.state === 'lower')) ? out : null, needs: missing(build, x) };
+      if (!best || damage + survival > best.damage + best.survival) best = { damage, survival, instead: out && p.out.length && !skills.some(k => k.supports.some(y => y.has === out && y.state === 'lower')) ? out : null, needs: [...p.unlocks > build.level ? [{ n: p.unlocks, attr: 'Level' }] : [], ...missing(build, x)] };
     }
     r[p.key] = best ?? { failed: true };
   }

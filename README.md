@@ -63,7 +63,7 @@ The **Compare** tab adds common item stats to your character, one at a time, and
 ### Your guide build, always at hand
 Paste a link or code, or open a `.build` file. The verdict tells you when an item you find fits it.
 
-The **Guide** tab also shows the guide's skills, with the supports you have and the ones still missing, and its passive tree over yours: what you already took, the next points in order, and your points the guide doesn't use. Missing gems are measured on your character and numbered, so you know which one to get first.
+The **Guide** tab also shows the guide's skills, with the level each one unlocks at, the supports you have and the ones still missing, and its passive tree over yours: what you already took, the next points in order, and your points the guide doesn't use. Missing gems are measured on your character and numbered, so you know which one to get first.
 
 **Find one like it in the Market:** click a guide item and the app lists what to search for in the game's own Market: the stats that help your character the most first, each with a minimum a little under the guide's and a button to copy its name. The list can stay over the game while you search.
 
