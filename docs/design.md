@@ -77,7 +77,7 @@
 ## New in 0.11.0
 - Side effects of a swap (`core/effects.mjs`): minions lost or gained, Spirit, Mana or Life that no longer cover what is in use, charges, curses, projectiles, area, movement speed and stun threshold. Something that stops working weighs on the verdict; the rest is a note. Shortages the character already had don't count: builds stored by an older PoB2 come without the quest rewards, so their Spirit is wrong.
 - What to improve first (`core/advice.mjs`, engine `try`): one line of a common size is added at a time and measured. Lines go in groups, and a group that changes nothing together is skipped. It runs in the background, one line per request, at low priority and after any copied item, and is kept in `advice.json` until the character changes. The amount of Spirit for one more spectre is exact. Limits: one line at a time, no passives or gems, and gains depend on today's gear.
-- Guide skills and passive tree (`core/plan.mjs`, `ui/tree.js`, engine `tree` and `gems`): both `.build` files and codes. Stages come from the levels in the file. The next points follow the guide's order, but always touch what is already taken. The tree is drawn with shapes, without the game's art.
+- Guide skills and passive tree (`core/plan.mjs`, `ui/tree.js`, engine `tree` and `gems`): both `.build` files and codes. Stages come from the levels in the file (see 0.19.2). The next points follow the guide's order, but always touch what is already taken. The tree is drawn with shapes, without the game's art.
 
 ## New in 0.11.1
 - A code copied from poe.ninja that is the same character as the last one (level, passives, skills and gear) no longer counts as an update: the app says the site is out of date and how to refresh it, and keeps what was equipped since. The update steps always mention **Refresh character**.
@@ -152,3 +152,6 @@ Fixes from a review of the whole code. No new features.
 - Name from the log: class names in Portuguese (from poe2db.tw/pt) are known too. Not checked against a real Portuguese log yet.
 - Guide: a removed guide takes its filter choices along, and the filter screen notices when the guide itself changed the highlighted items.
 - The warnings about the measurement itself are always shown, a list that comes back is no longer dragged by an old click, and the name being typed survives a redraw.
+
+## New in 0.19.2
+- Guide stages (`stagesOf` in `core/plan.mjs`) follow one another and never overlap. Every skill and support in the file has its own range of levels; a stage is what lies between two changes and has everything used in it, with the supports of that moment only. Before, each different range was its own stage, so the one marked as yours could miss skills of the same level.

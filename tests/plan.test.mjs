@@ -34,10 +34,19 @@ test('what to improve first: ranked, and the build goes back to what it was', as
 
 test('guide skills: stages by level, supports by tier, and what only the player uses', () => {
   const g = [{ id: 'SkillGemArc', from: 1, to: 14, supports: [] }, { id: 'SkillGemArc', from: 15, to: 100, supports: [{ id: 'SupportGemRageTwo', from: 15, to: 100 }, { id: 'SupportGemHeft', from: 1, to: 100 }, { id: 'SupportGemOld', from: 1, to: 9 }] }, { id: 'SkillGemOrb', from: 15, to: 100, supports: [] }];
-  assert.deepEqual(stagesOf(g, 80), { stages: [{ from: 1, to: 14 }, { from: 15, to: 100 }], now: 1 }); assert.equal(stagesOf(g, 3).now, 0); assert.equal(stagesOf([], 3).now, 0); assert.equal(stagesOf([{ from: 60, to: 100 }], 20).now, 0);
+  const brief = l => l.map(s => [s.from, s.to, s.skills.map(k => [k.id.slice(8), ...k.supports.map(x => x.id.slice(10))].join(' ')).join(', ')]);
+  assert.deepEqual(brief(stagesOf(g, 80).stages), [[1, 14, 'Arc'], [15, 100, 'Arc RageTwo Heft, Orb']]); assert.equal(stagesOf(g, 80).now, 1); assert.equal(stagesOf(g, 3).now, 0); assert.equal(stagesOf([], 3).now, 0); assert.equal(stagesOf([{ from: 60, to: 100, supports: [] }], 20).now, 0);
   const mine = [{ id: 'SkillGemArc', name: 'Arc', supports: [] }, { id: 'SkillGemArc', name: 'Arc', supports: [{ id: 'SupportGemRage', name: 'Rage I' }, { id: 'SupportGemMuster', name: 'Muster' }] }];
-  const [arc, orb] = planSkills(g.slice(1), mine, k => k.replace(/^.*Gem/, ''));
+  const [arc, orb] = planSkills(stagesOf(g, 80).stages[1].skills, mine, k => k.replace(/^.*Gem/, ''));
   assert.deepEqual(arc.supports.map(({ name, state }) => ({ name, state })), [{ name: 'RageTwo', state: 'lower' }, { name: 'Heft', state: 'missing' }]); assert.deepEqual(arc.extra.map(x => x.name), ['Muster']); assert.equal(arc.state, 'partial'); assert.equal(orb.state, 'missing');
+});
+test('guide stages: overlapping levels become stages in a row, each with everything used in it', () => {
+  const s = (id, from, to, ...supports) => ({ id, from, to, supports: supports.map(([id, from, to]) => ({ id, from, to })) }), brief = (l, level = 1) => { const r = stagesOf(l, level); return [r.now, ...r.stages.map(x => `${x.from}-${x.to} ${x.skills.map(k => k.id + k.supports.map(y => '+' + y.id).join('')).join(' ')}`)]; };
+  const g = [s('A', 1, 27), s('B', 1, 39, ['x', 1, 14], ['y', 15, 39]), s('C', 1, 100, ['z', 1, 100]), s('D', 15, 100, ['w', 1, 100]), s('E', 28, 100)];
+  assert.deepEqual(brief(g, 2), [0, '1-14 A B+x C+z', '15-27 A B+y C+z D+w', '28-39 B+y C+z D+w E', '40-100 C+z D+w E']); assert.deepEqual([14, 15, 27, 28, 39, 40, 100].map(l => stagesOf(g, l).now), [0, 1, 1, 2, 2, 3, 3]);
+  assert.deepEqual(brief([s('A', 1, 15), s('B', 15, 30), s('C', 30, 100)]), [0, '1-14 A', '15-29 B', '30-100 C'], 'a level shared by two ranges is not a stage of its own');
+  assert.deepEqual(brief([s('A', 1, 10), s('B', 20, 100)], 15), [0, '1-10 A', '20-100 B'], 'levels the guide says nothing about');
+  assert.deepEqual(brief([s('A', 1, 100), s('B', 100, 100)], 100), [1, '1-99 A', '100-100 A B']); assert.deepEqual(brief([s('A', 1, 100, ['x', 1, 100])]), [0, '1-100 A+x']);
 });
 test('guide passives: done, next in an order that can be taken, and what is not in the guide', () => {
   const n = (id, links, o = {}) => ({ id, key: 'k' + id, links, type: 'Normal', x: 0, y: 0, name: 'n' + id, lines: [], ...o }), nodes = [n(1, [2], { type: 'ClassStart', own: true }), n(2, [3, 6], { own: true }), n(3, [4]), n(4, [5]), n(5, []), n(6, [], { own: true }), n(7, [], { quest: true, own: true })];

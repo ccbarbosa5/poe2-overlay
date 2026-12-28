@@ -182,7 +182,7 @@ async function follow() {
   tree ??= enqueue(() => engine.request('tree')).catch(e => { tree = null; throw e; }); const { nodes } = await tree, skills = g.skills ?? [], ids = [...new Set(skills.flatMap(s => [s.id, ...s.supports.map(x => x.id)]))];
   const { names, mine } = await enqueue(() => engine.request('gems', { ids })), byId = new Map(ids.map((k, i) => [k, names[i]])), nameOf = k => byId.get(k) || k.replace(/^(Skill|Support)Gem/, '').replace(/([a-z])([A-Z])/g, '$1 $2');
   const { stages, now } = stagesOf(skills, build.level);
-  return { nodes, plan: planTree(g.passives ?? [], nodes, build.level), stages: stages.map(s => ({ ...s, skills: planSkills(skills.filter(x => x.from === s.from && x.to === s.to), mine, nameOf) })), now };
+  return { nodes, plan: planTree(g.passives ?? [], nodes, build.level), stages: stages.map(s => ({ ...s, skills: planSkills(s.skills, mine, nameOf) })), now };
 }
 async function forget() { // "Change character": deletes only what the app stored about it
   cfg = { ...cfg, lastCode: null, mainSkill: null, spectres: [], planned: [], source: null, when: null, setupDone: false, name: '', nameFrom: null, page: null }; watchBuild(); saveCfg(); saveRecent([]);
