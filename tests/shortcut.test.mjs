@@ -1,4 +1,4 @@
-import test from 'node:test'; import assert from 'node:assert/strict'; import { validShortcut, createShortcut, createCopyWatch } from '../app/core/shortcut.mjs'; import { ninjaPage } from '../app/core/import.mjs'; import { overlayCorner, positionOf } from '../app/core/position.mjs';
+import test from 'node:test'; import assert from 'node:assert/strict'; import { createGameScreen, validShortcut, createShortcut, createCopyWatch } from '../app/core/shortcut.mjs'; import { ninjaPage } from '../app/core/import.mjs'; import { overlayCorner, positionOf } from '../app/core/position.mjs';
 const setup = (o = {}) => { // Fake Windows: no key leaves this test
   const v = { title: 'Path of Exile 2', seq: 1, hotkeys: [], held: new Set(), reg: {}, reads: [], misses: 0, copied: true, ...o };
   const fn = { GetForegroundWindow: () => 7, GetWindowTextW: (_, b) => { [...v.title].forEach((c, i) => { b[i] = c.charCodeAt(0); }); return v.title.length; }, keybd_event: (k, s, f) => { v.hotkeys.push([k, f]); if (k === 0x43 && !f && v.copied) v.seq++; }, GetAsyncKeyState: k => v.held.has(k) ? -32768 : 0, GetClipboardSequenceNumber: () => v.seq };
@@ -46,4 +46,8 @@ test('overlay position: keeps proportions and never leaves the screen', () => {
   const t1 = { x: 0, y: 0, width: 1920, height: 1080 }, t2 = { x: -1280, y: 100, width: 1280, height: 720 };
   assert.deepEqual(overlayCorner(t1, null, 300), { x: 740, y: 14 }); const p = positionOf({ x: 1480, y: 540 }, t1); assert.deepEqual(overlayCorner(t1, p, 300), { x: 1480, y: 540 });
   assert.deepEqual(overlayCorner(t1, p, 800), { x: 1480, y: 280 }); assert.deepEqual(overlayCorner(t2, p, 300), { x: -440, y: 460 }); assert.deepEqual(positionOf({ x: -50, y: 5000 }, t1), { x: 0, y: 1 });
+});
+test('the monitor the game is on, and none without the game', () => {
+  let open = [], rect = [-1920, 0, 0, 1080], ok = 1; const fakes = { FindWindowW: (kind, title) => open.includes(kind ?? title) ? 7 : 0, MonitorFromWindow: (w, f) => { assert.deepEqual([w, f], [7, 2]); return 9; }, GetMonitorInfoW: (m, b) => { assert.equal(m, 9); assert.equal(b.readUInt32LE(0), 40); rect.forEach((v, i) => b.writeInt32LE(v, 4 + 4 * i)); return ok; } }, at = createGameScreen({ user32: { func: a => fakes[a.match(/(\w+)\(/)[1]] } });
+  assert.equal(at(), null); open = ['POEWindowClass']; assert.deepEqual(at(), { x: -1920, y: 0, width: 1920, height: 1080 }); open = ['Path of Exile 2']; assert.equal(at().x, -1920); ok = 0; assert.equal(at(), null); ok = 1; rect = [0, 0, 0, 0]; assert.equal(at(), null);
 });

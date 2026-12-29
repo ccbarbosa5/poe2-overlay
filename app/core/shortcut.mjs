@@ -48,6 +48,16 @@ export function createGameInfo({ user32, kernel32, advapi32 }) {
   };
 }
 
+// The monitor the game is on, in real pixels, or null when the game is not open. A minimized game counts where it was
+export function createGameScreen({ user32, game = 'Path of Exile 2' }) {
+  const find = user32.func('intptr_t __stdcall FindWindowW(str16 kind, str16 title)'), monitorOf = user32.func('intptr_t __stdcall MonitorFromWindow(intptr_t hwnd, uint32_t otherwise)'), about = user32.func('int __stdcall GetMonitorInfoW(intptr_t monitor, _Inout_ void *info)');
+  return () => {
+    const w = find('POEWindowClass', game) || find(null, game); if (!w) return null;
+    const info = Buffer.alloc(40); info.writeUInt32LE(40); if (!about(monitorOf(w, 2), info)) return null; // 2: the nearest one
+    const [x, y, right, bottom] = [4, 8, 12, 16].map(i => info.readInt32LE(i)); return right > x && bottom > y ? { x, y, width: right - x, height: bottom - y } : null;
+  };
+}
+
 export function createShortcut({ user32, shortcuts, read, onRead, onFail, game = 'Path of Exile 2', limit = 600 }) {
   const foreground = user32.func('intptr_t __stdcall GetForegroundWindow()'), title = user32.func('int __stdcall GetWindowTextW(intptr_t mainWindow, _Out_ uint16_t *text, int max)');
   const sendKey = user32.func('void __stdcall keybd_event(uint8_t vk, uint8_t scan, uint32_t flags, uintptr_t extra)'), isDown = user32.func('int16_t __stdcall GetAsyncKeyState(int vk)'), seq = user32.func('uint32_t __stdcall GetClipboardSequenceNumber()');

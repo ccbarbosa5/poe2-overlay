@@ -9,7 +9,7 @@ import { OPTIONS, LEVELS, levelOf } from './core/details.mjs';
 import { readGuide } from './core/guide.mjs'; import { originOf, pageOf, jumpPage, LONG, checksAlone, canCheck, changedPlaces, isDue } from './core/follow.mjs'; import { stored, put, remove, shortNames, MAX_GUIDES } from './core/guides.mjs';
 import { nameInGame } from './core/game.mjs';
 import { compare } from './core/compare.mjs'; import { advise } from './core/advice.mjs'; import { wantedDrops, dropKey, makeFilter, applyPick, changePick, validDrop, NO_PICK, newest, saveFilter, filterName, STYLES, COLORS } from './core/filter.mjs'; import { cleanSettings, cleanRecent } from './core/settings.mjs'; import { gemOrder } from './core/gems.mjs'; import { runeTexts, planRunes } from './core/runes.mjs'; import { stagesOf, planSkills, planTree } from './core/plan.mjs';
-import { validShortcut, createShortcut, createNotifyKey, createCopyWatch, createGameInfo, CLOSE_KEYS } from './core/shortcut.mjs';
+import { validShortcut, createShortcut, createNotifyKey, createCopyWatch, createGameInfo, createGameScreen, CLOSE_KEYS } from './core/shortcut.mjs';
 import { readStats, portugueseStats, portugueseNames, measureLines, searchList } from './core/market.mjs'; import { isPortuguese } from './translation/pt.mjs';
 import { WIDTH, CARD_POS, overlayCorner, positionOf } from './core/position.mjs';
 import { createUpdater } from './core/update.mjs';
@@ -347,9 +347,15 @@ function hide() { if (pinned && !cardShown && !moving) return display(pinned, 0)
   if (cardShown) { cardShown = false; pinned = null; if (overlay && !overlay.isDestroyed()) overlay.setIgnoreMouseEvents(true); notify(); }
   grabbed = null; clearTimeout(hideTimer); showing = false; closeKey?.release(); if (overlay && !overlay.isDestroyed()) overlay.hide(); }
 function closePressed() { if (!showing || moving) return; if (measuring) { requestId++; inHand = null; } hide(); } // closed while measuring: that verdict doesn't come back
+// The overlay opens on the screen the game is on, wherever the app's window and the mouse are. Without the game, on the screen with the mouse
+let gameScreen = null;
+function gameArea() {
+  try { const r = gameScreen?.(); if (r) return screen.getDisplayMatching(screen.screenToDipRect(null, r)).bounds; } catch {}
+  return screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).bounds;
+}
 ipcMain.on('height', (e, h) => {
   if (e.sender !== overlay?.webContents || !(h > 0 && h < 2000)) return;
-  const a = screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).bounds;
+  const a = gameArea();
   if (!grabbed) overlay.setBounds({ ...overlayCorner(a, cardShown ? cfg.searchPos ?? CARD_POS : cfg.pos, Math.ceil(h)), width: WIDTH, height: Math.ceil(h) });
   if (!showing && !moving) return; // closed before it was drawn
   if (!overlay.isVisible()) overlay.showInactive();
@@ -464,6 +470,7 @@ app.whenReady().then(async () => {
   if (!process.argv.some(a => a === '--hidden' || a === OLD_HIDDEN) || !hasBuild) open();
   const u = require('koffi').load('user32.dll'); seq = u.func('uint32_t __stdcall GetClipboardSequenceNumber()');
   try { gameInfo = createGameInfo({ user32: u, kernel32: require('koffi').load('kernel32.dll'), advapi32: require('koffi').load('advapi32.dll') }); } catch (e) { log.add('ERROR game info', e); }
+  try { gameScreen = createGameScreen({ user32: u }); } catch (e) { log.add('ERROR game screen', e); }
   shortcut = createShortcut({ user32: u, shortcuts: globalShortcut, read: () => clipboard.readText(), onRead: t => typeof t === 'string' && t.length < 20000 && isItem(t) ? item(t) : noItem(), onFail: noItem }); shortcut.use(cfg.shortcut);
   equipKey = createNotifyKey({ shortcuts: globalShortcut, gameInFront: shortcut.gameInFront, action: equipPressed }); equipKey.use(cfg.equipShortcut);
   closeKey = createNotifyKey({ shortcuts: globalShortcut, gameInFront: () => true, action: closePressed }); closeKey.use(cfg.closeShortcut); // held only while the verdict is on screen, whatever program is in front
