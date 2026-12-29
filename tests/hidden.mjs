@@ -1,5 +1,7 @@
 // Runs the real app without showing anything or taking the focus: the windows exist and draw, but are fully transparent, let the mouse through and stay out of the taskbar. The tray icon goes away too.
-import { app, BrowserWindow, dialog, Tray } from 'electron';
+import { app, BrowserWindow, dialog, Tray } from 'electron'; import os from 'node:os';
+try { os.setPriority(os.constants.priority.PRIORITY_BELOW_NORMAL); } catch {} // whatever you are doing comes first; what the test starts takes the same priority
+const setPriority = os.setPriority; os.setPriority = (pid, v) => setPriority(pid, Math.max(v ?? 0, os.constants.priority.PRIORITY_BELOW_NORMAL)); // the app may not raise it
 export function hideApp({ app, BrowserWindow, Tray }) {
   for (const s of ['disable-renderer-backgrounding', 'disable-backgrounding-occluded-windows']) app.commandLine.appendSwitch(s);
   app.commandLine.appendSwitch('disable-features', 'CalculateNativeWinOcclusion'); // a window behind a full-screen game would stop drawing

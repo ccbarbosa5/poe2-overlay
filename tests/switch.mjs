@@ -55,6 +55,11 @@ let failed = 0; const check = async (name, f) => { try { await f(); console.log(
     refused = 'bases'; await js("guideView = 'filter'; render()"); await wait(() => js("!!document.getElementById('dropAgain')"), 'the failure of the filter'); refused = null; await js("document.getElementById('dropAgain').click()"); await wait(() => js("!!document.getElementById('makeFilter')"), 'the filter');
     refused = 'wornItems'; await js("compView = 'guide'; go('Compare')"); await wait(() => js('E.comp?.failed === true'), 'the failure of the comparison'); refused = null; await js("[...document.querySelectorAll('.panel button')].at(-1).click()"); await wait(() => js('!!E.comp?.places?.length && !E.comp.failed'), 'the comparison');
   });
+  await check('the reason of a verdict does not cover a notice that came after it', async () => {
+    const now = Engine.prototype.request, over = BrowserWindow.getAllWindows().find(x => x.webContents.getURL().endsWith('overlay.html')), shows = async () => /still has the old version/i.test(await over.webContents.executeJavaScript('document.body.innerText')); let whys = 0; Engine.prototype.request = async function (op, ...l) { if (op === 'why') { whys++; await sleep(1500); } return now.call(this, op, ...l); };
+    await request("'wait'", true); copy(RING.replace('Good Ring', 'Noticed Ring')); await wait(() => js("E.recent[0]?.name.startsWith('Noticed Ring')"), 'the item'); await wait(() => whys > 0, 'the reason being measured'); copy(zlib.deflateSync(fs.readFileSync(file)).toString('base64')); await wait(shows, 'the notice', 6000);
+    await wait(() => js('!!E.recent[0]?.why'), 'the reason', 30000); await sleep(300); const kept = await shows(); Engine.prototype.request = now; await request("'wait'", false); assert.ok(kept, 'the notice was covered');
+  });
   await check('Alt+E pressed while a slow item is measured waits for it, and never takes another item', async () => {
     let slow = 6500; const now = Engine.prototype.request; Engine.prototype.request = async function (op, ...l) { if (op === 'item') await sleep(slow); return now.call(this, op, ...l); };
     copy(RING); await sleep(600); await wait(() => keys['Alt+E'], 'the key'); keys['Alt+E'](); await sleep(100); copy(RING); await wait(() => js('E.recent[0]?.justEquipped === true'), 'equipped', 30000);

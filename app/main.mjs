@@ -6,7 +6,7 @@ import { Engine } from './core/engine.mjs';
 import { importBuild, validate, pobBuilds, ninjaPage, copiedBuild, sameness, Failure } from './core/import.mjs';
 import { evaluate, isItem } from './core/evaluate.mjs'; import { explain, hasReason } from './core/why.mjs';
 import { OPTIONS, LEVELS, levelOf } from './core/details.mjs';
-import { readGuide } from './core/guide.mjs'; import { originOf, checksAlone, canCheck, changedPlaces, isDue } from './core/follow.mjs'; import { stored, put, remove, shortNames, MAX_GUIDES } from './core/guides.mjs';
+import { readGuide } from './core/guide.mjs'; import { originOf, pageOf, jumpPage, LONG, checksAlone, canCheck, changedPlaces, isDue } from './core/follow.mjs'; import { stored, put, remove, shortNames, MAX_GUIDES } from './core/guides.mjs';
 import { nameInGame } from './core/game.mjs';
 import { compare } from './core/compare.mjs'; import { advise } from './core/advice.mjs'; import { wantedDrops, dropKey, makeFilter, applyPick, changePick, validDrop, NO_PICK, newest, saveFilter, filterName, STYLES, COLORS } from './core/filter.mjs'; import { cleanSettings, cleanRecent } from './core/settings.mjs'; import { gemOrder } from './core/gems.mjs'; import { runeTexts, planRunes } from './core/runes.mjs'; import { stagesOf, planSkills, planTree } from './core/plan.mjs';
 import { validShortcut, createShortcut, createNotifyKey, createCopyWatch, createGameInfo, CLOSE_KEYS } from './core/shortcut.mjs';
@@ -44,7 +44,7 @@ const resources = app.isPackaged ? process.resourcesPath : path.join(HERE, '..',
 const engine = new Engine({ pob: path.join(resources, 'pob'), folder: app.isPackaged ? path.join(resources, 'engine') : path.join(HERE, 'engine'), koffi: require.resolve('koffi') });
 let queue = Promise.resolve();
 const enqueue = f => { const p = queue.then(f); queue = p.catch(() => {}); return p; };
-const state = () => ({ status, saved: status === 'empty' && fs.existsSync(data('character.xml')), error, guideError, savedPage, moving, health, build, cfg, guide, guides: shortNames(guides.map(g => g.name)).map((name, i) => ({ id: guides[i].id, name })), guidesFull: guides.length >= MAX_GUIDES, guideCheck, guideAlone: checksAlone(guide?.source), recent, sample, comp, advice, gemsDone, filterLevel: filterLevel(), filterPick: filterPick(), filterLooks: { styles: STYLES, colors: COLORS }, turn: compN, undo: !!undo, support: !!SUPPORT, pinned: pinned?.at ?? null, marketLanguage: marketLanguage(), options: OPTIONS, level: levelOf(cfg.shown), levels: Object.keys(LEVELS), texts: forScreen(T()), update: updater?.state ?? null, version: app.getVersion(), startup: app.isPackaged && app.getLoginItemSettings(LOGIN).openAtLogin, packaged: app.isPackaged });
+const state = () => ({ status, saved: status === 'empty' && fs.existsSync(data('character.xml')), error, guideError, savedPage, moving, health, build, cfg, guide, guides: shortNames(guides.map(g => g.name)).map((name, i) => ({ id: guides[i].id, name })), guidesFull: guides.length >= MAX_GUIDES, guideCheck, guideAlone: checksAlone(guide?.source), guideSite: pageOf(guide)?.site ?? null, recent, sample, comp, advice, gemsDone, filterLevel: filterLevel(), filterPick: filterPick(), filterLooks: { styles: STYLES, colors: COLORS }, turn: compN, undo: !!undo, support: !!SUPPORT, pinned: pinned?.at ?? null, marketLanguage: marketLanguage(), options: OPTIONS, level: levelOf(cfg.shown), levels: Object.keys(LEVELS), texts: forScreen(T()), update: updater?.state ?? null, version: app.getVersion(), startup: app.isPackaged && app.getLoginItemSettings(LOGIN).openAtLogin, packaged: app.isPackaged });
 const notify = () => { mainWindow?.webContents.send('state', state()); menu(); };
 
 const invalidate = () => { sample = comp = tree = null; compN++; }; // what was measured is no longer valid
@@ -208,6 +208,10 @@ async function setGuides(l, replacing = false) {
   if (first) { guide = guides.find(g => g.id === first.id); saveGuides(); watchGuides(); invalidate(); } notify(); return !!first && !guideError;
 }
 function useGuide(id) { const g = guides.find(x => x.id === id); if (!g || g === guide) return; guide = g; guideCheck = null; saveGuides(); invalidate(); notify(); }
+async function openGuidePage() {
+  const p = pageOf(guide); if (!p) return; if (p.url.length <= LONG) return shell.openExternal(p.url);
+  write('open-build.html', jumpPage(p.url)); const e = await shell.openPath(data('open-build.html')); if (e) log.add('ERROR guide page', e);
+}
 function removeGuide() { if (!guide) return; const { [guide.id]: _, ...picks } = cfg.filterPicks; cfg.filterPicks = picks; saveCfg(); ({ guides, guide } = remove(guides, guide.id)); guideError = guideCheck = null; saveGuides(); watchGuides(); invalidate(); notify(); }
 // A guide may change where it came from: reads it again and says which pieces are different. If anything goes wrong, the stored copy stays.
 let guideCheck = null, guideQueue = Promise.resolve(); const followed = new Map();
@@ -273,6 +277,7 @@ async function why(r, show, n) {
   let l = []; explaining++; try { l = await explain((op, d) => enqueue(() => { if (n !== requestId || recent[0] !== r) throw new Error('STOPPED'); return engine.request(op, d); }), r, cfg.language); } catch (e) { if (e.message !== 'STOPPED') log.add('ERROR why', e); } finally { explaining--; }
   if (n !== requestId || recent[0] !== r) return;
   if (l.length) { r.why = l; saveRecent(recent); notify(); }
+  if (noticeUp) return; // a notice came after the verdict: the reason stays in the list and doesn't cover it
   const left = hideAt - Date.now(); if (showing && l.length && left > 0 && left < 5000) hideIn(5000); // time to read it
   if (showing && !cardShown) overlay.webContents.send('result', { ...show, why: l, update: true, closeKey: closeKey.held() ? cfg.closeShortcut : null }, forScreen(T()), cfg.shown);
 }
@@ -332,12 +337,12 @@ function createOverlay() {
 }
 function display(r, seconds) {
   if (!overlay || overlay.isDestroyed() || moving) return;
-  grabbed = null; cardShown = r.type === 'search'; overlay.setIgnoreMouseEvents(!cardShown); // only the search list has buttons
+  grabbed = null; noticeUp = r.type === 'notice'; cardShown = r.type === 'search'; overlay.setIgnoreMouseEvents(!cardShown); // only the search list has buttons
   showing = true; closeKey?.watch(true); const key = closeKey?.held() ? cfg.closeShortcut : null;
   overlay.webContents.send('result', { ...r, closeKey: key }, forScreen(T()), cfg.shown);
   clearTimeout(hideTimer); hideAt = 0; if (seconds || (!key && !cardShown)) hideIn((seconds || 60) * 1000); // 0: stays until closed, but never without a key that closes it
 }
-let hideAt = 0; function hideIn(ms) { clearTimeout(hideTimer); hideAt = Date.now() + ms; hideTimer = setTimeout(hide, ms); }
+let hideAt = 0, noticeUp = false; function hideIn(ms) { clearTimeout(hideTimer); hideAt = Date.now() + ms; hideTimer = setTimeout(hide, ms); }
 function hide() { if (pinned && !cardShown && !moving) return display(pinned, 0); // the list comes back after the verdict of an item copied from the Market
   if (cardShown) { cardShown = false; pinned = null; if (overlay && !overlay.isDestroyed()) overlay.setIgnoreMouseEvents(true); notify(); }
   grabbed = null; clearTimeout(hideTimer); showing = false; closeKey?.release(); if (overlay && !overlay.isDestroyed()) overlay.hide(); }
@@ -429,7 +434,7 @@ const REQUESTS = {
   search: at => Number.isInteger(at) ? search(at) : null, copySearch: (k, n) => copyFrom(cards.get(k), n), pinSearch: (v, k) => pin(v === true, k), // k: the list on screen
   support: () => SUPPORT && shell.openExternal(SUPPORT), author: () => shell.openExternal('https://github.com/ccbarbosa5/poe2-overlay'),
   retry: () => status === 'empty' ? reload() : null, clearErrors: () => { error = guideError = savedPage = null; notify(); },
-  ninja: () => shell.openExternal('https://poe.ninja/account'), page: () => cfg.page && shell.openExternal(cfg.page), move: v => move(v === true),
+  ninja: () => shell.openExternal('https://poe.ninja/account'), page: () => cfg.page && shell.openExternal(cfg.page), guidePage: openGuidePage, move: v => move(v === true),
   example: () => item(EXAMPLE, true), preview: prepareSample, forget, compare: compareGuide, follow, runes, order, drops, createFilter, advise: () => advice?.failed && adviseSoon(), equip: i => Number.isInteger(i) ? equip(i) : null, unequip,
   level: n => Object.hasOwn(LEVELS, n) ? setOption('shown', LEVELS[n]) : null,
   showAgain: i => { const r = recent[i]; if (r) display({ ...r, hotkey: i === 0 ? hotkeyFor(r) : null }, cfg.seconds); },

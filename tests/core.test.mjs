@@ -1,5 +1,5 @@
 import test, { after } from 'node:test'; import assert from 'node:assert/strict'; import path from 'node:path'; import zlib from 'node:zlib';
-import { Engine } from '../app/core/engine.mjs'; import { importBuild, rawLink } from '../app/core/import.mjs'; import { evaluate, judge, isItem } from '../app/core/evaluate.mjs'; import { explain } from '../app/core/why.mjs'; import { originOf, checksAlone, canCheck, changedPlaces, isDue, DAY } from '../app/core/follow.mjs'; import { stored, put, remove, shortNames } from '../app/core/guides.mjs'; import { reason } from '../app/core/why.mjs'; import { TEXTS } from '../app/core/texts.mjs';
+import { Engine } from '../app/core/engine.mjs'; import { importBuild, rawLink } from '../app/core/import.mjs'; import { evaluate, judge, isItem } from '../app/core/evaluate.mjs'; import { explain } from '../app/core/why.mjs'; import { pageOf, jumpPage, originOf, checksAlone, canCheck, changedPlaces, isDue, DAY } from '../app/core/follow.mjs'; import { stored, put, remove, shortNames } from '../app/core/guides.mjs'; import { reason } from '../app/core/why.mjs'; import { TEXTS } from '../app/core/texts.mjs';
 import { readGuide, guideTip } from '../app/core/guide.mjs'; import { LEVELS, OPTIONS, GROUPS, levelOf } from '../app/core/details.mjs';
 import { BUILDS, RING, RING_PT } from './builds.mjs';
 const R = path.resolve(import.meta.dirname, '..'), m = new Engine({ pob: path.join(R, 'resources/pob'), folder: path.join(R, 'app/engine') }), xml = BUILDS[0].xml;
@@ -106,4 +106,13 @@ test('the notice the game puts above an item that cannot be used yet is not its 
 });
 test('a build cut short, like a file still being saved, is refused before it reaches the engine', async () => {
   const xml = BUILDS[0].xml; assert.equal(await importBuild(xml + '\n'), (xml + '\n').trim()); await assert.rejects(importBuild(xml.slice(0, -40)), { code: 'INVALID_CODE' });
+});
+
+test('the original page of a guide opens only when it is a plain https address', async () => {
+  const read = async link => pageOf(await readGuide(JSON.stringify({ name: 'G', passives: [], link })));
+  assert.deepEqual(await read('https://www.mobalytics.gg/poe-2/builds/x'), { url: 'https://www.mobalytics.gg/poe-2/builds/x', site: 'mobalytics.gg' });
+  assert.equal((await read('http://maxroll.gg/poe2/planner/a')).url, 'https://maxroll.gg/poe2/planner/a');
+  for (const bad of [undefined, null, 5, '', 'maxroll', 'file:///C:/Windows/x.exe', 'javascript:alert(1)', 'ms-settings:x', 'https://user:pw@site.com/', 'https://localhost/', '\\\\host\\x', 'https://a.com/' + 'x'.repeat(3e4)]) assert.equal(await read(bad), null, String(bad).slice(0, 40));
+  assert.equal(pageOf({ link: null, source: { type: 'link', url: 'https://pobb.in/abc' } }).site, 'pobb.in'); assert.equal(pageOf({ source: { type: 'code' } }), null); assert.equal(pageOf(null), null);
+  const page = jumpPage(pageOf({ link: 'https://a.com/?q="><script>x</script>&b=1' }).url); assert.ok(!page.includes('<script') && page.includes('&amp;b=1'));
 });

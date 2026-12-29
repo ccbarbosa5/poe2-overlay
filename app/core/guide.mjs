@@ -46,7 +46,7 @@ function fromBuild(t) {
     const where = `Weapon ${hand}${SETS[set]}`, name = brief(text.replace(/<[^<>{}]+>\{|[{}]/g, '')); if (!name || items.some(i => i.place === where)) continue;
     items.push({ slot: 'Weapon', place: where, name, base: name.split(', ')[1] ?? null, unique: !name.includes(', '), listed: true, lines: [] });
   }
-  return { name: brief(b.name, 80) || 'Build', items, skills: withMonsters(skillsOf(b), b.link), passives: passivesOf(b) };
+  return { name: brief(b.name, 80) || 'Build', items, skills: withMonsters(skillsOf(b), b.link), passives: passivesOf(b), link: typeof b.link === 'string' && b.link.length <= 2e4 ? b.link.trim() : null };
 }
 function fromXml(xml) {
   const at = (tag, k) => entities(tag.match(new RegExp(`\\b${k}="([^"]*)"`))?.[1] ?? ''), rawItems = new Map(), items = [];

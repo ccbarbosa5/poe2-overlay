@@ -164,3 +164,8 @@ Fixes from a review of the whole code. No new features.
 
 ## New in 0.21.1
 - A skill the character already has shows the level its own gem asks for (`asks`, from the gem's level), not the lowest level the skill unlocks at: a level 5 Mana Remnants asks for 14, while the skill itself unlocks at 10. A missing skill still shows where it unlocks. A skill used inside another one (Temporal Chains in Blasphemy) shows its level too, and waits for it in the list of what to get first.
+
+## New in 0.22.0
+- "Open original build" in the Guide tab opens the page the guide came from, with the site's name beside it. The address is the `link` inside a `.build` file, or the link the user pasted (`pageOf`). Only plain https addresses count, since anyone can write a build file. poe-vault puts the whole build in its address, longer than Windows accepts, so the app writes a small page (`open-build.html`) that sends the browser there. A pasted code or a PoB2 file has no address, and then there is no button.
+- Fixed: the reason of a verdict, which arrives a little later, covered a notice shown in the meantime ("this code is the same as the last one"). Now the notice stays, and the reason is in the list of recent items.
+- Tests: `npm run check` runs everything, hidden, at low priority and three things at a time (`tests/all.mjs`). Each step of the app test says how long it took and how much of it was the engine. The example character runs every step; a heavy one, if there is one, runs only what depends on the character (`FULL=1` for everything). Pictures of the screens are only taken with `PICTURES=1`.

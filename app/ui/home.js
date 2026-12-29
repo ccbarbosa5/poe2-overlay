@@ -200,15 +200,17 @@ function guideList() { // the variations: one click changes the guide in use
 const guideButtons = () => E.guide && !guideMode && [guideList(), el('div', { style: 'display:flex;flex-wrap:wrap;gap:10px' }, !E.guidesFull && bt(u.guideAdd, openForm('add'), 'pq'), bt(u.guideReplace, openForm('replace'), 'pq'), bt(u.guideRemove, () => P('noGuide'), 'pq'))];
 const guideBack = () => bt(u.back, () => { guideMode = null; P('clearErrors'); render(); }, 'pq');
 const place = s => (T.slotNames[s] ?? s).replace(/^(o|a|os|as|um|uma|your) /, '').replace(/^./, c => c.toUpperCase());
+const pageButton = () => E.guideSite && bt([ic('quit'), u.guidePage], () => P('guidePage'), 'pq', { id: 'guidePage', title: E.guideSite });
+const guidePage = () => E.guideSite && el('div', { style: 'display:flex;align-items:center;gap:12px;margin:12px 0' }, pageButton(), el('span', { className: 'm', style: 'font-size:16px', textContent: E.guideSite }));
 function guideSource() { // where the guide came from, how it is followed, and what changed last
   const g = E.guide; if (!g || guideMode) return null; const s = g.source, c = E.guideCheck, line = (t, k = 'm') => el('p', { className: k, style: 'font-size:16px;line-height:1.35', textContent: t });
   return el('div', { id: 'follow', role: 'status', style: 'display:flex;flex-direction:column;gap:12px;align-items:flex-start;margin-top:24px' },
     g.changed && line(fill(u.guideChanged, new Date(g.changed.when).toLocaleDateString(locale()), g.changed.places.map(place).join(', ')), 'v'),
     line(!s ? u.guideOld : s.type === 'file' ? fill(u.guideFile, s.file.split(/[\\/]/).pop()) : s.type === 'code' ? u.guideCode : E.guideAlone ? u.guideLink : u.guideByHand),
-    (s?.type === 'file' || s?.type === 'link') && bt(c === 'checking' ? u.guideChecking : u.guideCheck, () => P('checkGuide'), 'pq', { disabled: c === 'checking' }),
+    el('div', { style: 'display:flex;flex-wrap:wrap;gap:10px' }, pageButton(), (s?.type === 'file' || s?.type === 'link') && bt(c === 'checking' ? u.guideChecking : u.guideCheck, () => P('checkGuide'), 'pq', { disabled: c === 'checking' })),
     c === 'done' && line(u.guideSame), c === 'failed' && line(u.guideFailed, 'x'));
 }
-const guideScreen = () => [E.guide && !guideMode && guideView !== 'items' ? column(u.tabGuide, guideName(), guideList(), guideProgress()) : column(E.guide && !guideMode && E.guides.length < 2 ? guideName() : u.tabGuide, u.guideSub, guideMode ? guideBack() : guideButtons(), guideSource()), E.guide && !guideMode ? guideItems() : guideForm()];
+const guideScreen = () => [E.guide && !guideMode && guideView !== 'items' ? column(u.tabGuide, guideName(), guideList(), guidePage(), guideProgress()) : column(E.guide && !guideMode && E.guides.length < 2 ? guideName() : u.tabGuide, u.guideSub, guideMode ? guideBack() : guideButtons(), guideSource()), E.guide && !guideMode ? guideItems() : guideForm()];
 // ---------------------------------------------------------------- compare with the guide
 const COLOR = { up: 'up', depends: 'trade' }, CELLS = { ...PLACES, Amulet: [376, 49, 77, 67], 'Ring 1': [149, 126, 77, 67], 'Ring 2': [376, 126, 77, 67], 'Ring 3': [149, 49, 77, 67] };
 const gain = l => (l.damage ?? 0) >= (l.survival ?? 0) ? [l.damage, u.damageShort] : [l.survival, u.survivalShort];

@@ -1,6 +1,6 @@
 {
   "name": "poe2-overlay",
-  "version": "0.21.1",
+  "version": "0.22.0",
   "private": true,
   "author": "ccbarbosa5",
   "type": "module",
@@ -11,6 +11,7 @@
     "start": "electron .",
     "screenshots": "electron scripts/screenshots.mjs",
     "test": "node --test tests/*.test.mjs",
+    "check": "node tests/all.mjs",
     "dist": "npm run engine && electron-builder --win --publish never"
   },
   "dependencies": {
