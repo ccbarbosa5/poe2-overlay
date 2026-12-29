@@ -131,7 +131,7 @@ async function findAdvice(key) {
 // Market search: what to look for in the game's Market to find an item like the guide's
 const SUPPORT = null; // address of the page for donations; the link shows up once there is one
 const marketLanguage = () => cfg.marketLanguage ?? cfg.language; // the game's, known from the last item copied
-let stats = null, ptNames = null, measuredLines = new Map(), cards = new Map(), seeking = null, pinned = null, cardShown = false;
+let stats = null, ptNames = null, measuredLines = new Map(), cards = new Map(), seeking = null, pinned = null, cardShown = false, folded = false;
 // One search at a time: measuring is a sequence of steps, and two of them would cancel each other. Opening another item stops the one before
 function linesOf(k, n, i) {
   if (seeking?.k === k) return seeking.lines; const before = seeking?.lines.catch(() => {}), me = seeking = { k };
@@ -155,7 +155,7 @@ async function search(at) {
 function copyFrom(c, n) { // one name at a time, only from the list the app made. Nothing is sent to the game
   const t = n === 'name' ? c?.unique && c.name : n === 'base' ? c?.base : c?.lines[n]?.copy; if (!t) return false; clipboard.writeText(t); copies.skip(); return true;
 }
-function pin(yes, k) { const c = cards.get(k); if (yes && c) { pinned = c; display(c, 0); } else { pinned = null; if (cardShown) hide(); } notify(); }
+function pin(yes, k) { const c = cards.get(k); folded = false; if (yes && c) { pinned = c; display(c, 0); } else { pinned = null; if (cardShown) hide(); } notify(); }
 // Loot filter: what would be highlighted, and making it when the user asks
 const drops = async () => { const g = guide; if (!g || status !== 'ready') return null; const name = i => String(i.name).split(',')[0].trim(); const { bases } = await enqueue(() => engine.request('bases', { items: g.items.map(i => ({ name: name(i), base: i.base ?? undefined, unique: !!i.unique })) })), { items: worn } = await enqueue(() => engine.request('wornItems')); return wantedDrops(g.items, worn, bases); };
 const filterLevel = () => cfg.filterLevel ?? (build?.level >= 65 ? 2 : 1), filterFolder = () => process.env.POE2_OVERLAY_FILTERS ?? path.join(app.getPath('documents'), 'My Games', 'Path of Exile 2');
@@ -340,7 +340,7 @@ function display(r, seconds) {
   if (!overlay || overlay.isDestroyed() || moving) return;
   grabbed = null; noticeUp = r.type === 'notice'; cardShown = r.type === 'search'; overlay.setIgnoreMouseEvents(!cardShown); // only the search list has buttons
   showing = true; closeKey?.watch(true); const key = closeKey?.held() ? cfg.closeShortcut : null;
-  overlay.webContents.send('result', { ...r, closeKey: key }, forScreen(T()), cfg.shown);
+  overlay.webContents.send('result', { ...r, closeKey: key, folded }, forScreen(T()), cfg.shown);
   clearTimeout(hideTimer); hideAt = 0; if (seconds || (!key && !cardShown)) hideIn((seconds || 60) * 1000); // 0: stays until closed, but never without a key that closes it
 }
 let hideAt = 0, noticeUp = false; function hideIn(ms) { clearTimeout(hideTimer); hideAt = Date.now() + ms; hideTimer = setTimeout(hide, ms); }
@@ -371,7 +371,7 @@ function move(yes) {
 }
 const screenOf = b => screen.getDisplayMatching(b).bounds;
 let grabbed = null;
-ipcMain.on('card', (e, action, n) => { if (e.sender !== overlay?.webContents || !cardShown) return; if (action === 'copy') copyFrom(pinned, n); else if (action === 'close') pin(false); });
+ipcMain.on('card', (e, action, n) => { if (e.sender !== overlay?.webContents || !cardShown) return; if (action === 'copy') copyFrom(pinned, n); else if (action === 'close') pin(false); else if (action === 'fold') { folded = !folded; display(pinned, 0); } });
 ipcMain.on('drag', (e, action, x, y) => {
   if (e.sender !== overlay?.webContents || !(moving || cardShown)) return;
   if (action === 'grab') grabbed = overlay.getBounds();

@@ -176,5 +176,6 @@ Fixes from a review of the whole code. No new features.
 ## New in 0.23.0
 - Verdicts with the Market open. The game doesn't copy a listed item with Ctrl+C, but the sheet icon with a + beside each result copies it, in the same format plus a line with the price. A click with the game in front now counts as copying by hand when a text arrives within a second and no other program is known to have written it (`CLICK_PATIENCE`, `otherWrote`). It works with a custom shortcut too, since no shortcut reaches a listed item. No click is made or sent.
 
-## New in 0.24.2
+## New in 0.25.0
+- The Market list over the game no longer has to be closed to see the price behind it. It can be dragged by any part that isn't a button (only the title strip worked before, and nothing said so), and Minimize leaves just the strip, which can be dragged too. It stays minimized when it comes back after a verdict, and opens in full when shown again from the app.
 - The chat of 0.24.0 was removed: it needed an API key, paid apart from any AI subscription. The app is back to what 0.23.0 did. At the start it deletes the key or sign-in the chat had stored (`chat-key`, `chat-account`).
