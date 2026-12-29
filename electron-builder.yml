@@ -2,7 +2,7 @@ appId: app.poe2overlay
 productName: PoE2 Overlay
 copyright: ""
 directories: { output: dist, buildResources: resources }
-files: [app/**, "!app/engine/**", package.json, "!node_modules/@anthropic-ai/sdk/{src,bin}/**", "!node_modules/@anthropic-ai/sdk/**/*.{js,map,mts,ts}", "!node_modules/@opentelemetry/**/*.map"]
+files: [app/**, "!app/engine/**", package.json]
 extraResources:
   - { from: resources/pob, to: pob }
   - { from: app/engine, to: engine }

@@ -9,7 +9,7 @@ const an = (e, i = 0) => { e.classList.add('an'); e.style.setProperty('--i', i);
 const A = (k, v) => P('setOption', k, v), languagePicker = () => dropdown(u.language, [['en', 'English'], ['pt', 'Português']], E.cfg.language, v => A('language', v));
 const hotkey = () => E.cfg.shortcut ?? 'Ctrl+C', classOf = b => b.ascendancy && b.ascendancy !== 'None' ? b.ascendancy : b.className;
 const portrait = b => { const f = n => `art/classes/${n.toLowerCase().replaceAll(' ', '-')}.webp`, i = el('img', { alt: '', draggable: false, src: f(classOf(b)) }); i.onerror = () => { i.onerror = () => i.parentNode?.remove(); i.src = f(b.className); }; return el('div', { className: 'ret' }, i); };
-const go = a => { tab = a; typedName = null; forgetUnmeasured(); query = pickedPiece = recording = searching = null; keyError = false; updating = asking = false; guideMode = null; if (E.error || E.guideError) P('clearErrors'); if (C?.error || C?.key) P('chatClear'); keyDraft = ''; if (a === 'Info') P('preview'); if (a === 'Compare' && compView === 'guide') P('compare'); render(); };
+const go = a => { tab = a; typedName = null; forgetUnmeasured(); query = pickedPiece = recording = searching = null; keyError = false; updating = asking = false; guideMode = null; if (E.error || E.guideError) P('clearErrors'); if (C?.error) P('chatClear'); if (a === 'Info') P('preview'); if (a === 'Compare' && compView === 'guide') P('compare'); render(); };
 const forgetUnmeasured = () => { if (found && !found.failed && !found.unique && !found.measured && found.lines?.length) searchFor = null; }; // a list without its order is measured again next time
 const link = (t, f, id) => el('button', { id, onclick: f, style: 'background:none;border:0;padding:0;color:#c3a469;text-decoration:underline', textContent: t });
 const error = t => t && el('div', { className: 'er', role: 'alert', textContent: t });
@@ -305,7 +305,7 @@ function settingsScreen() {
   return [column(u.tabSettings, u.close, error(keyError ? u.shortcutInvalid : E.error), healthCard()), panel(null, el('div', {}, row(u.language, languagePicker()), !showSettings && row(u.chooseInfo, bt([ic('eye'), u.tabInfo], () => go('Info'), 'pq')), row(u.shortcut, hotkeys, c.shortcut ? u.shortcutSub : u.shortcutGame), row(u.equipShortcut, keyButton('equipShortcut', c.equipShortcut)), row(u.place, bt(E.moving ? u.moveDone : u.move, () => P('move', !E.moving), 'pq' + (E.moving ? ' pr' : ''))), row(u.display, toggle(u.display, c.enabled, v => A('enabled', v))), row(u.duration, el('div', { style: 'display:flex;gap:10px;flex:none' }, recording !== 'closeShortcut' && dropdown(u.duration, [5, 10, 15, 20, 30, 60, 0].map(s => [s, s ? `${s} ${u.seconds}` : u.untilClosed]), c.seconds, v => A('seconds', +v)), keyButton('closeShortcut', c.closeShortcut)), fill(u.closeSub, c.closeShortcut)), E.packaged && row(u.startup, toggle(u.startup, E.startup, v => A('startup', v))), row(`${u.version} ${E.version} Beta`, at, { up_to_date: u.upToDate, failed: u.failed }[a?.phase])), el('p', { className: 'm', style: 'font-size:15px;margin-top:auto' }, u.credits, ' ', link(u.madeBy, () => P('author'), 'author'), E.support && [' · ', link(u.support, () => P('support'), 'support')]))];
 }
 // ---------------------------------------------------------------- questions about the build
-let C = null, wish = '', keyDraft = '', stuck = true;
+let C = null, wish = '', stuck = true;
 // Only paragraphs, lists and bold, and always as text: nothing in an answer becomes part of the page
 function written(t) {
   const bold = s => s.split(/\*\*(.+?)\*\*/g).map((x, i) => i % 2 ? el('b', { textContent: x }) : x), out = []; let l = null;
@@ -313,27 +313,26 @@ function written(t) {
   return out;
 }
 const talk = () => C.shown.length ? C.shown.map((m, i) => el('div', { className: 'say ' + m.who }, m.who === 'you' ? el('p', { textContent: m.text }) : written(m.text), m.cut && el('p', { className: 'm', textContent: u.askCut }), C.busy && C.doing && i === C.shown.length - 1 && el('div', { className: 'doing', role: 'status' }, el('span', { className: 'dot' }), u.askDoing[C.doing]))) : [el('p', { className: 'm', textContent: u.askStart }), el('div', { className: 'gl' }, Object.values(u.askReady).map(q => bt(q, () => ask(q))))];
-const costText = () => fill(u.askCost, C.cost.toLocaleString(locale(), { minimumFractionDigits: 2, maximumFractionDigits: C.cost && C.cost < .1 ? 3 : 2 }));
 async function ask(q) { if (C?.busy || !q.trim()) return; wish = ''; stuck = true; render(); if (!await P('chatAsk', q) && !wish) { wish = q; if (tab === 'Ask') render(); } }
 // While the answer arrives only the conversation is drawn again, so the field keeps what is being written
 function drawTalk() {
-  const t = $('talk'); if (!t) return render(); t.replaceChildren(...talk()); if (stuck) t.scrollTop = t.scrollHeight; $('cost').textContent = costText();
+  const t = $('talk'); if (!t) return render(); t.replaceChildren(...talk()); if (stuck) t.scrollTop = t.scrollHeight;
 }
 function askScreen() {
   if (!C) { P('chat').then(c => { C = c; render(); }); return []; }
   if (!C.on) {
-    const checking = !!C.key?.checking, save = () => { const k = keyDraft; keyDraft = ''; P('chatKey', k).then(ok => { if (!ok && !keyDraft) { keyDraft = k; render(); } }); }, go = bt(checking ? u.askKeyChecking : u.askKeySave, save, 'pr', { disabled: checking || !keyDraft.trim() });
-    const i = el('input', { type: 'password', id: 'key', ariaLabel: u.askKey2, placeholder: 'sk-ant-...', autocomplete: 'off', spellcheck: false, value: keyDraft, disabled: checking, oninput: () => { keyDraft = i.value; go.disabled = !keyDraft.trim(); }, onkeydown: e => { if (e.key === 'Enter' && !go.disabled) go.click(); } });
-    return [column(u.askT, u.askSub, error(C.key?.error)), panel(u.askOn, ps(1, u.askKey1, el('div', { style: 'margin-top:12px' }, bt([u.askKeyPage, ic('quit')], () => P('chatPage'), 'pq'))), ps(2, u.askKey2, el('div', { style: 'display:flex;gap:10px;margin-top:10px' }, i, go)), el('p', { className: 'm', style: 'font-size:16px;line-height:1.35', textContent: u.askPrivacy }))];
+    const enter = other => P('chatLogin', other), first = C.email ? fill(u.askLoginAs, C.email) : u.askLogin;
+    return [column(u.askT, u.askSub, error(C.error)), panel(u.askOn, el('p', { textContent: u.askHow }), C.signing ? el('div', { className: 'av waits', role: 'status' }, el('span', { className: 'dot' }), u.askSigning) : el('div', { className: 'gl' }, el('button', { className: 'gpt', id: 'login', textContent: first, onclick: () => enter(false) }), C.email && bt(u.askOther, () => enter(true), 'pq')), C.signing && el('div', {}, bt(u.askCancel, () => P('chatCancel'), 'pq', { id: 'noLogin' })), el('p', { textContent: u.askNeeds }), el('p', { className: 'm', style: 'font-size:16px;line-height:1.35', textContent: u.askPrivacy }))];
   }
   const t = el('div', { id: 'talk', onscroll: () => { stuck = t.scrollTop + t.clientHeight >= t.scrollHeight - 30; } }, talk());
   const send = bt(C.busy ? u.askStop : u.askSend, () => C.busy ? P('chatStop') : ask(wish), C.busy ? '' : 'pr', { id: 'send', style: 'height:62px', disabled: !C.busy && !wish.trim() });
   const f = el('textarea', { id: 'ask', ariaLabel: u.askHint, placeholder: u.askHint, maxLength: 20000, value: wish, oninput: () => { wish = f.value; if (!C.busy) send.disabled = !wish.trim(); }, onkeydown: e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); if (!C.busy) ask(wish); } } });
   requestAnimationFrame(() => { if (stuck) t.scrollTop = t.scrollHeight; });
-  return [column(u.askT, u.askSub, error(C.error), row(u.askModel, dropdown(u.askModel, C.models, E.cfg.chatModel, v => A('chatModel', v))), el('p', { id: 'cost', className: 'm', style: 'margin:12px 0 16px', textContent: costText() }), el('div', { style: 'display:flex;gap:10px;flex-wrap:wrap' }, bt(u.askNew, () => { wish = ''; P('chatNew'); }, 'pq', { id: 'newChat' }), bt(u.askBilling, () => P('chatBilling'), 'pq'), bt(u.askKeyOut, () => P('chatOff'), 'pq', { id: 'keyOut' }))),
-    panel(null, t, el('div', { style: 'display:flex;gap:10px;flex:none' }, f, send))];
+  const hello = C.welcome && el('div', { id: 'question', role: 'dialog', ariaModal: 'true', ariaLabel: u.askWelcomeT }, el('div', { className: 'pn' }, el('div', { className: 'den' }, el('h2', { textContent: u.askWelcomeT }), el('p', { textContent: u.askWelcome }), el('div', { style: 'display:flex;gap:10px;justify-content:flex-end' }, bt(u.askUsage, () => P('chatUsage')), bt(u.askGotIt, () => P('chatWelcome'), 'pr', { id: 'gotIt' })))));
+  return [column(u.askT, u.askSub, error(C.error), C.models.length > 0 && row(u.askModel, dropdown(u.askModel, C.models, C.model, v => { C.model = v; A('chatModel', v); })), el('p', { className: 'm', style: 'margin:12px 0 4px', textContent: u.askUsing }), C.email && el('p', { className: 'm', style: 'margin:0 0 16px;font-size:15px;overflow:hidden;text-overflow:ellipsis', textContent: C.email }), el('div', { style: 'display:flex;gap:10px;flex-wrap:wrap' }, bt(u.askNew, () => { wish = ''; P('chatNew'); }, 'pq', { id: 'newChat' }), bt(u.askUsage, () => P('chatUsage'), 'pq'), bt(u.askOut, () => P('chatLogout'), 'pq', { id: 'signOut' }))),
+    panel(null, t, el('div', { style: 'display:flex;gap:10px;flex:none' }, f, send)), hello];
 }
-window.app.chat(c => { const old = C; C = c; if (tab === 'Ask' && E?.status === 'ready') old && old.on === c.on && old.busy === c.busy && old.error === c.error && c.on && c.shown.length && old.shown.length ? drawTalk() : render(); });
+window.app.chat(c => { const old = C; C = c; if (tab === 'Ask' && E?.status === 'ready') old && old.on === c.on && old.busy === c.busy && old.error === c.error && old.welcome === c.welcome && old.models.length === c.models.length && c.on && c.shown.length && old.shown.length ? drawTalk() : render(); });
 // ---------------------------------------------------------------- frame
 function question() {
   const dismiss = () => { asking = false; render(); }, b = E.build;

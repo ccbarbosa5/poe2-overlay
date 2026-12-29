@@ -183,3 +183,9 @@ Fixes from a review of the whole code. No new features.
 - The key is checked with a free request, kept in its own file encrypted by Windows (`safeStorage`; only in memory if that isn't available), and never reaches the screens, the settings, the diary or the report. The diary doesn't keep questions or answers either.
 - Models and prices are in `MODELS`. The cost shown is an estimate from the usage the API reports. If the AI declines to answer, Opus and Sonnet let the API try its recommended fallback model; the estimate still uses the chosen model's price.
 - Tests use a fake AI (`tests/fake-ai.mjs`): nothing is sent and nothing is spent.
+
+## New in 0.24.1
+- The chat no longer needs an API key, which meant paying apart from any subscription. The player signs in with ChatGPT and the answers use the plan they already have, through OpenAI's flow for open-source apps that run locally (https://developers.openai.com/siwc/token-sharing-open-source). The Anthropic SDK and the key of 0.24.0 are gone.
+- `app/core/chatgpt.mjs`: sign-in in the player's browser (OAuth with PKCE, back to 127.0.0.1), identity checked against OpenAI's keys, renewal one at a time, sign-out that revokes, the account's own list of models, and the streamed Responses API. The sign-in is kept in `chat-account`, encrypted by Windows, and never reaches the screens, the settings, the diary or the report.
+- OpenAI names Plus and Pro as the plans it works with. Its preview rules shape the requests: `store: false`, `stream: true`, the whole conversation each time, and the tools inside a namespace.
+- Tests use a fake OpenAI (`tests/fake-ai.mjs`), including the browser coming back.
