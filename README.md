@@ -58,8 +58,6 @@ Start with the decision alone, or turn on resistances, biggest hit you can take,
 <img src="docs/images/item-info.webp" alt="Item info tab: choose what the verdict shows" width="100%">
 
 ### Know what to improve first
-The **Ask** tab is an optional chat about your build. The AI sees your character and has the app measure what you ask about, instead of guessing numbers. Sign in with the ChatGPT account you already pay for (Plus or Pro): it uses your plan, with no key and nothing to pay the app.
-
 The **Compare** tab adds common item stats to your character, one at a time, and ranks what helps your damage and your survival the most. Problems come first (resistances below 75%, missing attributes), and Spirit goals are exact: how much you need for one more minion and what it gives. When an item you copy has something from the list, the verdict says so.
 
 ### Your guide build, always at hand
@@ -127,9 +125,8 @@ Open **Settings**. The app checks itself and shows what is working. Click **Copy
 
 ## Privacy
 
-- **Stays on your computer.** Your character and the items you copy are not sent to anyone, unless you use the chat.
+- **Stays on your computer.** Your character and the items you copy are not sent to anyone.
 - **Online only when needed:** to open a build link you paste, to check for new versions, and to download NeverSink's filter when you ask for a loot filter.
-- **The chat is off until you sign in with ChatGPT.** Then your questions, the character's items, gems, passives and numbers and, when a question needs them, your guide and the last items you copied go to OpenAI. The character's name doesn't. You sign in on OpenAI's own page: the app never sees your password or your ChatGPT conversations, and keeps the sign-in on this PC, encrypted by Windows.
 - **Hands off the game.** It doesn't read the game's memory or click anything.
 - **Problem reports are yours to send.** The app keeps a small diary of what it did on your PC. It goes nowhere unless you copy the report and paste it yourself.
 
