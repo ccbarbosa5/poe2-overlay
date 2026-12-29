@@ -172,3 +172,6 @@ Fixes from a review of the whole code. No new features.
 
 ## New in 0.22.1
 - With two monitors, the overlay opened on the one with the mouse: the Market list, asked for in the app's window, stayed on the app's monitor. Now everything the overlay shows opens on the monitor the game is on (`createGameScreen` finds its window and asks Windows which monitor it is; nothing is read from the game). A minimized game counts where it was. When the game isn't open, it is the monitor with the mouse, as before.
+
+## New in 0.23.0
+- Verdicts with the Market open. The game doesn't copy a listed item with Ctrl+C, but the sheet icon with a + beside each result copies it, in the same format plus a line with the price. A click with the game in front now counts as copying by hand when a text arrives within a second and no other program is known to have written it (`CLICK_PATIENCE`, `otherWrote`). It works with a custom shortcut too, since no shortcut reaches a listed item. No click is made or sent.

@@ -35,7 +35,8 @@ function searchCard(c, u, copy) {
   const list = c.lines.map((x, n) => ({ ...x, n })), first = list.filter(x => x.first), rest = list.filter(x => !x.first && !x.none), none = list.filter(x => !x.first && x.none), group = (t, l) => l.length > 0 && el('div', {}, el('h3', { textContent: t }), l.map(x => row(x, x.n)));
   return el('div', { className: 'srch' },
     c.unique ? el('div', { className: 'sl' }, el('span', { className: 'UNIQUE', textContent: c.name }), copier('name', c.name)) : c.base && el('div', { className: 'sl' }, el('span', {}, c.base, el('small', { textContent: c.equal ? u.baseSame : u.baseAny })), copier('base', c.base)),
-    c.unique ? el('p', { className: 'm', textContent: u.uniqueName }) : !c.lines.length ? el('p', { className: 'm', textContent: u.noStats }) : [group(c.equal ? u.allStats : u.searchFirst, first), group(u.searchExtra, rest), group(u.searchNone, none)]);
+    c.unique ? el('p', { className: 'm', textContent: u.uniqueName }) : !c.lines.length ? el('p', { className: 'm', textContent: u.noStats }) : [group(c.equal ? u.allStats : u.searchFirst, first), group(u.searchExtra, rest), group(u.searchNone, none)],
+    el('p', { className: 'm', style: 'margin-top:10px;line-height:1.3', textContent: u.marketCheck }));
 }
 
 // The first n warnings, but never without the ones about the measurement itself

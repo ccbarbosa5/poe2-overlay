@@ -288,11 +288,11 @@ let gameInfo = null, toldAdmin = false; const gameIsAdmin = () => { try { return
 const tellAdmin = () => { log.add('game runs as administrator'); display({ type: 'notice', color: 'mixed', title: T().gameAdmin, sub: T().gameAdminSub }, 12); };
 const copyMissed = () => { if (toldAdmin || !cfg.enabled || cfg.shortcut || !gameIsAdmin()) return; toldAdmin = true; tellAdmin(); }; // said once
 async function watchCopy() { // reads once, only right after the user copies by hand
-  if (!copies.tick(waiting) || (!waiting && (!cfg.enabled || cfg.shortcut))) return; // with a custom shortcut, the app reads only when the user presses it
+  const how = copies.tick(waiting), here = cfg.enabled && (!cfg.shortcut || how === 'click'); if (!how || (!waiting && !here)) return; // with a custom shortcut, the app reads only when the user presses it, or clicks the Market's copy button: no shortcut works there
   let t; try { t = await clipboard.readText(); copyOk = true; } catch (e) { copyOk = false; log.add('ERROR clipboard', e); return; }
   if (typeof t !== 'string' || !t || t.length > (waiting ? 500000 : 20000)) return;
   if (waiting && await takeCopied(t)) return;
-  if (cfg.enabled && !cfg.shortcut && isItem(t)) item(t);
+  if (here && isItem(t)) item(t);
 }
 // Only while the connect or update screen is open, which says so: a build code copied on poe.ninja goes straight in
 const lastCode = () => { try { return cfg.lastCode ?? (cfg.source?.type === 'code' ? sameness(fs.readFileSync(data('character.xml'), 'utf8')) : null); } catch { return null; } };
@@ -474,7 +474,7 @@ app.whenReady().then(async () => {
   shortcut = createShortcut({ user32: u, shortcuts: globalShortcut, read: () => clipboard.readText(), onRead: t => typeof t === 'string' && t.length < 20000 && isItem(t) ? item(t) : noItem(), onFail: noItem }); shortcut.use(cfg.shortcut);
   equipKey = createNotifyKey({ shortcuts: globalShortcut, gameInFront: shortcut.gameInFront, action: equipPressed }); equipKey.use(cfg.equipShortcut);
   closeKey = createNotifyKey({ shortcuts: globalShortcut, gameInFront: () => true, action: closePressed }); closeKey.use(cfg.closeShortcut); // held only while the verdict is on screen, whatever program is in front
-  copies = createCopyWatch({ user32: u, gameInFront: shortcut.gameInFront, gameWrote: () => shortcut.gameInFront() && gameWrote(), onMissed: copyMissed }); // what was already copied doesn't count
+  copies = createCopyWatch({ user32: u, gameInFront: shortcut.gameInFront, gameWrote: () => shortcut.gameInFront() && gameWrote(), otherWrote: () => { try { return !!gameInfo?.otherWrote(); } catch { return false; } }, onMissed: copyMissed }); // what was already copied doesn't count
   setInterval(watchCopy, 40); setInterval(() => { shortcut.watch(cfg.enabled && !!cfg.shortcut); equipKey.watch(cfg.enabled && status === 'ready' && !!(undo || recent[0]?.text)); }, 250);
   if (hasBuild) { if (cfg.source?.type === 'file' && fs.existsSync(cfg.source.file) && fs.statSync(cfg.source.file).mtimeMs > (cfg.when ?? 0)) await connectFile(cfg.source.file); else await reload(); if (status === 'empty') await reload(); // one more try: the engine may only have been slow to open
     for (const g of guides) await tagTypes(g); notify(); } else checkUp();

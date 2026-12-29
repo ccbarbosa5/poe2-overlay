@@ -116,3 +116,7 @@ test('the original page of a guide opens only when it is a plain https address',
   assert.equal(pageOf({ link: null, source: { type: 'link', url: 'https://pobb.in/abc' } }).site, 'pobb.in'); assert.equal(pageOf({ source: { type: 'code' } }), null); assert.equal(pageOf(null), null);
   const page = jumpPage(pageOf({ link: 'https://a.com/?q="><script>x</script>&b=1' }).url); assert.ok(!page.includes('<script') && page.includes('&amp;b=1'));
 });
+test('an item copied in the Market is measured, and its price is not taken for a line', async () => {
+  const staff = 'Item Class: Staves\nRarity: Rare\nEagle Call\nGelid Staff\n--------\nRequires: Level 64\n--------\nItem Level: 82\n--------\nGrants Skill: Level 18 Freezing Shards\n--------\nGain 57% of Damage as Extra Fire Damage\n+177 to maximum Mana\n35% reduced Attribute Requirements\n+3 to Level of all Spell Skills\n--------\nNote: ~b/o 1 exalted\n';
+  assert.ok(isItem(staff)); await m.request('load', { xml }); const r = await evaluate(m, staff, 'en', null, true), bare = await evaluate(m, staff.replace(/-+\nNote.*\n/, ''), 'en', null, true); assert.equal(r.name, 'Eagle Call, Gelid Staff'); assert.match(r.slot, /^Weapon/); assert.ok(!JSON.stringify(r.leftOut ?? []).includes('b/o')); assert.deepEqual([r.damage, r.survival, r.leftOut], [bare.damage, bare.survival, bare.leftOut]); console.log('left out', r.leftOut);
+});
