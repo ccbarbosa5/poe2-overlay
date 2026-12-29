@@ -52,6 +52,8 @@ test('each skill has the level it unlocks at, and a locked one is not the first 
   await m.request('load', { xml: BUILDS[0].xml }); const ids = ['SkillGemEmberFusillade', 'SkillGemOrbOfStorms', 'SkillGemManaRemnants', 'SkillGemContagion', 'SkillGemBlasphemy', 'SupportGemRageTwo', 'nothing'], { unlocks } = await m.request('gems', { ids });
   assert.deepEqual(unlocks.slice(0, 4), [14, 14, 10, 1]); assert.ok(unlocks[4] > 1); assert.deepEqual(unlocks.slice(5), [false, false]);
   const skills = planSkills(['A', 'B'].map(id => ({ id, from: 1, to: 100, supports: [] })), [], k => k, k => ({ A: 14, B: 1 })[k]); assert.deepEqual(skills.map(s => s.unlocks), [14, 1]);
+  const [own] = planSkills([{ id: 'A', from: 1, to: 100, supports: [{ id: 'B' }] }], [{ id: 'A', level: 5, asks: 14, supports: [] }], k => k, k => ({ A: 10, B: 26 })[k]); assert.deepEqual([own.gem, own.unlocks, own.supports[0].unlocks], [{ level: 5, asks: 14 }, 10, 26]); // the level of the gem you have, and of a skill inside another
+  const { mine } = await m.request('gems', { ids: [] }), asked = mine.filter(x => x.asks); assert.ok(asked.length); const CURVE = [1, 3, 6, 10, 14, 18, 22, 26, 31, 36, 41, 46, 52, 58, 64, 66, 72, 78, 84, 90]; for (const x of asked) if (x.level <= 20) assert.equal(x.asks, CURVE[x.level - 1], x.name);
   const stats = { SpiritUnreserved: 0, TotalEHP: 100 }, order = level => gemOrder(async (op, d) => ({ dps: d.skill === 'A' ? 200 : 110, stats, lacking: [] }), { level, dps: 100, stats, lacking: [] }, skills);
   const low = await order(13), high = await order(14); assert.deepEqual([low[1].order, low[0].order, low[0].needs], [1, 2, [{ n: 14, attr: 'Level' }]]); assert.deepEqual([high[0].order, high[0].needs], [1, []]);
 });

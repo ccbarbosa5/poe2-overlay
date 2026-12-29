@@ -652,9 +652,9 @@ local function byKeys()
 	end
 	return BYKEY
 end
--- The character level a skill unlocks at: what its lowest uncut gem asks for. Supports have no level of their own in the data
-local function unlockLevel(d)
-	local l = d and not d.grantedEffect.support and (d.Tier or 0) > 0 and d.grantedEffect.levels[d.Tier]
+-- The character level a skill gem asks for at one gem level; without one, at its lowest uncut gem: where the skill unlocks. Supports have no level of their own in the data
+local function unlockLevel(d, level)
+	local l = d and not d.grantedEffect.support and (d.Tier or 0) > 0 and d.grantedEffect.levels[level or d.Tier]
 	return l and l.levelRequirement and math.max(1, l.levelRequirement) or false
 end
 function OPS.gems(p)
@@ -665,7 +665,7 @@ function OPS.gems(p)
 		if gem and g.enabled and not PLANNED[g] and gem.gemData.gameId then
 			local s = {}
 			for _, x in ipairs(g.gemList) do if x.gemData and x.gemData.grantedEffect.support then s[#s + 1] = { id = gemKey(x.gemData.gameId), name = gemName(x.gemData) } end end
-			mine[#mine + 1] = { id = gemKey(gem.gemData.gameId), name = gemName(gem.gemData), level = gem.level, monster = isSpectre(gem) and not untyped(gem) and clean(data.minions[gem.skillMinion].name) or nil, group = i, supports = s, granted = g.source and true or nil }
+			mine[#mine + 1] = { id = gemKey(gem.gemData.gameId), name = gemName(gem.gemData), level = gem.level, asks = not g.source and unlockLevel(gem.gemData, gem.level) or nil, monster = isSpectre(gem) and not untyped(gem) and clean(data.minions[gem.skillMinion].name) or nil, group = i, supports = s, granted = g.source and true or nil }
 		end
 	end
 	return { names = names, unlocks = unlocks, mine = mine }

@@ -161,3 +161,6 @@ Fixes from a review of the whole code. No new features.
 
 ## New in 0.21.0
 - Guide, Runes: what goes in the slots of each guide item (`core/runes.mjs`, engine `runes`). A code names the runes; in a `.build` file they are the author's text, either after a label ("Runes: A and B", also in Portuguese) or a line that is exactly the name of a rune. Each one is compared with the item worn in the same place: there, a weaker tier, or missing. What it does in that base comes from PoB2's data. When the guide doesn't say, the app says so and suggests nothing. The math is the same as before: runes written as text in a `.build` file are not measured.
+
+## New in 0.21.1
+- A skill the character already has shows the level its own gem asks for (`asks`, from the gem's level), not the lowest level the skill unlocks at: a level 5 Mana Remnants asks for 14, while the skill itself unlocks at 10. A missing skill still shows where it unlocks. A skill used inside another one (Temporal Chains in Blasphemy) shows its level too, and waits for it in the list of what to get first.
