@@ -27,10 +27,10 @@ export function judge(s, before, r, T, incomplete) {
   }
   const missing = [...own, ...broken];
   const fx = effects(before, s, T); missing.push(...fx.stops);
-  if (r.requiredLevel > r.level) missing.unshift(T.level(r.requiredLevel));
+  if (r.requiredLevel > r.level) { own.unshift(T.level(r.requiredLevel, r.level)); missing.unshift(own[0]); }
   const drops = ['FireResist', 'ColdResist', 'LightningResist'].filter(k => b[k] < 75 && b[k] < a[k]);
   const risk = drops.filter(k => a[k] - b[k] >= 15 || b[k] < 0);
-  let v;
+  let v, reasons = []; // what the title talks about, shown right under it
   if (Math.abs(d) < 1 && Math.abs(e) < 1) v = [1, 'neutral', T.noDifference];
   else if (d < 1 && e < 1) v = [0, 'bad', T.keepYours(where)];
   else if (d > -1 && e > -1) v = [4, 'good', s.current ? T.swap(where) : T.free];
@@ -39,9 +39,9 @@ export function judge(s, before, r, T, incomplete) {
   else if (Math.min(d, e) <= -2 * Math.max(d, e)) v = [0, 'bad', T.keepYours(where)];
   else v = [2, 'mixed', d > 0 ? T.onlyDamage : T.onlySurvival];
   if (v[0] >= 3 && risk.length) v = [2, 'mixed', T.fixFirst];
-  if (v[0] >= 2 && missing.length) v = [1.5, 'mixed', own.length || r.requiredLevel > r.level ? T.notYet : broken.length ? T.breaksOther : T.losesSkill];
+  if (v[0] >= 2 && missing.length) [v, reasons] = own.length ? [[1.5, 'mixed', T.notYet], own] : broken.length ? [[1.5, 'mixed', T.breaksOther], broken] : [[1.5, 'mixed', T.losesSkill], fx.stops];
   if (incomplete && v[1] === 'good') v[1] = 'mixed';
-  return { stops, short, score: v[0], color: v[1], title: v[2], damage, survival, gains: fx.won, warnings: [...missing, ...fx.lost, ...drops.map(k => T.resDrops(T.res[k], b[k]))],
+  return { stops, short, score: v[0], color: v[1], title: v[2], reasons, damage, survival, gains: fx.won, warnings: [...missing, ...fx.lost, ...drops.map(k => T.resDrops(T.res[k], b[k]))],
     otherSkill: before.skill?.key !== s.skill?.key, amounts: { damage: [before.dps, s.dps], survival: [a.TotalEHP, b.TotalEHP] }, details: buildDetails(before, s, T) };
 }
 

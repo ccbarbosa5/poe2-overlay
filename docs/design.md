@@ -179,3 +179,6 @@ Fixes from a review of the whole code. No new features.
 ## New in 0.25.0
 - The Market list over the game no longer has to be closed to see the price behind it. It can be dragged by any part that isn't a button (only the title strip worked before, and nothing said so), and Minimize leaves just the strip, which can be dragged too. It stays minimized when it comes back after a verdict, and opens in full when shown again from the app.
 - The chat of 0.24.0 was removed: it needed an API key, paid apart from any AI subscription. The app is back to what 0.23.0 did. At the start it deletes the key or sign-in the chat had stored (`chat-key`, `chat-account`).
+
+## New in 0.25.1
+- When the title says an item can't be used yet, or that something else stops working, the reason is right under it (`reasons`), even with the warnings turned off. It used to be one line among the other warnings. The level one now says both levels: what the item needs and what the character in the app has.
