@@ -175,3 +175,11 @@ Fixes from a review of the whole code. No new features.
 
 ## New in 0.23.0
 - Verdicts with the Market open. The game doesn't copy a listed item with Ctrl+C, but the sheet icon with a + beside each result copies it, in the same format plus a line with the price. A click with the game in front now counts as copying by hand when a text arrives within a second and no other program is known to have written it (`CLICK_PATIENCE`, `otherWrote`). It works with a custom shortcut too, since no shortcut reaches a listed item. No click is made or sent.
+
+## New in 0.24.0
+- Chat about the build (Ask tab), with the player's own Anthropic key. `app/core/chat.mjs` holds the conversation, `app/core/chat-tools.mjs` what the AI may read and measure. It can't change the character, the guide or the game.
+- Numbers come from the engine: the AI asks for a measurement (stat lines, a whole item, one more gem) and gets percentages against what is worn today. It also reads the guide, the passive tree, the list of improvements and the last copied items. If the character changes during a measurement, that measurement fails instead of mixing two characters.
+- The conversation only grows, as the API requires: the character goes inside the player's message, again only when it changed. A question that fails or is stopped is taken out from the end and goes back to the field.
+- The key is checked with a free request, kept in its own file encrypted by Windows (`safeStorage`; only in memory if that isn't available), and never reaches the screens, the settings, the diary or the report. The diary doesn't keep questions or answers either.
+- Models and prices are in `MODELS`. The cost shown is an estimate from the usage the API reports. If the AI declines to answer, Opus and Sonnet let the API try its recommended fallback model; the estimate still uses the chosen model's price.
+- Tests use a fake AI (`tests/fake-ai.mjs`): nothing is sent and nothing is spent.

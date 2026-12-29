@@ -58,6 +58,8 @@ Start with the decision alone, or turn on resistances, biggest hit you can take,
 <img src="docs/images/item-info.webp" alt="Item info tab: choose what the verdict shows" width="100%">
 
 ### Know what to improve first
+The **Ask** tab is an optional chat about your build. The AI (Claude) sees your character and has the app measure what you ask about, instead of guessing numbers. It needs your own [Anthropic API key](https://platform.claude.com/keys/api-keys), and you pay Anthropic for what you use: the tab shows an estimate and lets you pick a cheaper model.
+
 The **Compare** tab adds common item stats to your character, one at a time, and ranks what helps your damage and your survival the most. Problems come first (resistances below 75%, missing attributes), and Spirit goals are exact: how much you need for one more minion and what it gives. When an item you copy has something from the list, the verdict says so.
 
 ### Your guide build, always at hand
@@ -125,8 +127,9 @@ Open **Settings**. The app checks itself and shows what is working. Click **Copy
 
 ## Privacy
 
-- **Stays on your computer.** Your character and the items you copy are not sent to anyone.
+- **Stays on your computer.** Your character and the items you copy are not sent to anyone, unless you turn on the chat.
 - **Online only when needed:** to open a build link you paste, to check for new versions, and to download NeverSink's filter when you ask for a loot filter.
+- **The chat is off until you add a key.** Then your questions, the character's items, gems, passives and numbers and, when a question needs them, your guide and the last items you copied go to Anthropic, the company behind the AI. The character's name doesn't. Your key stays on this PC, encrypted by Windows, and is only sent to Anthropic.
 - **Hands off the game.** It doesn't read the game's memory or click anything.
 - **Problem reports are yours to send.** The app keeps a small diary of what it did on your PC. It goes nowhere unless you copy the report and paste it yourself.
 

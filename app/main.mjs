@@ -1,4 +1,4 @@
-import { app, BrowserWindow, globalShortcut, Tray, Menu, ipcMain, clipboard, shell, dialog, screen, nativeImage } from 'electron';
+import { app, BrowserWindow, globalShortcut, Tray, Menu, ipcMain, clipboard, safeStorage, shell, dialog, screen, nativeImage } from 'electron';
 import { createRequire } from 'node:module';
 import fs from 'node:fs'; import os from 'node:os'; import { createHash } from 'node:crypto';
 import path from 'node:path';
@@ -12,6 +12,7 @@ import { compare } from './core/compare.mjs'; import { advise } from './core/adv
 import { validShortcut, createShortcut, createNotifyKey, createCopyWatch, createGameInfo, createGameScreen, CLOSE_KEYS } from './core/shortcut.mjs';
 import { readStats, portugueseStats, portugueseNames, measureLines, searchList } from './core/market.mjs'; import { isPortuguese } from './translation/pt.mjs';
 import { WIDTH, CARD_POS, overlayCorner, positionOf } from './core/position.mjs';
+import { createChat, createKeyStore, connect as connectAI, validKey, errorCode, MODELS, DEFAULT_MODEL } from './core/chat.mjs'; import { chatTools, characterText } from './core/chat-tools.mjs';
 import { createUpdater } from './core/update.mjs';
 import { createLog, buildReport } from './core/log.mjs';
 import { migrate, OLD_HIDDEN } from './core/migrate.mjs';
@@ -26,7 +27,7 @@ for (const k of ['uncaughtException', 'unhandledRejection']) process.on(k, e => 
 
 // ------------------------------------------------------------ settings
 const data = (...p) => path.join(app.getPath('userData'), ...p);
-const DEFAULTS = { language: 'en', shown: LEVELS.simple, setupDone: false, hints: 0, enabled: true, seconds: 10, scenario: 'boss', mainSkill: null, spectres: [], planned: [], source: null, when: null, noticed: false, name: '', nameFrom: null, page: null, lastCode: null, shortcut: null, equipShortcut: 'Alt+E', closeShortcut: null, pos: null, searchPos: null, marketEqual: false, marketLanguage: null, filterLevel: null, filterStyle: 'default', filterUnique: 'Purple', filterBase: 'Purple', filterPicks: {}, filterMade: null };
+const DEFAULTS = { language: 'en', chatModel: DEFAULT_MODEL, shown: LEVELS.simple, setupDone: false, hints: 0, enabled: true, seconds: 10, scenario: 'boss', mainSkill: null, spectres: [], planned: [], source: null, when: null, noticed: false, name: '', nameFrom: null, page: null, lastCode: null, shortcut: null, equipShortcut: 'Alt+E', closeShortcut: null, pos: null, searchPos: null, marketEqual: false, marketLanguage: null, filterLevel: null, filterStyle: 'default', filterUnique: 'Purple', filterBase: 'Purple', filterPicks: {}, filterMade: null };
 let cfg = { ...DEFAULTS }, build = null, guide = null, guides = [], recent = [], sample = null, guideError = null, savedPage = null, moving = false, waiting = false, comp = null, compN = 0, tree = null, advice = null, adviceKey = null, explaining = 0, undo = null, measuring = 0, status = 'empty', error = null, requestId = 0, updater = null, quitting = false, listed = new Set();
 const readCfg = () => { cfg = cleanSettings(readJson('settings.json', {}), DEFAULTS); if (cfg.when == null) try { cfg.when = fs.statSync(data('character.xml')).mtimeMs; } catch {} if (!(cfg.language in TEXTS)) cfg.language = 'en'; cfg.shown = Array.isArray(cfg.shown) ? OPTIONS.filter(o => cfg.shown.includes(o)) : LEVELS.simple; cfg.closeShortcut ??= CLOSE_KEYS.find(k => k !== cfg.shortcut && k !== cfg.equipShortcut); ({ guides, guide } = stored(readJson('guides.json', []), readJson('guide.json', null))); recent = cleanRecent(readJson('recent.json', [])); };
 const readJson = (n, d) => { try { return JSON.parse(fs.readFileSync(data(n), 'utf8')) ?? d; } catch { return d; } };
@@ -190,9 +191,30 @@ async function runes() {
   const { items } = await enqueue(() => engine.request('runes', { items: g.items.map((i, n) => ({ slot: i.place ?? i.slot, name: String(i.name).split(',')[0].trim(), base: i.base ?? undefined, unique: !!i.unique, texts: [...texts[n].said, ...texts[n].maybe] })) }));
   return { items: g.items.map((i, n) => { const { known, worn } = items[n], mine = worn && { ...worn, runes: list(worn.runes) }; return { place: i.place ?? i.slot, name: i.name, unique: !!i.unique, mine: mine ? { name: mine.name, sockets: mine.sockets } : null, runes: planRunes(texts[n], Object.fromEntries(list(known).map(k => [k.text, k])), mine) }; }) };
 }
+// Chat: the player's own key, only used from here. The screens never receive it, and neither do the settings, the diary or the report
+const keys = createKeyStore({ safe: safeStorage, read: () => fs.readFileSync(data('chat-key'), 'utf8'), write: t => write('chat-key', t), remove: () => fs.rmSync(data('chat-key'), { force: true }) });
+let ai = null, keyState = null, chatTimer = null; const aiClient = () => ai ??= keys.get() ? connectAI(keys.get()) : null;
+// What the chat measures waits for the copied items, and stops if the character changes
+async function chatRequest(op, d) {
+  if (op === 'tree') return tree ??= enqueue(() => engine.request('tree')).catch(e => { tree = null; throw e; });
+  const n = loadN, b = build; while (measuring || explaining || seeking) await new Promise(r => setTimeout(r, 100));
+  return enqueue(() => { if (n !== loadN || b !== build || status !== 'ready') throw new Error('STOPPED'); return engine.request(op, d); }).catch(async e => { if (/^ENGINE/.test(e.message)) await reload(); throw e; });
+}
+const chat = createChat({ client: aiClient, model: () => cfg.chatModel, onChange: () => { chatTimer ??= setTimeout(sendChat, 60); }, onError: e => log.add('ERROR chat', e.status ? `${e.status} ${e.type ?? ''} ${e.requestID ?? ''}` : e.forModel ?? e.code ?? e), // never what was asked or answered
+  snapshot: () => characterText({ request: chatRequest, build, scenario: cfg.scenario }),
+  tools: chatTools({ request: chatRequest, build: () => build, guide: () => guide, recent: () => recent, advice: () => advice, follow, runes }) });
+const chatState = () => { const c = chat.state(); return { ...c, error: c.error && T().errors[c.error], on: !!keys.get(), key: keyState && (T().errors[keyState] ? { error: T().errors[keyState] } : { checking: true }), models: Object.entries(MODELS).map(([id, m]) => [id, `${m.name}: ${T().ui.askTier[id]}`]) }; };
+const sendChat = () => { clearTimeout(chatTimer); chatTimer = null; mainWindow?.webContents.send('chat', chatState()); };
+async function setKey(k) {
+  if (keyState === 'checking') return false; if (!validKey(k)) { keyState = 'AI_KEY_FORMAT'; sendChat(); return false; }
+  keyState = 'checking'; sendChat();
+  try { const c = connectAI(k.trim()); await c.models.list({ limit: 1 }); keys.set(k); ai = c; keyState = null; log.add('chat on'); return true; } // asking for the list of models is free
+  catch (e) { keyState = errorCode(e); log.add('ERROR chat key', e.status ?? e.code ?? 'failed'); return false; } finally { sendChat(); }
+}
+const askChat = async t => { if (status !== 'ready') return false; asked++; try { return await chat.ask(t); } finally { asked--; } }; // the background list of improvements waits
 async function forget() { // "Change character": deletes only what the app stored about it
   cfg = { ...cfg, lastCode: null, mainSkill: null, spectres: [], planned: [], source: null, when: null, setupDone: false, name: '', nameFrom: null, page: null }; watchBuild(); saveCfg(); saveRecent([]);
-  loadN++; adviceN++; engine.forget(); adviceKey = advice = null; clearTimeout(adviceTimer); fs.rmSync(data('character.xml'), { force: true }); log.clear(); if (pinned) pin(false); cards.clear(); build = error = undo = null; invalidate(); status = 'empty'; requestId++; notify();
+  loadN++; adviceN++; engine.forget(); adviceKey = advice = null; clearTimeout(adviceTimer); fs.rmSync(data('character.xml'), { force: true }); log.clear(); chat.clear(); if (pinned) pin(false); cards.clear(); build = error = undo = null; invalidate(); status = 'empty'; requestId++; notify();
 }
 const saveGuides = () => { write('guides.json', JSON.stringify(guides)); if (guide) write('guide.json', JSON.stringify(guide)); else fs.rmSync(data('guide.json'), { force: true }); };
 // A build saved by PoB2 has no name of its own: the file's name tells the variations apart
@@ -402,7 +424,7 @@ async function report() {
   const text = buildReport({ version: app.getVersion(), system: `Windows ${process.getSystemVersion()}, ${app.getLocale()}, screens ${screens}, up ${Math.round(process.uptime() / 60)} min, update ${updater?.state.phase ?? 'off'}`, checks: health, cfg, build, worn, recent, guide, events: log.tail(60) }, secrets());
   clipboard.writeText(text); copies.skip(); return true;
 }
-const RULES = { name: v => typeof v === 'string' && v.length <= 40, setupDone: v => v === true, shown: v => Array.isArray(v) && v.every(x => OPTIONS.includes(x)), language: v => v in TEXTS, enabled: v => typeof v === 'boolean', seconds: v => [5, 10, 15, 20, 30, 60, 0].includes(v), scenario: v => ['boss', 'maps'].includes(v), mainSkill: v => build?.skills.some(h => h.key === v), spectre: v => !!build?.spectre && (v?.add !== undefined ? typeof v.add === 'string' && v.add.length > 0 && v.add.length < 200 && cfg.planned.length < 5 : !!build.spectre.gems[v?.at]) && (v.id === undefined || typeof v.id === 'string' && v.id.length < 200) && (v.count === undefined || v.count === null || Number.isInteger(v.count) && v.count >= 1 && v.count <= 20), filterLevel: v => Number.isInteger(v) && v >= 0 && v <= 6, filterStyle: v => Object.hasOwn(STYLES, v), filterUnique: v => Object.hasOwn(COLORS, v), filterBase: v => Object.hasOwn(COLORS, v), marketEqual: v => typeof v === 'boolean', marketLanguage: v => ['en', 'pt'].includes(v) };
+const RULES = { chatModel: v => Object.hasOwn(MODELS, v), name: v => typeof v === 'string' && v.length <= 40, setupDone: v => v === true, shown: v => Array.isArray(v) && v.every(x => OPTIONS.includes(x)), language: v => v in TEXTS, enabled: v => typeof v === 'boolean', seconds: v => [5, 10, 15, 20, 30, 60, 0].includes(v), scenario: v => ['boss', 'maps'].includes(v), mainSkill: v => build?.skills.some(h => h.key === v), spectre: v => !!build?.spectre && (v?.add !== undefined ? typeof v.add === 'string' && v.add.length > 0 && v.add.length < 200 && cfg.planned.length < 5 : !!build.spectre.gems[v?.at]) && (v.id === undefined || typeof v.id === 'string' && v.id.length < 200) && (v.count === undefined || v.count === null || Number.isInteger(v.count) && v.count >= 1 && v.count <= 20), filterLevel: v => Number.isInteger(v) && v >= 0 && v <= 6, filterStyle: v => Object.hasOwn(STYLES, v), filterUnique: v => Object.hasOwn(COLORS, v), filterBase: v => Object.hasOwn(COLORS, v), marketEqual: v => typeof v === 'boolean', marketLanguage: v => ['en', 'pt'].includes(v) };
 async function setOption(k, v) {
   if (k === 'startup') { if (app.isPackaged) app.setLoginItemSettings({ openAtLogin: !!v, ...LOGIN }); return notify(); }
   if (k === 'equipShortcut') {
@@ -435,6 +457,9 @@ async function setOption(k, v) {
 const EXAMPLE = 'Item Class: Rings\nRarity: Rare\nExample Ring\nRuby Ring\n--------\nItem Level: 60\n--------\n+25% to Fire Resistance (implicit)\n--------\n+80 to maximum Life\n+30% to Cold Resistance\n+30% to Lightning Resistance';
 const REQUESTS = {
   state, setOption, connect: t => typeof t === 'string' && t.length < 2e6 ? connect(t) : null,
+  chat: chatState, chatKey: setKey, chatAsk: t => typeof t === 'string' && t.trim() && t.length <= 20000 ? askChat(t.trim()) : false, chatStop: () => chat.stop(), chatNew: () => chat.clear(),
+  chatOff: () => { chat.clear(); keys.forget(); ai = keyState = null; log.add('chat off'); sendChat(); }, chatClear: () => { if (keyState !== 'checking') keyState = null; chat.clearError(); sendChat(); },
+  chatPage: () => shell.openExternal('https://platform.claude.com/keys/api-keys'), chatBilling: () => shell.openExternal('https://platform.claude.com/spending/billing'),
   check: () => updater?.check(), updateNow: () => updater?.install(),
   wait: v => { waiting = v === true; }, report, issue: () => shell.openExternal('https://github.com/ccbarbosa5/poe2-overlay/issues/new?template=problem.yml'),
   search: at => Number.isInteger(at) ? search(at) : null, copySearch: (k, n) => copyFrom(cards.get(k), n), pinSearch: (v, k) => pin(v === true, k), // k: the list on screen

@@ -670,6 +670,13 @@ function OPS.gems(p)
 	end
 	return { names = names, unlocks = unlocks, mine = mine }
 end
+-- Gems by the name the player knows
+function OPS.findGems(p)
+	local by, r = {}, {}
+	for key, d in pairs(byKeys()) do local n = gemName(d):lower(); if gemKey(d.gameId) == key and not by[n] then by[n] = d end end
+	for i, n in ipairs(p.names) do local d = by[n:lower()]; r[i] = d and { id = gemKey(d.gameId), name = gemName(d), support = d.grantedEffect.support and true or false } or false end
+	return { gems = r }
+end
 -- One more gem on the character, measured and taken out: a support on a skill (in place of 'out'), or a whole skill with its supports. only: the skill with exactly these supports
 function OPS.tryGem(p)
 	local tab, byKey = build.skillsTab, byKeys()

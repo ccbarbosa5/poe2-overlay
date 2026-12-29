@@ -1,6 +1,6 @@
 {
   "name": "poe2-overlay",
-  "version": "0.23.0",
+  "version": "0.24.0",
   "private": true,
   "author": "ccbarbosa5",
   "type": "module",
@@ -15,6 +15,7 @@
     "dist": "npm run engine && electron-builder --win --publish never"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.25.0",
     "electron-updater": "^6.8.11",
     "koffi": "^3.5.1"
   },

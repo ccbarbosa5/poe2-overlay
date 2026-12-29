@@ -3,7 +3,7 @@ const tenth = v => Math.round(v * 10) / 10, FULL = 5; // a skill takes five supp
 export const gemSteps = skills => skills.flatMap((k, i) => k.state === 'missing' ? [{ key: `${i}`, skill: k.id, unlocks: k.unlocks, supports: k.supports.slice(0, FULL).map(x => x.id) }]
   : k.supports.flatMap((x, n) => x.state === 'have' ? [] : [{ key: `${i}.${n}`, group: k.group, add: x.id, unlocks: x.unlocks, out: x.state === 'lower' ? [x.has] : k.worn >= FULL ? k.extra.map(y => y.id) : [null] }]));
 // What the character would still lack to use it
-const missing = (build, x) => {
+export const missing = (build, x) => {
   const before = attrs(build.lacking), spirit = Math.ceil(Math.min(0, build.stats.SpiritUnreserved) - x.stats.SpiritUnreserved), needs = [...attrs(x.lacking).values()].filter(e => e.n > (before.get(e.id)?.n ?? 0)).map(e => ({ n: e.n, attr: e.attr }));
   const worst = Object.values(Object.groupBy(needs, e => e.attr)).map(l => l.reduce((a, b) => b.n > a.n ? b : a)); if (spirit > 0) worst.push({ n: spirit, attr: 'Spirit' }); return worst;
 };

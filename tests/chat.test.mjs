@@ -1,0 +1,40 @@
+import test, { after } from 'node:test'; import assert from 'node:assert/strict'; import path from 'node:path';
+import { createChat, createKeyStore, connect, costOf, validKey, toSendBack, errorCode, SYSTEM } from '../app/core/chat.mjs'; import { chatTools, characterText } from '../app/core/chat-tools.mjs';
+import { Engine } from '../app/core/engine.mjs'; import { BUILDS, RING } from './builds.mjs'; import { answers, reply } from './fake-ai.mjs';
+const R = path.resolve(import.meta.dirname, '..'), KEY = 'sk-ant-' + 'test'.repeat(10), real = globalThis.fetch, m = new Engine({ pob: path.join(R, 'resources/pob'), folder: path.join(R, 'app/engine') }); after(() => { globalThis.fetch = real; m.close(); });
+const make = (list, o = {}) => { const calls = []; globalThis.fetch = answers(list, calls); const c = connect(KEY); /* the connection keeps the fetch it finds when it is made */ const states = [], chat = createChat({ client: () => c, model: () => 'claude-opus-5-6', snapshot: async () => 'A', tools: [{ name: 'double', description: 'd', input_schema: { type: 'object' }, run: async ({ n }) => { if (n < 0) throw new Error('secret'); return n * 2; } }], onChange: () => states.push(chat.state()), ...o }); return { chat, calls, states }; };
+
+test('a question, a measurement and the answer', async () => {
+  const { chat, calls, states } = make([reply([{ type: 'thinking', thinking: '', signature: 's' }, { type: 'tool_use', id: 't1', name: 'double', input: { n: 21 } }, { type: 'tool_use', id: 't2', name: 'double', input: { n: -1 } }], 'tool_use'), reply([{ type: 'text', text: 'It is **42**.' }]), reply([{ type: 'text', text: 'Yes.' }])]);
+  assert.equal(await chat.ask('How much?'), true); assert.deepEqual(chat.state().shown.map(x => x.text), ['How much?', 'It is **42**.']); assert.ok(states.some(s => s.doing === 'double') && !chat.state().busy);
+  const [a, b] = calls; assert.match(a.url, /^https:\/\/api\.anthropic\.com\/v1\/messages(\?|$)/); assert.match(a.beta, /server-side-fallback-2026-07-01/); assert.equal(a.body.fallbacks, 'default'); assert.equal(a.body.system, SYSTEM); assert.ok(a.key.includes(KEY)); assert.ok(!('run' in a.body.tools[0]));
+  assert.match(a.body.messages[0].content[0].text, /<character_data>\nA/); assert.deepEqual(b.body.messages.slice(0, 1), a.body.messages); assert.equal(b.body.messages[1].content[0].signature, 's'); // what was sent never changes, only grows
+  assert.deepEqual(b.body.messages[2].content.map(x => [x.tool_use_id, x.content, !!x.is_error]), [['t1', '42', false], ['t2', 'The app could not measure this.', true]]);
+  assert.equal(await chat.ask('Sure?'), true); assert.equal(calls[2].body.messages.at(-1).content.length, 1); assert.deepEqual(calls[2].body.messages.slice(0, 3), b.body.messages); assert.ok(chat.state().cost > 0); // the character didn't change: not sent again
+  chat.clear(); assert.deepEqual(chat.state().shown, []); assert.equal(chat.state().cost, 0);
+});
+test('a failure takes only that question out, and the next one still works', async () => {
+  const { chat, calls } = make([{ status: 401, type: 'authentication_error' }, { status: 402, type: 'billing_error' }, { status: 400, type: 'invalid_request_error' }, reply([], 'refusal'), reply([{ type: 'text', text: 'ok' }])]);
+  for (const code of ['AI_KEY', 'AI_CREDIT', 'AI_REFUSED', 'AI_DECLINED']) { assert.equal(await chat.ask('x'), false); assert.equal(chat.state().error, code); assert.deepEqual(chat.state().shown, []); }
+  assert.equal(await chat.ask('again'), true); assert.equal(calls.at(-1).body.messages.length, 1); assert.equal(calls.at(-1).body.messages[0].content.length, 2); assert.equal(chat.state().error, null);
+});
+test('stopping, starting over in the middle and too many measurements', async () => {
+  let { chat } = make(['never']); let p = chat.ask('x'); await new Promise(r => setTimeout(r, 30)); assert.equal(await chat.ask('y'), false); chat.stop(); assert.equal(await p, false); assert.equal(chat.state().error, null); assert.equal(chat.state().busy, false);
+  ({ chat } = make(['never', reply([{ type: 'text', text: 'new' }])])); p = chat.ask('x'); await new Promise(r => setTimeout(r, 30)); chat.clear(); await p; assert.deepEqual(chat.state().shown, []); assert.equal(await chat.ask('y'), true); assert.equal(chat.state().shown[1].text, 'new');
+  const loop = make(Array.from({ length: 20 }, (_, i) => reply([{ type: 'tool_use', id: 'i' + i, name: 'double', input: { n: 1 } }], 'tool_use'))); assert.equal(await loop.chat.ask('x'), false); assert.equal(loop.chat.state().error, 'AI_LONG'); assert.equal(loop.calls.length, 12); assert.match(loop.calls[11].body.messages.at(-1).content[0].content, /Answer now/);
+});
+test('cost, key and what goes back after another model takes over', () => {
+  assert.equal(costOf('claude-opus-5-6', { input_tokens: 1e6, output_tokens: 1e6 }), 24); assert.equal(costOf('claude-haiku-5-5', { input_tokens: 5e4, cache_read_input_tokens: 1e5 }), .03); assert.ok(validKey(` ${KEY}\n`)); for (const k of ['', 'banana', 'sk-ant-1', null]) assert.ok(!validKey(k));
+  assert.deepEqual(toSendBack(['thinking', 'text', 'tool_use', 'fallback', 'thinking', 'text'].map(type => ({ type }))).map(b => b.type), ['text', 'fallback', 'thinking', 'text']); assert.equal(errorCode(new Error('x')), 'AI_BUSY');
+  let file = null; const safe = { isEncryptionAvailable: () => true, encryptString: s => Buffer.from([...s].reverse().join('')), decryptString: b => [...b.toString()].reverse().join('') }, store = () => createKeyStore({ safe, read: () => file, write: t => { file = t; }, remove: () => { file = null; } }), a = store();
+  assert.equal(a.get(), null); a.set(KEY + '\n'); assert.ok(!file.includes('sk-ant') && !Buffer.from(file, 'base64').toString().includes('sk-ant')); assert.equal(store().get(), KEY); a.forget(); assert.equal(file, null); assert.equal(a.get(), null);
+  file = 'broken'; assert.equal(store().get(), null); safe.isEncryptionAvailable = () => false; file = null; const b = store(); b.set(KEY); assert.equal(file, null); assert.equal(b.get(), KEY); // without Windows' protection it is never written
+});
+test('the measurements run on the real engine and leave the character as it was', async () => {
+  const b = await m.request('load', { xml: BUILDS[1].xml }), request = (o, d) => m.request(o, d), t = Object.fromEntries(chatTools({ request, build: () => b, guide: () => null, recent: () => [{ name: 'R', text: RING }], advice: () => null, follow: async () => null, runes: async () => null }).map(x => [x.name, x.run])), no = (p, re) => assert.rejects(p, e => re.test(e.forModel));
+  const c = JSON.parse(await characterText({ request, build: b, scenario: 'boss' })); assert.equal(c.level, b.level); assert.ok(c.equipped.length && c.survival_effective_hit_pool > 0);
+  const [up, less] = await t.measure_stats({ lines: ['+100 to maximum Life', '-20 to maximum Life'], together: false }); assert.ok(up.survival_change_percent > 0 && less.survival_change_percent < 0); assert.equal((await t.measure_stats({ lines: ['+1 to maximum Life', '+99 to maximum Life'], together: true })).length, 1);
+  const i = await t.measure_item({ item_text: (await t.get_recent_items())[0].item_text }); assert.ok(i.verdict && i.slot); await no(t.measure_item({ item_text: 'hi' }), /not the text of an item/); await no(t.measure_stats({ lines: [] }), /at least one/); await no(t.measure_stats({ lines: [5] }), /missing/);
+  const p = await t.search_passives({ query: 'maximum life' }); assert.ok(p.found > 5 && p.passives.length <= 20); assert.equal(typeof (await t.measure_gem({ skill: 'fireball', support: '' })).survival_change_percent, 'number'); await no(t.measure_gem({ skill: 'Banana' }), /no gem called/); await no(t.measure_gem({ skill: 'Fireball', support: 'Spark' }), /not a support/); await no(t.get_guide({ part: 'items' }), /not added/); await no(t.get_improvements({}), /still measuring/);
+  const v = await m.request('verify'); assert.equal(v.now.dps, b.dps); assert.equal(v.now.stats.TotalEHP, b.stats.TotalEHP);
+});
