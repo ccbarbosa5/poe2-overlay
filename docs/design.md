@@ -185,3 +185,4 @@ Fixes from a review of the whole code. No new features.
 
 ## New in 0.26.0
 - Each skill of the guide says which uncut gem makes it (Uncut Skill Gem or Uncut Spirit Gem) and the lowest level that works; for a skill the character has, the one that takes its gem to the next level (`uncutOf` in the engine, `uncut` in `core/plan.mjs`). PoB2's data doesn't name the uncut gem: Spirit Gems are the persistent skills of tiers 4, 8 and 14, which are exactly the 60 on the game's published list, while persistent minions (skeletons, Tame Beast) come from Uncut Skill Gems. Spectre comes from Bind Spectre. Nothing is shown for a skill an item gives, or for supports.
+- Fixed: a skill inside another one (Temporal Chains in Blasphemy) was always shown as missing, because only support gems were read there. It now counts, with its own gem level, whether the guide lists it as a slot (`.build`) or as a skill (code).

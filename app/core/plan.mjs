@@ -17,18 +17,19 @@ export function slotsOf(supports, extra) {
 }
 export function planSkills(skills, mine, nameOf, unlockOf = () => null, uncutOf = () => null) { // unlocks: the character level the skill asks for
   const cut = (id, own) => { const x = uncutOf(id); return !x || own?.granted ? null : !own ? x : own.level < 20 ? { kind: x.kind, level: own.level + 1, up: true } : null; }; // the uncut gem that makes the skill, or raises the one the character has; a skill an item gives has none
-  const free = [...mine], owns = new Map(), low = x => x?.trim().toLowerCase();
+  const asked = new Set(skills.flatMap(s => s.supports.map(x => x.id))), whole = new Set(skills.map(s => s.id)); // a skill inside another one (a curse in Blasphemy) is a slot of it in a .build file, and a skill of its own in a code
+  const free = [...mine, ...mine.flatMap(m => (m.within ?? []).filter(x => !asked.has(x.id)))], owns = new Map(), low = x => x?.trim().toLowerCase();
   for (const exact of [true, false]) for (const s of skills) { // a Spectre of the same monster first, whatever its supports are
     if (owns.has(s) || (exact && !s.monster)) continue;
     const score = m => s.supports.filter(x => m.supports.some(y => tierOf(y.id)[0] === tierOf(x.id)[0])).length;
     const own = free.filter(m => m.id === s.id && (!exact || low(m.monster) === low(s.monster))).sort((a, b) => score(b) - score(a))[0]; if (own) { free.splice(free.indexOf(own), 1); owns.set(s, own); }
   }
   return skills.map(s => {
-    const wants = s.supports, own = owns.get(s), other = own?.monster && s.monster && low(own.monster) !== low(s.monster) ? own.monster : null;
-    const supports = wants.map(x => { const [base, tier] = tierOf(x.id), y = own?.supports.find(z => tierOf(z.id)[0] === base); return { id: x.id, has: y?.id, name: nameOf(x.id), unlocks: unlockOf(x.id) || null, uncut: y ? null : cut(x.id), state: !y ? 'missing' : tierOf(y.id)[1] < tier ? 'lower' : 'have' }; });
-    const extra = own ? own.supports.filter(y => !wants.some(x => tierOf(x.id)[0] === tierOf(y.id)[0])).map(y => ({ id: y.id, name: y.name })) : [];
+    const wants = s.supports, own = owns.get(s), worn = [...own?.supports ?? [], ...own?.within ?? []], other = own?.monster && s.monster && low(own.monster) !== low(s.monster) ? own.monster : null;
+    const supports = wants.map(x => { const [base, tier] = tierOf(x.id), y = worn.find(z => tierOf(z.id)[0] === base); return { id: x.id, has: y?.id, name: nameOf(x.id), unlocks: unlockOf(x.id) || null, uncut: cut(x.id, y), gem: y?.asks ? { level: y.level, asks: y.asks } : null, state: !y ? 'missing' : tierOf(y.id)[1] < tier ? 'lower' : 'have' }; });
+    const extra = own ? worn.filter(y => !whole.has(y.id) && !wants.some(x => tierOf(x.id)[0] === tierOf(y.id)[0])).map(y => ({ id: y.id, name: y.name })) : [];
     return { id: s.id, unlocks: unlockOf(s.id) || null, uncut: cut(s.id, own), gem: own?.asks ? { level: own.level, asks: own.asks } : null, // the gem the character has: a higher gem level asks for more
-       group: own?.group, worn: own?.supports.length ?? 0, name: s.monster ? `${nameOf(s.id)}: ${s.monster}` : nameOf(s.id), unnamed: !s.monster && /Spectre/.test(s.id), other, from: s.from, to: s.to, state: !own ? 'missing' : !other && supports.every(x => x.state === 'have') ? 'have' : 'partial', supports, extra, slots: slotsOf(supports, extra) };
+       group: own?.group, worn: worn.length, name: s.monster ? `${nameOf(s.id)}: ${s.monster}` : nameOf(s.id), unnamed: !s.monster && /Spectre/.test(s.id), other, from: s.from, to: s.to, state: !own ? 'missing' : !other && supports.every(x => x.state === 'have') ? 'have' : 'partial', supports, extra, slots: slotsOf(supports, extra) };
   });
 }
 

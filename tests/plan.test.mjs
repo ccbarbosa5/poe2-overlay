@@ -57,6 +57,15 @@ test('each skill has the uncut gem that makes it, or raises the one you have', a
   const one = mine => planSkills([{ id: 'A', from: 1, to: 100, supports: [] }], mine, k => k, () => 10, () => ({ kind: 'spirit', level: 4 }))[0].uncut, own = { id: 'A', level: 5, supports: [] };
   assert.deepEqual([one([]), one([own]), one([{ ...own, level: 20 }]), one([{ ...own, granted: true }])], [{ kind: 'spirit', level: 4 }, { kind: 'spirit', level: 6, up: true }, null, null]);
 });
+test('a skill inside another one counts as there', async () => {
+  const xml = BUILDS[0].xml.replace(/<\/SkillSet>/, '<Skill enabled="true" mainActiveSkill="1"><Gem enabled="true" level="12" quality="0" gemId="Metadata/Items/Gems/SkillGemBlasphemy" skillId="BlasphemyPlayer" nameSpec="Blasphemy"/><Gem enabled="true" level="11" quality="0" gemId="Metadata/Items/Gems/SkillGemTemporalChains" skillId="TemporalChainsPlayer" nameSpec="Temporal Chains"/><Gem enabled="true" level="1" quality="0" gemId="Metadata/Items/Gem/SupportGemRitualisticCurse" skillId="SupportRitualisticCursePlayer" nameSpec="Ritualistic Curse"/></Skill></SkillSet>');
+  assert.notEqual(xml, BUILDS[0].xml); await m.request('load', { xml }); const { mine } = await m.request('gems', { ids: [] }), b = mine.find(x => x.id === 'SkillGemBlasphemy'); assert.deepEqual([b.level, b.within.map(x => [x.id, x.level]), b.supports.map(x => x.id)], [12, [['SkillGemTemporalChains', 11]], ['SupportGemRitualisticCurse']]);
+  const all = { from: 1, to: 100 }, plan = l => planSkills(l.map(([id, ...s]) => ({ id, ...all, supports: s.map(x => ({ id: x, ...all })) })), mine, k => k, () => 22, k => /^Skill/.test(k) && { kind: 'skill', level: 7 }), T = 'SkillGemTemporalChains', R = 'SupportGemRitualisticCurse';
+  const [slot] = plan([[b.id, R, T]]); assert.deepEqual([slot.state, slot.worn, slot.extra, slot.supports[1].state, slot.supports[1].gem.level, slot.supports[1].uncut], ['have', 2, [], 'have', 11, { kind: 'skill', level: 12, up: true }]); // a .build file
+  assert.deepEqual(plan([[b.id, R], [T, R]]).map(s => [s.state, s.extra.length]), [['have', 0], ['have', 0]]); // a code
+  assert.deepEqual(plan([[b.id, R, T], [T]]).map(s => s.state), ['have', 'missing']); // the same gem doesn't count twice
+  assert.deepEqual(plan([[b.id, R]])[0].extra.map(x => x.id), [T]);
+});
 test('each skill has the level it unlocks at, and a locked one is not the first to get', async () => {
   await m.request('load', { xml: BUILDS[0].xml }); const ids = ['SkillGemEmberFusillade', 'SkillGemOrbOfStorms', 'SkillGemManaRemnants', 'SkillGemContagion', 'SkillGemBlasphemy', 'SupportGemRageTwo', 'nothing'], { unlocks } = await m.request('gems', { ids });
   assert.deepEqual(unlocks.slice(0, 4), [14, 14, 10, 1]); assert.ok(unlocks[4] > 1); assert.deepEqual(unlocks.slice(5), [false, false]);

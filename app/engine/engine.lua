@@ -672,9 +672,14 @@ function OPS.gems(p)
 	for i, g in ipairs(build.skillsTab.socketGroupList) do
 		local gem = mainGem(g)
 		if gem and g.enabled and not PLANNED[g] and gem.gemData.gameId then
-			local s = {}
-			for _, x in ipairs(g.gemList) do if x.gemData and x.gemData.grantedEffect.support then s[#s + 1] = { id = gemKey(x.gemData.gameId), name = gemName(x.gemData) } end end
-			mine[#mine + 1] = { id = gemKey(gem.gemData.gameId), name = gemName(gem.gemData), level = gem.level, asks = not g.source and unlockLevel(gem.gemData, gem.level) or nil, monster = isSpectre(gem) and not untyped(gem) and clean(data.minions[gem.skillMinion].name) or nil, group = i, supports = s, granted = g.source and true or nil }
+			local s, within = {}, {}
+			local function skill(x) return { id = gemKey(x.gemData.gameId), name = gemName(x.gemData), level = x.level, asks = not g.source and unlockLevel(x.gemData, x.level) or nil, monster = isSpectre(x) and not untyped(x) and clean(data.minions[x.skillMinion].name) or nil, group = i, supports = s, granted = g.source and true or nil } end
+			for _, x in ipairs(g.gemList) do if x.gemData and x.gemData.gameId and x.enabled then
+				if x.gemData.grantedEffect.support then s[#s + 1] = { id = gemKey(x.gemData.gameId), name = gemName(x.gemData) } elseif x ~= gem then within[#within + 1] = skill(x) end
+			end end
+			local own = skill(gem)
+			own.within = within -- skills inside this one, such as a curse in Blasphemy
+			mine[#mine + 1] = own
 		end
 	end
 	return { names = names, unlocks = unlocks, uncuts = uncuts, mine = mine }
