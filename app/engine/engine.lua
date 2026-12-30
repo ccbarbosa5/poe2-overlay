@@ -657,9 +657,18 @@ local function unlockLevel(d, level)
 	local l = d and not d.grantedEffect.support and (d.Tier or 0) > 0 and d.grantedEffect.levels[level or d.Tier]
 	return l and l.levelRequirement and math.max(1, l.levelRequirement) or false
 end
+-- The uncut gem that makes a skill, and its lowest level. Persistent buffs come from Uncut Spirit Gems, and they are exactly the persistent skills of tiers 4, 8 and 14; persistent minions have other tiers and come from Uncut Skill Gems.
+-- Spectre and Companion have no tier: they are what Bind Spectre and Tame Beast (both tier 7) turn into
+local SPIRIT, BECOMES = { [4] = true, [8] = true, [14] = true }, { SkillGemSummonSpectre = "Bind Spectre", SkillGemSummonBeast = "Tame Beast" }
+local function uncutOf(d)
+	if not d or d.grantedEffect.support then return false end
+	local from = BECOMES[gemKey(d.gameId)]; if from then return { kind = "skill", level = 7, from = from } end
+	local tier = d.Tier or 0
+	return tier > 0 and { kind = SPIRIT[tier] and d.tags.persistent and "spirit" or "skill", level = tier } or false
+end
 function OPS.gems(p)
-	local byKey, names, unlocks, mine = byKeys(), {}, {}, {}
-	for i, id in ipairs(p.ids) do names[i] = byKey[id] and gemName(byKey[id]) or false; unlocks[i] = unlockLevel(byKey[id]) end
+	local byKey, names, unlocks, uncuts, mine = byKeys(), {}, {}, {}, {}
+	for i, id in ipairs(p.ids) do names[i] = byKey[id] and gemName(byKey[id]) or false; unlocks[i] = unlockLevel(byKey[id]); uncuts[i] = uncutOf(byKey[id]) end
 	for i, g in ipairs(build.skillsTab.socketGroupList) do
 		local gem = mainGem(g)
 		if gem and g.enabled and not PLANNED[g] and gem.gemData.gameId then
@@ -668,7 +677,7 @@ function OPS.gems(p)
 			mine[#mine + 1] = { id = gemKey(gem.gemData.gameId), name = gemName(gem.gemData), level = gem.level, asks = not g.source and unlockLevel(gem.gemData, gem.level) or nil, monster = isSpectre(gem) and not untyped(gem) and clean(data.minions[gem.skillMinion].name) or nil, group = i, supports = s, granted = g.source and true or nil }
 		end
 	end
-	return { names = names, unlocks = unlocks, mine = mine }
+	return { names = names, unlocks = unlocks, uncuts = uncuts, mine = mine }
 end
 -- One more gem on the character, measured and taken out: a support on a skill (in place of 'out'), or a whole skill with its supports. only: the skill with exactly these supports
 function OPS.tryGem(p)

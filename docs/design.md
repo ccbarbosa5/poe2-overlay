@@ -182,3 +182,6 @@ Fixes from a review of the whole code. No new features.
 
 ## New in 0.25.1
 - When the title says an item can't be used yet, or that something else stops working, the reason is right under it (`reasons`), even with the warnings turned off. It used to be one line among the other warnings. The level one now says both levels: what the item needs and what the character in the app has.
+
+## New in 0.26.0
+- Each skill of the guide says which uncut gem makes it (Uncut Skill Gem or Uncut Spirit Gem) and the lowest level that works; for a skill the character has, the one that takes its gem to the next level (`uncutOf` in the engine, `uncut` in `core/plan.mjs`). PoB2's data doesn't name the uncut gem: Spirit Gems are the persistent skills of tiers 4, 8 and 14, which are exactly the 60 on the game's published list, while persistent minions (skeletons, Tame Beast) come from Uncut Skill Gems. Spectre comes from Bind Spectre. Nothing is shown for a skill an item gives, or for supports.

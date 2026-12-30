@@ -1,4 +1,4 @@
-import test, { after } from 'node:test'; import assert from 'node:assert/strict'; import path from 'node:path'; import zlib from 'node:zlib';
+import test, { after } from 'node:test'; import assert from 'node:assert/strict'; import fs from 'node:fs'; import path from 'node:path'; import zlib from 'node:zlib';
 import { Engine } from '../app/core/engine.mjs'; import { TEXTS } from '../app/core/texts.mjs'; import { effects } from '../app/core/effects.mjs'; import { advise, wanted } from '../app/core/advice.mjs'; import { evaluate } from '../app/core/evaluate.mjs';
 import { stagesOf, planSkills, planTree, slotsOf } from '../app/core/plan.mjs'; import { readGuide } from '../app/core/guide.mjs'; import { gemOrder, gemSteps } from '../app/core/gems.mjs'; import { cleanSettings, cleanRecent } from '../app/core/settings.mjs'; import { sameness } from '../app/core/import.mjs'; import { BUILDS, RING } from './builds.mjs';
 const R = path.resolve(import.meta.dirname, '..'), m = new Engine({ pob: path.join(R, 'resources/pob'), folder: path.join(R, 'app/engine') }), T = TEXTS.en; after(() => m.close());
@@ -47,6 +47,15 @@ test('guide stages: overlapping levels become stages in a row, each with everyth
   assert.deepEqual(brief([s('A', 1, 15), s('B', 15, 30), s('C', 30, 100)]), [0, '1-14 A', '15-29 B', '30-100 C'], 'a level shared by two ranges is not a stage of its own');
   assert.deepEqual(brief([s('A', 1, 10), s('B', 20, 100)], 15), [0, '1-10 A', '20-100 B'], 'levels the guide says nothing about');
   assert.deepEqual(brief([s('A', 1, 100), s('B', 100, 100)], 100), [1, '1-99 A', '100-100 A B']); assert.deepEqual(brief([s('A', 1, 100, ['x', 1, 100])]), [0, '1-100 A+x']);
+});
+test('each skill has the uncut gem that makes it, or raises the one you have', async () => {
+  await m.request('load', { xml: BUILDS[0].xml }); const { uncuts } = await m.request('gems', { ids: ['SkillGemManaRemnants', 'SkillGemBlasphemy', 'SkillGemOrbOfStorms', 'SkillGemRaiseZombie', 'SupportGemRageTwo', 'nothing'] });
+  assert.deepEqual(uncuts, [{ kind: 'spirit', level: 4 }, { kind: 'spirit', level: 8 }, { kind: 'skill', level: 5 }, { kind: 'skill', level: 5 }, false, false]);
+  const { names, uncuts: all } = await m.request('gems', { ids: [...fs.readFileSync(path.join(R, 'resources/pob/Data/Gems.lua'), 'utf8').matchAll(/gameId = "[^"]*\/([^"/]+)"/g)].map(x => x[1]) }), by = n => all.filter((x, i) => names[i] === n && x);
+  assert.equal(new Set(names.filter((n, i) => all[i]?.kind === 'spirit')).size, 60); for (const n of ['Skeletal Sniper', 'Skeletal Brute', 'Tame Beast']) assert.ok(by(n).length && by(n).every(x => x.kind === 'skill'), n); // persistent minions are not Spirit Gems
+  assert.ok(all.some(x => x && x.from === 'Bind Spectre' && x.level === 7));
+  const one = mine => planSkills([{ id: 'A', from: 1, to: 100, supports: [] }], mine, k => k, () => 10, () => ({ kind: 'spirit', level: 4 }))[0].uncut, own = { id: 'A', level: 5, supports: [] };
+  assert.deepEqual([one([]), one([own]), one([{ ...own, level: 20 }]), one([{ ...own, granted: true }])], [{ kind: 'spirit', level: 4 }, { kind: 'spirit', level: 6, up: true }, null, null]);
 });
 test('each skill has the level it unlocks at, and a locked one is not the first to get', async () => {
   await m.request('load', { xml: BUILDS[0].xml }); const ids = ['SkillGemEmberFusillade', 'SkillGemOrbOfStorms', 'SkillGemManaRemnants', 'SkillGemContagion', 'SkillGemBlasphemy', 'SupportGemRageTwo', 'nothing'], { unlocks } = await m.request('gems', { ids });
