@@ -92,8 +92,8 @@ let failed = 0; const check = async (name, f) => { try { await f(); console.log(
     await js("app.request('noGuide')"); await sleep(400); assert.ok(!kept(), 'its choices stayed');
   });
   await check('a name being typed is kept when the screen is drawn again', async () => {
-    await js("go('Character')"); await wait(() => js("!!document.getElementById('name')"), 'the name'); await js("(() => { const i = document.getElementById('name'); i.focus(); i.value = 'Half ty'; i.setSelectionRange(4, 4); i.dispatchEvent(new Event('input')); render(); })()");
-    assert.equal(await js("document.getElementById('name').value + document.getElementById('name').selectionStart"), 'Half ty4'); await js("go('Home'); go('Character')"); assert.notEqual(await js("document.getElementById('name').value"), 'Half ty');
+    await js("go('Home')"); await wait(() => js("!!document.getElementById('name')"), 'the name'); await js("(() => { const i = document.getElementById('name'); i.focus(); i.value = 'Half ty'; i.setSelectionRange(4, 4); i.dispatchEvent(new Event('input')); render(); })()");
+    assert.equal(await js("document.getElementById('name').value + document.getElementById('name').selectionStart"), 'Half ty4'); await js("go('Character'); go('Home')"); assert.notEqual(await js("document.getElementById('name').value"), 'Half ty');
   });
   const errors = fs.existsSync(path.join(folder, 'log.txt')) ? fs.readFileSync(path.join(folder, 'log.txt'), 'utf8').split('\n').filter(l => /ERROR/.test(l)).map(l => l.slice(20, 160)) : []; console.log(errors);
   console.log(failed ? `SWITCH FAILED ${failed}` : 'SWITCH OK'); app.exit(failed ? 1 : 0);

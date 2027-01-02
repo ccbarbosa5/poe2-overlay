@@ -201,3 +201,7 @@ Fixes from a review of the whole code. No new features.
 ## New in 0.29.0
 - What changed, after updating: the app opens with the entries of its own `news.json` since `seenVersion` in the settings, once. A new user doesn't see it; whoever comes from before `seenVersion` existed sees only the current version.
 - Open poe.ninja goes straight to the character. The account's part of the address (`profile` in the settings) comes from a character page the user copied once and survives changing the character: updating opens that character's page, and adding another one opens the account's list of characters (`characterList`). Before the first copied page it opens the account page, as before.
+
+## New in 0.30.0
+- The Overlay tab took over what the Character tab had: the choices of the calculation (`calcBox`) sit beside the character, and one bar shows what needs attention (an error, a new version, a missing Spectre) or, without any, how to keep the gear up to date.
+- The Character tab shows the character as it is in game: what it wears (`worn` in the answer of the engine's `load`, drawn by the same `inventory()` as the guide) and its numbers (`sheetOf` in `core/details.mjs`).

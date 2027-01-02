@@ -424,7 +424,7 @@ function OPS.load(p)
 	if want == "overall" then want = whole end
 	LIVE = { p = p, want = want, before = measure(want) }
 	return { className = build.spec.curClassName, ascendancy = build.spec.curAscendClassName, level = build.characterLevel, equippedCount = equippedCount,
-		skills = options, mainSkill = best and best.key, compared = want == whole and whole and #whole.list or nil, spectre = spectreName, dps = LIVE.before.dps, stats = LIVE.before.stats, lacking = LIVE.before.lacking, spectres = LIVE.before.spectres }
+		skills = options, mainSkill = best and best.key, compared = want == whole and whole and #whole.list or nil, spectre = spectreName, dps = LIVE.before.dps, stats = LIVE.before.stats, lacking = LIVE.before.lacking, spectres = LIVE.before.spectres, worn = OPS.wornItems().items }
 end
 function OPS.types(p) -- type of each base, to pick its picture
 	local r, byName = {}, {}

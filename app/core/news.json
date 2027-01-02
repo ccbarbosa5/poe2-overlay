@@ -1,4 +1,8 @@
 {
+  "0.30.0": {
+    "en": ["Overlay and Character became one tab, Overlay: your character, how to calculate and the recent items are together.", "The Character tab is new: it shows the items you are wearing and your numbers, such as life, resistances and the biggest hit you can take."],
+    "pt": ["Overlay e Personagem viraram uma aba só, a Overlay: seu personagem, como calcular e os itens recentes ficam juntos.", "A aba Personagem é nova: mostra os itens que você está usando e os seus números, como vida, resistências e o maior golpe que você aguenta."]
+  },
   "0.29.0": {
     "en": ["After an update, the app opens with what changed. It shows once.", "Once you have copied the link to your character page, Open poe.ninja goes straight to it. To add another character, it opens the list of your characters."],
     "pt": ["Depois de atualizar, o app abre mostrando o que mudou. Aparece uma vez só.", "Depois que você copia uma vez o link da página do seu personagem, o botão do poe.ninja abre direto nela. Para trazer outro personagem, ele abre a lista dos seus personagens."]

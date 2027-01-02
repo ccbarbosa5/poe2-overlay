@@ -15,6 +15,11 @@ export const OPTIONS = [...BASIC, 'amounts', ...Object.keys(GROUPS), 'others'];
 export const LEVELS = { simple: BASIC, detailed: [...BASIC, 'amounts', 'life', 'resist'], everything: OPTIONS };
 export const levelOf = l => Object.keys(LEVELS).find(n => LEVELS[n].length === l.length && LEVELS[n].every(x => l.includes(x))) ?? null;
 
+// The character as it is now, for its own tab: what it doesn't have is left out, except resistances
+const SHEET = ['life', 'resist', 'defences', 'hits', 'recovery', 'attributes'];
+const capped = (build, k, value) => { const real = build.stats[k + 'Resist']; return real < value ? { value: real, over: value } : {}; }; // a resistance counts up to its limit, and what is over it covers for the next swap
+export const sheetOf = (build, T) => build ? SHEET.map(g => ({ group: g, lines: GROUPS[g].map(([k, read, f]) => { const value = read(build) ?? 0; return { name: T.stat[k], value, f, ...g === 'resist' && capped(build, k, value) }; }).filter(l => l.value || g === 'resist') })).filter(g => g.lines.length) : [];
+
 const decimals = { n: 0, p: 1, d: 1 };
 // Only lines the item changes are included
 export function buildDetails(before, after, T) {
