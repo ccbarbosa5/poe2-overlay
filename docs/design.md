@@ -193,3 +193,7 @@ Fixes from a review of the whole code. No new features.
 - What counts: skills with at least one support that do damage. Left out: triggers, heralds, blocking skills, basic attacks and skills without supports. The minions count together as one skill. With fewer than two, the option isn't offered.
 - A skill that stops doing damage with the swap is named in the verdict. Mana, life, projectile and area warnings look at every skill measured.
 - Whoever had already picked a skill keeps it.
+
+## New in 0.28.0
+- What's new, before updating (`core/news.mjs`, `core/news.json`): when an update is found, the app reads `news.json` from that version's tag on GitHub and shows a button beside **Update now**, on Home and in Settings. It lists every version the user is about to get (up to five), in the app's language. Without it, or offline, the update works the same. The file is only text: nothing in it is run or drawn as HTML. Nothing opens by itself after updating: the user didn't want it.
+- Every release needs its entry in `news.json`, in both languages: `tests/news.test.mjs` fails without it.

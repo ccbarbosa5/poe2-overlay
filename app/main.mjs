@@ -13,6 +13,7 @@ import { validShortcut, createShortcut, createNotifyKey, createCopyWatch, create
 import { readStats, portugueseStats, portugueseNames, measureLines, searchList } from './core/market.mjs'; import { isPortuguese } from './translation/pt.mjs';
 import { WIDTH, CARD_POS, overlayCorner, positionOf } from './core/position.mjs';
 import { createUpdater } from './core/update.mjs';
+import { newsBetween, newsOf } from './core/news.mjs';
 import { createLog, buildReport } from './core/log.mjs';
 import { migrate, OLD_HIDDEN } from './core/migrate.mjs';
 import { TEXTS, forScreen } from './core/texts.mjs';
@@ -27,7 +28,7 @@ for (const k of ['uncaughtException', 'unhandledRejection']) process.on(k, e => 
 // ------------------------------------------------------------ settings
 const data = (...p) => path.join(app.getPath('userData'), ...p);
 const DEFAULTS = { language: 'en', shown: LEVELS.simple, setupDone: false, hints: 0, enabled: true, seconds: 10, scenario: 'boss', mainSkill: null, spectres: [], planned: [], source: null, when: null, noticed: false, name: '', nameFrom: null, page: null, lastCode: null, shortcut: null, equipShortcut: 'Alt+E', closeShortcut: null, pos: null, searchPos: null, marketEqual: false, marketLanguage: null, filterLevel: null, filterStyle: 'default', filterUnique: 'Purple', filterBase: 'Purple', filterPicks: {}, filterMade: null };
-let cfg = { ...DEFAULTS }, build = null, guide = null, guides = [], recent = [], sample = null, guideError = null, savedPage = null, moving = false, waiting = false, comp = null, compN = 0, tree = null, advice = null, adviceKey = null, explaining = 0, undo = null, measuring = 0, status = 'empty', error = null, requestId = 0, updater = null, quitting = false, listed = new Set();
+let cfg = { ...DEFAULTS }, build = null, guide = null, guides = [], recent = [], sample = null, guideError = null, savedPage = null, moving = false, waiting = false, comp = null, compN = 0, tree = null, advice = null, adviceKey = null, explaining = 0, undo = null, measuring = 0, status = 'empty', error = null, requestId = 0, updater = null, quitting = false, listed = new Set(), nextNews = null;
 const readCfg = () => { cfg = cleanSettings(readJson('settings.json', {}), DEFAULTS); if (cfg.when == null) try { cfg.when = fs.statSync(data('character.xml')).mtimeMs; } catch {} if (!(cfg.language in TEXTS)) cfg.language = 'en'; cfg.shown = Array.isArray(cfg.shown) ? OPTIONS.filter(o => cfg.shown.includes(o)) : LEVELS.simple; cfg.closeShortcut ??= CLOSE_KEYS.find(k => k !== cfg.shortcut && k !== cfg.equipShortcut); ({ guides, guide } = stored(readJson('guides.json', []), readJson('guide.json', null))); recent = cleanRecent(readJson('recent.json', [])); };
 const readJson = (n, d) => { try { return JSON.parse(fs.readFileSync(data(n), 'utf8')) ?? d; } catch { return d; } };
 const write = (name, t) => { fs.mkdirSync(app.getPath('userData'), { recursive: true }); fs.writeFileSync(data(name + '.tmp'), t);
@@ -44,7 +45,9 @@ const resources = app.isPackaged ? process.resourcesPath : path.join(HERE, '..',
 const engine = new Engine({ pob: path.join(resources, 'pob'), folder: app.isPackaged ? path.join(resources, 'engine') : path.join(HERE, 'engine'), koffi: require.resolve('koffi') });
 let queue = Promise.resolve();
 const enqueue = f => { const p = queue.then(f); queue = p.catch(() => {}); return p; };
-const state = () => ({ status, saved: status === 'empty' && fs.existsSync(data('character.xml')), error, guideError, savedPage, moving, health, build, cfg, guide, guides: shortNames(guides.map(g => g.name)).map((name, i) => ({ id: guides[i].id, name })), guidesFull: guides.length >= MAX_GUIDES, guideCheck, guideAlone: checksAlone(guide?.source), guideSite: pageOf(guide)?.site ?? null, recent, sample, comp, advice, gemsDone, filterLevel: filterLevel(), filterPick: filterPick(), filterLooks: { styles: STYLES, colors: COLORS }, turn: compN, undo: !!undo, support: !!SUPPORT, pinned: pinned?.at ?? null, marketLanguage: marketLanguage(), options: OPTIONS, level: levelOf(cfg.shown), levels: Object.keys(LEVELS), texts: forScreen(T()), update: updater?.state ?? null, version: app.getVersion(), startup: app.isPackaged && app.getLoginItemSettings(LOGIN).openAtLogin, packaged: app.isPackaged });
+const state = () => ({ status, saved: status === 'empty' && fs.existsSync(data('character.xml')), error, guideError, savedPage, moving, health, build, cfg, guide, guides: shortNames(guides.map(g => g.name)).map((name, i) => ({ id: guides[i].id, name })), guidesFull: guides.length >= MAX_GUIDES, guideCheck, guideAlone: checksAlone(guide?.source), guideSite: pageOf(guide)?.site ?? null, recent, sample, comp, advice, gemsDone, filterLevel: filterLevel(), filterPick: filterPick(), filterLooks: { styles: STYLES, colors: COLORS }, turn: compN, undo: !!undo, support: !!SUPPORT, pinned: pinned?.at ?? null, marketLanguage: marketLanguage(), options: OPTIONS, level: levelOf(cfg.shown), levels: Object.keys(LEVELS), texts: forScreen(T()), update: updater?.state ?? null, news: news(), version: app.getVersion(), startup: app.isPackaged && app.getLoginItemSettings(LOGIN).openAtLogin, packaged: app.isPackaged });
+// What the version ready to install brings, read before the user presses Update now
+const news = () => { const to = updater?.state.version; return to && nextNews ? newsBetween(nextNews, app.getVersion(), to, cfg.language) : []; };
 const notify = () => { mainWindow?.webContents.send('state', state()); menu(); };
 
 const WHOLE = 'overall'; // what is measured unless the user picks a skill; a character with only one skill gets that one
@@ -483,6 +486,6 @@ app.whenReady().then(async () => {
   watchGuides(); for (const g of guides) checkGuide(g.id); setInterval(() => { for (const g of guides) if (isDue(g)) checkGuide(g.id); }, 36e5);
   if (app.isPackaged && fs.existsSync(path.join(process.resourcesPath, 'app-update.yml'))) {
     const { autoUpdater } = require('electron-updater');
-    let phase; updater = createUpdater(autoUpdater, () => { if (updater && updater.state.phase !== phase) { phase = updater.state.phase; log.add('update', phase); } notify(); }); autoUpdater.on('error', e => log.add('ERROR update', e)); updater.check(); setInterval(() => updater.check(), 6 * 36e5);
+    let phase; updater = createUpdater(autoUpdater, () => { if (updater && updater.state.phase !== phase) { phase = updater.state.phase; log.add('update', phase); if (phase === 'downloading') newsOf(updater.state.version).then(n => { nextNews = n; notify(); }); } notify(); }); autoUpdater.on('error', e => log.add('ERROR update', e)); updater.check(); setInterval(() => updater.check(), 6 * 36e5);
   }
 });

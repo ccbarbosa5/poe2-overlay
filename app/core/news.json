@@ -1,0 +1,18 @@
+{
+  "0.28.0": {
+    "en": ["When a new version is ready, What’s new shows its changes before you update, in your language."],
+    "pt": ["Quando uma versão nova estiver pronta, o botão Novidades mostra o que muda antes de você atualizar, no seu idioma."]
+  },
+  "0.27.0": {
+    "en": ["Items are compared by every skill you use with a support, not just one. The verdict shows the average change.", "With Before and after values on, you see what each skill gains or loses.", "If a swap makes one of your skills stop doing damage, the verdict says which one.", "If you had already picked a skill, choose Whole character in the Character tab to use the average."],
+    "pt": ["Os itens são comparados por todas as skills que você usa com suporte, não só por uma. O veredito mostra a média da mudança.", "Com Valores antes e depois ligado, você vê quanto cada skill ganha ou perde.", "Se a troca deixar uma skill sua sem dano, o veredito diz qual é.", "Se você já tinha escolhido uma skill, selecione Personagem inteiro na aba Personagem para usar a média."]
+  },
+  "0.26.0": {
+    "en": ["Each skill of your guide says which uncut gem makes it or levels it up.", "When you can’t use an item yet, the reason is right under the title.", "Fixed: a skill inside another one, such as Temporal Chains in Blasphemy, was shown as missing."],
+    "pt": ["Cada skill da sua build guia diz qual Uncut Gem cria ou sobe o nível dela.", "Quando você ainda não pode usar um item, o motivo aparece logo abaixo do título.", "Corrigido: uma skill dentro de outra, como Temporal Chains no Blasphemy, aparecia como faltando."]
+  },
+  "0.25.0": {
+    "en": ["The Market list can be dragged or minimized, so it no longer hides the price.", "The chat about the build was removed, because it needed a paid key."],
+    "pt": ["A lista do Mercado pode ser arrastada ou minimizada, então não esconde mais o preço.", "O chat sobre a build foi retirado, porque precisava de uma chave paga."]
+  }
+}
