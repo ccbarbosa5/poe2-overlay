@@ -18,6 +18,8 @@ export function ninjaPage(t) {
   const m = t.trim().match(/^https:\/\/(?:www\.)?(poe\.ninja\/(?:[a-z]{2}(?:-[a-z]{2})?\/)?poe2\/(?:profile|builds)\/[\w.~%\/-]*?character\/(?:[^\/?#\s]+\/)?([^\/?#\s]+))\/?(?:[?#]\S*)?$/);
   try { return m && { url: 'https://' + m[1], name: decodeURIComponent(m[2]).slice(0, 40) }; } catch { return null; }
 }
+// The list of characters of the same account, from the address of one of them without its name
+export const characterList = profile => { const m = profile.match(/\/poe2\/(?:profile\/([^\/]+)\/|builds\/.*character\/([^\/]+)\/$)/); return m ? 'https://poe.ninja/poe2/profile/' + (m[1] ?? m[2]) : 'https://poe.ninja/account'; };
 export class Failure extends Error { constructor(code) { super(code); this.code = code; } }
 
 export function validate(xml) {

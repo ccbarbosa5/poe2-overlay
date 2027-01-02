@@ -3,7 +3,7 @@ import { createRequire } from 'node:module';
 import fs from 'node:fs'; import os from 'node:os'; import { createHash } from 'node:crypto';
 import path from 'node:path';
 import { Engine } from './core/engine.mjs';
-import { importBuild, validate, pobBuilds, ninjaPage, copiedBuild, sameness, Failure } from './core/import.mjs';
+import { importBuild, validate, pobBuilds, ninjaPage, characterList, copiedBuild, sameness, Failure } from './core/import.mjs';
 import { evaluate, isItem } from './core/evaluate.mjs'; import { explain, hasReason } from './core/why.mjs';
 import { OPTIONS, LEVELS, levelOf } from './core/details.mjs';
 import { readGuide } from './core/guide.mjs'; import { originOf, pageOf, jumpPage, LONG, checksAlone, canCheck, changedPlaces, isDue } from './core/follow.mjs'; import { stored, put, remove, shortNames, MAX_GUIDES } from './core/guides.mjs';
@@ -13,7 +13,7 @@ import { validShortcut, createShortcut, createNotifyKey, createCopyWatch, create
 import { readStats, portugueseStats, portugueseNames, measureLines, searchList } from './core/market.mjs'; import { isPortuguese } from './translation/pt.mjs';
 import { WIDTH, CARD_POS, overlayCorner, positionOf } from './core/position.mjs';
 import { createUpdater } from './core/update.mjs';
-import { newsBetween, newsOf } from './core/news.mjs';
+import { newer, newsBetween, newsOf } from './core/news.mjs';
 import { createLog, buildReport } from './core/log.mjs';
 import { migrate, OLD_HIDDEN } from './core/migrate.mjs';
 import { TEXTS, forScreen } from './core/texts.mjs';
@@ -27,7 +27,7 @@ for (const k of ['uncaughtException', 'unhandledRejection']) process.on(k, e => 
 
 // ------------------------------------------------------------ settings
 const data = (...p) => path.join(app.getPath('userData'), ...p);
-const DEFAULTS = { language: 'en', shown: LEVELS.simple, setupDone: false, hints: 0, enabled: true, seconds: 10, scenario: 'boss', mainSkill: null, spectres: [], planned: [], source: null, when: null, noticed: false, name: '', nameFrom: null, page: null, lastCode: null, shortcut: null, equipShortcut: 'Alt+E', closeShortcut: null, pos: null, searchPos: null, marketEqual: false, marketLanguage: null, filterLevel: null, filterStyle: 'default', filterUnique: 'Purple', filterBase: 'Purple', filterPicks: {}, filterMade: null };
+const DEFAULTS = { language: 'en', shown: LEVELS.simple, setupDone: false, hints: 0, enabled: true, seconds: 10, scenario: 'boss', mainSkill: null, spectres: [], planned: [], source: null, when: null, noticed: false, name: '', nameFrom: null, page: null, profile: null, lastCode: null, shortcut: null, equipShortcut: 'Alt+E', closeShortcut: null, pos: null, searchPos: null, seenVersion: null, marketEqual: false, marketLanguage: null, filterLevel: null, filterStyle: 'default', filterUnique: 'Purple', filterBase: 'Purple', filterPicks: {}, filterMade: null };
 let cfg = { ...DEFAULTS }, build = null, guide = null, guides = [], recent = [], sample = null, guideError = null, savedPage = null, moving = false, waiting = false, comp = null, compN = 0, tree = null, advice = null, adviceKey = null, explaining = 0, undo = null, measuring = 0, status = 'empty', error = null, requestId = 0, updater = null, quitting = false, listed = new Set(), nextNews = null;
 const readCfg = () => { cfg = cleanSettings(readJson('settings.json', {}), DEFAULTS); if (cfg.when == null) try { cfg.when = fs.statSync(data('character.xml')).mtimeMs; } catch {} if (!(cfg.language in TEXTS)) cfg.language = 'en'; cfg.shown = Array.isArray(cfg.shown) ? OPTIONS.filter(o => cfg.shown.includes(o)) : LEVELS.simple; cfg.closeShortcut ??= CLOSE_KEYS.find(k => k !== cfg.shortcut && k !== cfg.equipShortcut); ({ guides, guide } = stored(readJson('guides.json', []), readJson('guide.json', null))); recent = cleanRecent(readJson('recent.json', [])); };
 const readJson = (n, d) => { try { return JSON.parse(fs.readFileSync(data(n), 'utf8')) ?? d; } catch { return d; } };
@@ -45,9 +45,18 @@ const resources = app.isPackaged ? process.resourcesPath : path.join(HERE, '..',
 const engine = new Engine({ pob: path.join(resources, 'pob'), folder: app.isPackaged ? path.join(resources, 'engine') : path.join(HERE, 'engine'), koffi: require.resolve('koffi') });
 let queue = Promise.resolve();
 const enqueue = f => { const p = queue.then(f); queue = p.catch(() => {}); return p; };
-const state = () => ({ status, saved: status === 'empty' && fs.existsSync(data('character.xml')), error, guideError, savedPage, moving, health, build, cfg, guide, guides: shortNames(guides.map(g => g.name)).map((name, i) => ({ id: guides[i].id, name })), guidesFull: guides.length >= MAX_GUIDES, guideCheck, guideAlone: checksAlone(guide?.source), guideSite: pageOf(guide)?.site ?? null, recent, sample, comp, advice, gemsDone, filterLevel: filterLevel(), filterPick: filterPick(), filterLooks: { styles: STYLES, colors: COLORS }, turn: compN, undo: !!undo, support: !!SUPPORT, pinned: pinned?.at ?? null, marketLanguage: marketLanguage(), options: OPTIONS, level: levelOf(cfg.shown), levels: Object.keys(LEVELS), texts: forScreen(T()), update: updater?.state ?? null, news: news(), version: app.getVersion(), startup: app.isPackaged && app.getLoginItemSettings(LOGIN).openAtLogin, packaged: app.isPackaged });
+const state = () => ({ status, saved: status === 'empty' && fs.existsSync(data('character.xml')), error, guideError, savedPage, page: playerPage(), moving, health, build, cfg, guide, guides: shortNames(guides.map(g => g.name)).map((name, i) => ({ id: guides[i].id, name })), guidesFull: guides.length >= MAX_GUIDES, guideCheck, guideAlone: checksAlone(guide?.source), guideSite: pageOf(guide)?.site ?? null, recent, sample, comp, advice, gemsDone, filterLevel: filterLevel(), filterPick: filterPick(), filterLooks: { styles: STYLES, colors: COLORS }, turn: compN, undo: !!undo, support: !!SUPPORT, pinned: pinned?.at ?? null, marketLanguage: marketLanguage(), options: OPTIONS, level: levelOf(cfg.shown), levels: Object.keys(LEVELS), texts: forScreen(T()), update: updater?.state ?? null, news: news(), updated: updated(), version: app.getVersion(), startup: app.isPackaged && app.getLoginItemSettings(LOGIN).openAtLogin, packaged: app.isPackaged });
 // What the version ready to install brings, read before the user presses Update now
 const news = () => { const to = updater?.state.version; return to && nextNews ? newsBetween(nextNews, app.getVersion(), to, cfg.language) : []; };
+// After updating: what came since the version this user last opened. Who comes from before this existed sees only the current one
+let ownNews = null, cameFrom = null;
+const updated = () => cameFrom ? newsBetween(ownNews, cameFrom, app.getVersion(), cfg.language) : [];
+function noteVersion() {
+  const now = app.getVersion(), seen = cfg.seenVersion; if (seen === now) return;
+  if (seen ? newer(now, seen) : cfg.setupDone) try { ownNews = JSON.parse(fs.readFileSync(path.join(import.meta.dirname, 'core', 'news.json'), 'utf8')); if (!seen) ownNews = { [now]: ownNews[now] }; cameFrom = seen ?? '0.0.0'; } catch (e) { log.add('ERROR news', e); }
+  if (!updated().length) { cameFrom = null; cfg.seenVersion = now; saveCfg(); }
+}
+const newsSeen = () => { cameFrom = null; cfg.seenVersion = app.getVersion(); saveCfg(); notify(); return true; };
 const notify = () => { mainWindow?.webContents.send('state', state()); menu(); };
 
 const WHOLE = 'overall'; // what is measured unless the user picks a skill; a character with only one skill gets that one
@@ -62,7 +71,7 @@ async function load(xml, source, keep = false) {
     const b = await enqueue(() => n === loadN ? engine.request('load', { xml, scenario: cfg.scenario, ...choice }) : null); if (n !== loadN) return; // the old ones in the queue are skipped
     build = b;
     Object.assign(cfg, { mainSkill: choice.mainSkill !== WHOLE ? build.mainSkill : null, spectres: choice.spectres, planned: build.spectre ? choice.planned.filter(x => build.spectre.gems.some(g => g.planned && g.id === x.id)) : choice.planned });
-    if (className && className !== build.className) Object.assign(cfg, { name: '', nameFrom: null, page: null }); // pasted another character
+    if (className && className !== build.className) Object.assign(cfg, { name: '', nameFrom: null, page: null, profile: profileOf() }); // pasted another character
     if (source?.type === 'file' && (!cfg.name || cfg.source?.file !== source.file)) cfg.name = path.basename(source.file, path.extname(source.file)).slice(0, 40);
     if (source) { undo = null; write('character.xml', xml); cfg.source = source; cfg.when = Date.now(); if (source.type === 'code') cfg.lastCode = sameness(xml); }
     if (source || mustRecalc) saveRecent([]); mustRecalc = false; invalidate(); // the old verdicts were against other gear
@@ -81,8 +90,16 @@ async function findName() {
   if (!n || b !== build || cfg.nameFrom === 'user') return;
   Object.assign(cfg, { name: n, nameFrom: 'game' }); saveCfg(); notify();
 }
+// The page to open on poe.ninja. A character page the user copied once gives the address of the account (profile), which stays after changing the character:
+// updating opens the character's own page, and adding another one opens the list of characters of the account.
+const folderOf = url => url.slice(0, url.lastIndexOf('/') + 1), profileOf = () => cfg.profile ?? (cfg.page && folderOf(cfg.page));
+function playerPage() {
+  if (cfg.page) return { name: ninjaPage(cfg.page)?.name ?? cfg.name, url: cfg.page };
+  const profile = profileOf(); if (!profile) return null;
+  return build && cfg.nameFrom === 'game' ? { name: cfg.name, url: profile + encodeURIComponent(cfg.name) } : { name: null, url: characterList(profile) };
+}
 const reload = () => { let x; try { x = fs.readFileSync(data('character.xml'), 'utf8'); } catch { return; } return load(x, null, true); };
-const connect = async text => { const p = ninjaPage(text); if (p) { Object.assign(cfg, { name: p.name, nameFrom: null, page: p.url }); error = null; savedPage = p.name; saveCfg(); return notify(); }
+const connect = async text => { const p = ninjaPage(text); if (p) { Object.assign(cfg, { name: p.name, nameFrom: null, page: p.url, profile: folderOf(p.url) }); error = null; savedPage = p.name; saveCfg(); return notify(); }
   try { error = savedPage = null; const xml = await importBuild(text); await load(xml, { type: 'code' }, true); } catch (e) { log.add('ERROR connect', e); error = message(e); notify(); } };
 const connectFile = async (file, keep = true) => { let xml; try { xml = validate(fs.readFileSync(file, 'utf8')); } catch (e) { error = e instanceof Failure ? message(e) : T().errors.FILE; return notify(); } await load(xml, { type: 'file', file }, keep); };
 let watched = null, mustRecalc = false;
@@ -196,7 +213,7 @@ async function runes() {
 }
 for (const f of ['chat-key', 'chat-account']) fs.rmSync(data(f), { force: true }); // the chat of 0.24 is gone: its key or sign-in doesn't stay behind
 async function forget() { // "Change character": deletes only what the app stored about it
-  cfg = { ...cfg, lastCode: null, mainSkill: null, spectres: [], planned: [], source: null, when: null, setupDone: false, name: '', nameFrom: null, page: null }; watchBuild(); saveCfg(); saveRecent([]);
+  cfg = { ...cfg, lastCode: null, mainSkill: null, spectres: [], planned: [], source: null, when: null, setupDone: false, name: '', nameFrom: null, page: null, profile: profileOf() }; watchBuild(); saveCfg(); saveRecent([]);
   loadN++; adviceN++; engine.forget(); adviceKey = advice = null; clearTimeout(adviceTimer); fs.rmSync(data('character.xml'), { force: true }); log.clear(); if (pinned) pin(false); cards.clear(); build = error = undo = null; invalidate(); status = 'empty'; requestId++; notify();
 }
 const saveGuides = () => { write('guides.json', JSON.stringify(guides)); if (guide) write('guide.json', JSON.stringify(guide)); else fs.rmSync(data('guide.json'), { force: true }); };
@@ -302,7 +319,7 @@ async function watchCopy() { // reads once, only right after the user copies by 
 // Only while the connect or update screen is open, which says so: a build code copied on poe.ninja goes straight in
 const lastCode = () => { try { return cfg.lastCode ?? (cfg.source?.type === 'code' ? sameness(fs.readFileSync(data('character.xml'), 'utf8')) : null); } catch { return null; } };
 async function takeCopied(t) {
-  if (!cfg.page && t.length < 500 && ninjaPage(t)) { await connect(t); return true; }
+  if (t.length < 500 && ninjaPage(t) && ninjaPage(t).url !== cfg.page) { await connect(t); return true; }
   const c = copiedBuild(t); if (!c || status === 'reading') return !!c;
   if (build && c.className !== build.className) { error = T().errors.OTHER_CLASS; notify(); return true; } // probably someone else's build
   if (build && sameness(c.xml) === lastCode()) { // the site still has the old copy: keeps the character, with whatever was equipped since
@@ -440,12 +457,12 @@ async function setOption(k, v) {
 const EXAMPLE = 'Item Class: Rings\nRarity: Rare\nExample Ring\nRuby Ring\n--------\nItem Level: 60\n--------\n+25% to Fire Resistance (implicit)\n--------\n+80 to maximum Life\n+30% to Cold Resistance\n+30% to Lightning Resistance';
 const REQUESTS = {
   state, setOption, connect: t => typeof t === 'string' && t.length < 2e6 ? connect(t) : null,
-  check: () => updater?.check(), updateNow: () => updater?.install(),
+  newsSeen, check: () => updater?.check(), updateNow: () => updater?.install(),
   wait: v => { waiting = v === true; }, report, issue: () => shell.openExternal('https://github.com/ccbarbosa5/poe2-overlay/issues/new?template=problem.yml'),
   search: at => Number.isInteger(at) ? search(at) : null, copySearch: (k, n) => copyFrom(cards.get(k), n), pinSearch: (v, k) => pin(v === true, k), // k: the list on screen
   support: () => SUPPORT && shell.openExternal(SUPPORT), author: () => shell.openExternal('https://github.com/ccbarbosa5/poe2-overlay'),
   retry: () => status === 'empty' ? reload() : null, clearErrors: () => { error = guideError = savedPage = null; notify(); },
-  ninja: () => shell.openExternal('https://poe.ninja/account'), page: () => cfg.page && shell.openExternal(cfg.page), guidePage: openGuidePage, move: v => move(v === true),
+  ninja: () => { const p = profileOf(); return shell.openExternal(p ? characterList(p) : 'https://poe.ninja/account'); }, page: () => { const p = playerPage(); return p && shell.openExternal(p.url); }, guidePage: openGuidePage, move: v => move(v === true),
   example: () => item(EXAMPLE, true), preview: prepareSample, forget, compare: compareGuide, follow, runes, order, drops, createFilter, advise: () => advice?.failed && adviseSoon(), equip: i => Number.isInteger(i) ? equip(i) : null, unequip,
   level: n => Object.hasOwn(LEVELS, n) ? setOption('shown', LEVELS[n]) : null,
   showAgain: i => { const r = recent[i]; if (r) display({ ...r, hotkey: i === 0 ? hotkeyFor(r) : null }, cfg.seconds); },
@@ -466,7 +483,7 @@ app.on('second-instance', open);
 app.on('window-all-closed', () => {}); // stays in the tray
 app.on('before-quit', () => { quitting = true; shortcut?.release(); equipKey?.release(); closeKey?.release(); engine.close(); });
 app.whenReady().then(async () => {
-  migrate(app.getPath('userData')); readCfg(); log = createLog(data('log.txt'), secrets); log.add('START', { version: app.getVersion(), windows: process.getSystemVersion() });
+  migrate(app.getPath('userData')); readCfg(); log = createLog(data('log.txt'), secrets); log.add('START', { version: app.getVersion(), windows: process.getSystemVersion() }); noteVersion();
   if (app.isPackaged && app.getLoginItemSettings({ args: [OLD_HIDDEN] }).openAtLogin) app.setLoginItemSettings({ openAtLogin: true, ...LOGIN });
   tray = new Tray(icon().resize({ width: 16, height: 16 })); tray.setToolTip('PoE2 Overlay'); tray.on('click', open); menu();
   await createOverlay();

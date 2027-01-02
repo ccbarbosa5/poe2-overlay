@@ -197,3 +197,7 @@ Fixes from a review of the whole code. No new features.
 ## New in 0.28.0
 - What's new, before updating (`core/news.mjs`, `core/news.json`): when an update is found, the app reads `news.json` from that version's tag on GitHub and shows a button beside **Update now**, on Home and in Settings. It lists every version the user is about to get (up to five), in the app's language. Without it, or offline, the update works the same. The file is only text: nothing in it is run or drawn as HTML. Nothing opens by itself after updating: the user didn't want it.
 - Every release needs its entry in `news.json`, in both languages: `tests/news.test.mjs` fails without it.
+
+## New in 0.29.0
+- What changed, after updating: the app opens with the entries of its own `news.json` since `seenVersion` in the settings, once. A new user doesn't see it; whoever comes from before `seenVersion` existed sees only the current version.
+- Open poe.ninja goes straight to the character. The account's part of the address (`profile` in the settings) comes from a character page the user copied once and survives changing the character: updating opens that character's page, and adding another one opens the account's list of characters (`characterList`). Before the first copied page it opens the account page, as before.

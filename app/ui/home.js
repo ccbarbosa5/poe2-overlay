@@ -28,16 +28,16 @@ function pasteField(id, value, store, label, f) {
 // Update: goes straight to where the character came from, with its page already open
 async function startUpdate() {
   updating = true; source = E.cfg.source?.type === 'file' ? 'pob' : 'ninja';
-  if (source === 'pob') builds = await P('builds') ?? []; else if (E.cfg.page) P('page');
+  if (source === 'pob') builds = await P('builds') ?? []; else if (E.page) P('page');
   render();
 }
 function connect() {
   const pick = f => async () => { source = f; if (f === 'pob') builds = await P('builds') ?? []; render(); };
   const field = () => pasteField('code', () => pasted, v => { pasted = v; }, u.connect, v => P('connect', v));
-  const waitingRow = () => el('div', { className: 'av waits', role: 'status' }, el('span', { className: 'dot' }), el('span', { textContent: u.waitingCode })), byHand = () => el('div', {}, el('p', { className: 'm', style: 'font-size:16px;line-height:1.3', textContent: E.cfg.page ? u.byHand : u.byHand + ' ' + u.ninjaHint }), field());
+  const waitingRow = () => el('div', { className: 'av waits', role: 'status' }, el('span', { className: 'dot' }), el('span', { textContent: u.waitingCode })), byHand = () => el('div', {}, el('p', { className: 'm', style: 'font-size:16px;line-height:1.3', textContent: E.page ? u.byHand : u.byHand + ' ' + u.ninjaHint }), field());
   const body = {
     ninja: () => { const openPiece = (t, r, f) => el('div', { style: 'display:flex;align-items:center;gap:18px' }, el('span', { style: 'flex:1', textContent: t }), bt([r, ic('quit')], f, 'pq')), step = (target, t) => el('div', {}, el('div', { className: 'cx' }, target), t), copied = step(el('span', { className: 'v3' }, el('code', { textContent: 'eNrtPdtz...' }), el('span', { className: 'target' }, ic('copy'))), u.ninjaC), arrow = () => el('i', { textContent: '›' });
-      if (updating && E.cfg.page) return panel(u.ninjaT, ps(1, openPiece(u.page1, u.openPage, () => P('page'))), ps(2, u.ninja2b, el('div', { className: 'trio', style: 'grid-template-columns:240px' }, copied)), waitingRow(), byHand());
+      if (E.page) return panel(u.ninjaT, ps(1, openPiece(!E.page.name ? u.pageList : updating ? u.page1 : fill(u.page0, E.page.name), updating ? u.openPage : u.open, () => P('page')), E.page.name && el('p', { style: 'margin-top:8px;font-size:16px' }, link(u.otherCharacter, () => P('ninja'), 'otherCharacter'))), ps(2, u.ninja2b, el('div', { className: 'trio', style: 'grid-template-columns:240px' }, copied)), waitingRow(), byHand());
       return panel(u.ninjaT, ps(1, openPiece(u.ninja1, u.open, () => P('ninja')), el('p', { className: 'm', style: 'margin-top:8px;font-size:16px;line-height:1.3', textContent: u.ninjaNote })),
         ps(2, updating ? u.ninja2u : u.ninja2, el('div', { className: 'trio', ariaHidden: 'true' }, step(el('span', { className: 'target v1', textContent: 'POE 2 Characters' }), u.ninjaP), arrow(), step(el('span', { className: 'target v2', textContent: u.ninjaS }), u.ninjaN), arrow(), copied)), waitingRow(), byHand()); },
     pob: () => panel(u.pobT, ps(1, u.pob1), ps(2, u.pob2), ps(3, u.pob3, el('div', { style: 'margin-top:10px' }, builds.length ? el('div', { className: 'list' }, builds.map(b => el('button', { textContent: b.name, onclick: () => P('file', b.file) }))) : el('p', { className: 'm', textContent: u.pobNone }), el('div', { style: 'margin-top:12px' }, bt([ic('folder'), u.file], () => P('choose'), 'pq'))))),
@@ -311,13 +311,13 @@ function question() {
   const dismiss = () => { asking = false; render(); }, b = E.build;
   return el('div', { id: 'question', role: 'dialog', ariaModal: 'true', ariaLabel: u.changeT, onkeydown: e => { if (e.key === 'Escape') dismiss(); } }, el('div', { className: 'pn' }, el('div', { className: 'den' }, el('h2', { textContent: u.changeT }), el('p', { textContent: fill(u.changeSub, E.cfg.name || classOf(b)) }), el('div', { style: 'display:flex;gap:10px;justify-content:flex-end' }, bt(u.cancel, dismiss, '', { id: 'no' }), bt(u.changeYes, () => { asking = false; step = 1; pasted = ''; tab = 'Home'; P('forget'); }, 'pr')))));
 }
-// What the new version brings, before updating
+// What the new version brings: before updating, from the button; after, by itself and only once
 const openNews = () => { newsOpen = true; render(); }, newsButton = id => E.update?.phase === 'ready' && E.news.length > 0 && bt(u.news, openNews, 'pq', { id });
 function newsCard() {
-  const close = () => { newsOpen = false; render(); }, l = E.news, many = l.length > 1;
-  return el('div', { id: 'question', className: 'newsCard', role: 'dialog', ariaModal: 'true', ariaLabel: u.news, onkeydown: e => { if (e.key === 'Escape') close(); } }, el('div', { className: 'pn' }, el('div', { className: 'den' }, el('h2', { textContent: many ? u.news : fill(u.newsIn, l[0].version) }),
+  const after = E.updated.length > 0, close = () => { newsOpen = false; if (after) P('newsSeen'); else render(); }, l = after ? E.updated : E.news, many = l.length > 1;
+  return el('div', { id: 'question', className: 'newsCard', role: 'dialog', ariaModal: 'true', ariaLabel: u.news, onkeydown: e => { if (e.key === 'Escape') close(); } }, el('div', { className: 'pn' }, el('div', { className: 'den' }, el('h2', { textContent: after ? fill(u.updatedTo, l[0].version) : many ? u.news : fill(u.newsIn, l[0].version) }),
     el('div', { className: 'newsList', tabIndex: 0 }, l.map(x => [many && el('h3', { textContent: `${u.version} ${x.version}` }), el('ul', {}, x.lines.map(t => el('li', { textContent: t })))])),
-    el('div', { style: 'display:flex;gap:10px;justify-content:flex-end' }, bt(u.back, close, '', { id: 'newsBack' }), bt(u.updateNow, () => P('updateNow'), 'pr')))));
+    el('div', { style: 'display:flex;gap:10px;justify-content:flex-end' }, after ? bt(u.gotIt, close, 'pr', { id: 'newsBack' }) : [bt(u.back, close, '', { id: 'newsBack' }), bt(u.updateNow, () => P('updateNow'), 'pr')]))));
 }
 function steps() {
   const nextButtons = step === 2 ? [bt(E.guide ? u.continueLabel : u.skip, () => { step = 3; tried = null; P('preview'); render(); }, E.guide ? 'pr' : '')] : step === 3 ? [bt(u.back, () => { step = 2; render(); }), bt(u.finish, () => { tab = 'Home'; A('setupDone', true); }, 'pr')] : [];
@@ -329,7 +329,7 @@ function render() {
   if (!settingUp) showSettings = false;
   if (empty) step = 1; else if (settingUp && step === 1 && !reading) step = 2;
   const name = reading ? 'reading' : settingUp && showSettings ? 'settings' : settingUp ? 'p' + step + (step === 1 ? source : '') : updating ? 'connect' + source : tab + guideMode + (pickedPiece ?? '') + (tab === 'Guide' ? guideView : tab === 'Compare' ? compView : '');
-  const news = newsOpen && !asking && !settingUp && !reading && E.update?.phase === 'ready' && E.news.length > 0, newsScroll = document.querySelector('.newsList')?.scrollTop;
+  const news = !asking && !settingUp && !reading && (E.updated.length > 0 || newsOpen && E.update?.phase === 'ready' && E.news.length > 0), newsScroll = document.querySelector('.newsList')?.scrollTop;
   const waits = !reading && source !== 'pob' && (settingUp ? step === 1 && !showSettings : updating); if (waits !== waited) P('wait', waited = waits);
   const screens = { Home: homeScreen, Character: characterScreen, Guide: guideScreen, Compare: compareScreen, Info: infoScreen, Settings: settingsScreen };
   const body = reading ? [el('div', { className: 'abs', style: 'left:52px;top:300px;width:600px' }, el('h1', { className: 'k', role: 'status', textContent: u.reading }))] : settingUp && showSettings ? [...settingsScreen(), el('div', { className: 'steps' }, bt(u.back, () => { showSettings = false; recording = null; P('clearErrors'); render(); }, 'pr'))] : settingUp ? [...(step === 1 ? connect() : step === 2 ? [column(u.tabGuide, u.guideSub, guideMode ? guideBack() : guideButtons(), guideSource()), E.guide && !guideMode ? guideItems() : guideForm()] : tryScreen()), steps()] : updating ? [...connect(), el('div', { className: 'steps' }, bt(u.back, () => { updating = false; P('clearErrors'); render(); }, 'pq'))] : screens[tab]();

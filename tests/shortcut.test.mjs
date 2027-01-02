@@ -1,4 +1,4 @@
-import test from 'node:test'; import assert from 'node:assert/strict'; import { createGameScreen, validShortcut, createShortcut, createCopyWatch } from '../app/core/shortcut.mjs'; import { ninjaPage } from '../app/core/import.mjs'; import { overlayCorner, positionOf } from '../app/core/position.mjs';
+import test from 'node:test'; import assert from 'node:assert/strict'; import { createGameScreen, validShortcut, createShortcut, createCopyWatch } from '../app/core/shortcut.mjs'; import { ninjaPage, characterList } from '../app/core/import.mjs'; import { overlayCorner, positionOf } from '../app/core/position.mjs';
 const setup = (o = {}) => { // Fake Windows: no key leaves this test
   const v = { title: 'Path of Exile 2', seq: 1, hotkeys: [], held: new Set(), reg: {}, reads: [], misses: 0, copied: true, ...o };
   const fn = { GetForegroundWindow: () => 7, GetWindowTextW: (_, b) => { [...v.title].forEach((c, i) => { b[i] = c.charCodeAt(0); }); return v.title.length; }, keybd_event: (k, s, f) => { v.hotkeys.push([k, f]); if (k === 0x43 && !f && v.copied) v.seq++; }, GetAsyncKeyState: k => v.held.has(k) ? -32768 : 0, GetClipboardSequenceNumber: () => v.seq };
@@ -39,6 +39,7 @@ test('tells when there is no item under the mouse', async () => { const v = setu
 test('shortcut taken by another program', () => { const v = setup(); assert.equal(v.a.free('F5'), false); assert.equal(v.a.free('F2'), true); assert.deepEqual(v.reg, {}); });
 test('character page on poe.ninja', () => {
   const p = ninjaPage(' https://poe.ninja/poe2/profile/someone-1234/conquerorsofwraeclast/character/My%20Name?x=1#i=0 '); assert.deepEqual(p, { url: 'https://poe.ninja/poe2/profile/someone-1234/conquerorsofwraeclast/character/My%20Name', name: 'My Name' });
+  for (const u of ['profile/someone-1234/league/character/', 'builds/league/character/someone-1234/']) assert.equal(characterList('https://poe.ninja/poe2/' + u), 'https://poe.ninja/poe2/profile/someone-1234');
   assert.equal(ninjaPage('https://poe.ninja/pt-br/poe2/builds/x/character/a-1/Bia').name, 'Bia');
   for (const u of ['https://poe.ninja/poe2/pob/1a2b', 'https://poe.ninja.scam.com/poe2/profile/a/b/character/c', 'https://scam.com/poe.ninja/poe2/character/x', 'eNrtPd', 'https://poe.ninja/poe1/profile/a/b/character/c', 'https://poe.ninja/poe2/profile/a/b/character/%E0%A4%A']) assert.equal(ninjaPage(u), null, u);
 });

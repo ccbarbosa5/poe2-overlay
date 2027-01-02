@@ -1,4 +1,8 @@
 {
+  "0.29.0": {
+    "en": ["After an update, the app opens with what changed. It shows once.", "Once you have copied the link to your character page, Open poe.ninja goes straight to it. To add another character, it opens the list of your characters."],
+    "pt": ["Depois de atualizar, o app abre mostrando o que mudou. Aparece uma vez só.", "Depois que você copia uma vez o link da página do seu personagem, o botão do poe.ninja abre direto nela. Para trazer outro personagem, ele abre a lista dos seus personagens."]
+  },
   "0.28.0": {
     "en": ["When a new version is ready, What’s new shows its changes before you update, in your language."],
     "pt": ["Quando uma versão nova estiver pronta, o botão Novidades mostra o que muda antes de você atualizar, no seu idioma."]

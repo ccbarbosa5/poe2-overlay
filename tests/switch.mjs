@@ -11,17 +11,34 @@ const wait = async (f, o, ms = 15000) => { const end = Date.now() + ms; for (;;)
 let failed = 0; const check = async (name, f) => { try { await f(); console.log('ok', name); } catch (e) { failed++; console.log('FAILED', name, '|', e.message.split('\n')[0]); } };
 (async () => {
   const open = Engine.prototype.request; let broken = 2, tries = 0; Engine.prototype.request = function (op, ...l) { if (op === 'load') { tries++; if (broken-- > 0) return Promise.reject(new Error('ENGINE_STOPPED test')); } return open.call(this, op, ...l); };
+  const VERSION = JSON.parse(fs.readFileSync('package.json', 'utf8')).version; app.getVersion = () => VERSION;
   await import('../app/main.mjs'); await app.whenReady(); const w = await wait(() => BrowserWindow.getAllWindows().find(x => x.webContents.getURL().endsWith('home.html')), 'window'), js = s => w.webContents.executeJavaScript(s), request = (...l) => js(`void app.request(${l.join()})`), is = s => js(`E?.status === '${s}'`).catch(() => false);
   await check('an engine that does not open: one more try, then Try again, and the character is kept', async () => {
     await wait(() => js("E?.status === 'empty' && !!E.saved && !!document.getElementById('retry')").catch(() => false), 'Try again'); assert.equal(tries, 2); assert.ok(fs.existsSync(file)); await js("document.getElementById('retry').click()"); await wait(() => is('ready'), 'ready'); assert.ok(!await js('E.saved')); Engine.prototype.request = open;
   });
   await wait(() => is('ready'), 'ready');
+  await check('after updating, what changed shows once and goes away for good', async () => {
+    const seen = () => JSON.parse(fs.readFileSync(path.join(folder, 'settings.json'), 'utf8')).seenVersion;
+    await wait(() => js("!!document.querySelector('.newsList')"), 'the news'); assert.deepEqual(await js('E.updated.map(x => x.version)'), [VERSION]); assert.notEqual(seen(), VERSION);
+    await js("document.getElementById('newsBack').click()"); await wait(() => js("!document.querySelector('.newsList') && !E.updated.length"), 'closed'); assert.equal(seen(), VERSION);
+  });
   await check('what to improve starts again after the character is read again', async () => {
     await wait(() => js('E.advice?.total > 1 && !E.advice.fix'), 'the measuring'); await request("'setOption'", "'scenario'", "'maps'"); await wait(() => js("E.cfg.scenario === 'maps' && E.status === 'ready'"), 'maps'); await request("'setOption'", "'scenario'", "'boss'"); await wait(() => js("E.cfg.scenario === 'boss' && E.status === 'ready'"), 'boss');
     await wait(() => js('!!E.advice?.fix'), 'the advice', 40000);
   });
   await check('the same character connected after being forgotten is measured', async () => {
     fs.rmSync(path.join(folder, 'advice.json'), { force: true }); await request("'setOption'", "'scenario'", "'maps'"); await wait(() => js('E.advice?.total > 1 && !E.advice.fix'), 'the measuring'); await request("'forget'"); await wait(() => is('empty'), 'empty'); assert.equal(await js('E.advice'), null, 'the old advice stays');
+    await request("'connect'", code(a)); await wait(() => is('ready'), 'ready'); await wait(() => js('!!E.advice?.fix'), 'the advice', 40000);
+  });
+  await check('poe.ninja opens at the character, and at the list of the account to add another', async () => {
+    const opened = [], open = shell.openExternal, base = 'https://poe.ninja/poe2/profile/someone-1234/league/character/'; shell.openExternal = async u => { opened.push(u); };
+    const page = async () => { opened.length = 0; await js("[...document.querySelectorAll('.panel .bt')].find(b => /Open poe\\.ninja/i.test(b.textContent)).click()"); await wait(() => opened.length, 'the page'); return opened[0]; };
+    try {
+      await request("'connect'", `'${base}First'`); await wait(() => js(`E.page?.url === '${base}First'`), 'the page kept');
+      await request("'setOption'", "'setupDone'", 'true'); await wait(() => js('E.cfg.setupDone'), 'the setup done'); await js('updating = true; render()'); await js("document.getElementById('otherCharacter').click()"); await wait(() => opened.length, 'the list'); assert.equal(opened[0], 'https://poe.ninja/poe2/profile/someone-1234'); await js('updating = false; render()');
+      await request("'forget'"); await wait(() => is('empty'), 'empty'); await wait(() => js("/list of your characters/.test(document.querySelector('.panel').innerText)"), 'the list on the screen'); assert.equal(await page(), 'https://poe.ninja/poe2/profile/someone-1234');
+      await request("'connect'", `'${base}Second'`); await wait(() => js("E.page?.name === 'Second'"), 'the other page'); assert.equal(await page(), base + 'Second');
+    } finally { shell.openExternal = open; }
     await request("'connect'", code(a)); await wait(() => is('ready'), 'ready'); await wait(() => js('!!E.advice?.fix'), 'the advice', 40000);
   });
   await check('a character forgotten while being read does not come back', async () => {
