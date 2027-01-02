@@ -2,11 +2,17 @@
 const MOST = 5, parts = v => String(v).split('.').map(Number), isVersion = v => /^\d+\.\d+\.\d+$/.test(v);
 export const newer = (a, b) => { const x = parts(a), y = parts(b), i = [0, 1, 2].find(n => x[n] !== y[n]); return i !== undefined && x[i] > y[i]; };
 const lines = l => Array.isArray(l) ? l.filter(t => typeof t === 'string' && t.trim() && t.length <= 400).slice(0, 10) : [];
+// "New: Title. The rest." The lines stay plain text, because the versions already installed show them as they are
+const KINDS = { new: /^(?:New|Novo): /, changed: /^(?:Changed|Mudou): /, fixed: /^(?:Fixed|Corrigido): /, other: /^/ }, ORDER = Object.keys(KINDS);
+export function readLine(t) {
+  const kind = ORDER.find(k => KINDS[k].test(t)), rest = t.replace(KINDS[kind], ''), m = rest.match(/^(.{3,80}?)\. (.+)$/s);
+  return { kind, title: m ? m[1] : rest, text: m ? m[2] : null };
+}
 // The versions after "from" up to "to", the newest first
 export function newsBetween(all, from, to, language) {
   if (!all || typeof all !== 'object') return [];
   return Object.keys(all).filter(v => isVersion(v) && !newer(v, to) && newer(v, from)).sort((a, b) => newer(a, b) ? -1 : 1).slice(0, MOST)
-    .map(v => ({ version: v, lines: lines(all[v]?.[language] ?? all[v]?.en) })).filter(x => x.lines.length);
+    .map(v => ({ version: v, lines: lines(all[v]?.[language] ?? all[v]?.en).map(readLine).sort((a, b) => ORDER.indexOf(a.kind) - ORDER.indexOf(b.kind)) })).filter(x => x.lines.length);
 }
 // The list of a version that isn't installed yet. Null when it can't be read: the update works the same without it
 export async function newsOf(version, get = fetch) {

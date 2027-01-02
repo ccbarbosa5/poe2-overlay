@@ -1,26 +1,30 @@
 {
+  "0.31.0": {
+    "en": ["Changed: A clearer list of changes. Each one says if it is new, changed or fixed, with a short title."],
+    "pt": ["Mudou: Lista de mudanças mais clara. Cada uma diz se é nova, se mudou ou se foi corrigida, com um título curto."]
+  },
   "0.30.0": {
-    "en": ["Overlay and Character became one tab, Overlay: your character, how to calculate and the recent items are together.", "The Character tab is new: it shows the items you are wearing and your numbers, such as life, resistances and the biggest hit you can take."],
-    "pt": ["Overlay e Personagem viraram uma aba só, a Overlay: seu personagem, como calcular e os itens recentes ficam juntos.", "A aba Personagem é nova: mostra os itens que você está usando e os seus números, como vida, resistências e o maior golpe que você aguenta."]
+    "en": ["New: Character tab. It shows the items you are wearing and your numbers, such as life, resistances and the biggest hit you can take.", "Changed: Overlay tab. It took over the old Character tab: your character, how to calculate and the recent items are together."],
+    "pt": ["Novo: Aba Personagem. Mostra os itens que você está usando e os seus números, como vida, resistências e o maior golpe que você aguenta.", "Mudou: Aba Overlay. Juntou a antiga aba Personagem: seu personagem, como calcular e os itens recentes ficam na mesma tela."]
   },
   "0.29.0": {
-    "en": ["After an update, the app opens with what changed. It shows once.", "Once you have copied the link to your character page, Open poe.ninja goes straight to it. To add another character, it opens the list of your characters."],
-    "pt": ["Depois de atualizar, o app abre mostrando o que mudou. Aparece uma vez só.", "Depois que você copia uma vez o link da página do seu personagem, o botão do poe.ninja abre direto nela. Para trazer outro personagem, ele abre a lista dos seus personagens."]
+    "en": ["New: What changed, after updating. The app opens with the list, once.", "Changed: Open poe.ninja. Once you have copied the link to your character page, it goes straight there. To add another character, it opens the list of your characters."],
+    "pt": ["Novo: Novidades depois de atualizar. O app abre mostrando o que mudou, uma vez só.", "Mudou: Botão do poe.ninja. Depois que você copia uma vez o link da página do seu personagem, ele abre direto nela. Para trazer outro personagem, abre a sua lista."]
   },
   "0.28.0": {
-    "en": ["When a new version is ready, What’s new shows its changes before you update, in your language."],
-    "pt": ["Quando uma versão nova estiver pronta, o botão Novidades mostra o que muda antes de você atualizar, no seu idioma."]
+    "en": ["New: What’s new button. When a version is ready, it shows the changes before you update, in your language."],
+    "pt": ["Novo: Botão Novidades. Quando uma versão estiver pronta, ele mostra o que muda antes de você atualizar, no seu idioma."]
   },
   "0.27.0": {
-    "en": ["Items are compared by every skill you use with a support, not just one. The verdict shows the average change.", "With Before and after values on, you see what each skill gains or loses.", "If a swap makes one of your skills stop doing damage, the verdict says which one.", "If you had already picked a skill, choose Whole character in the Character tab to use the average."],
-    "pt": ["Os itens são comparados por todas as skills que você usa com suporte, não só por uma. O veredito mostra a média da mudança.", "Com Valores antes e depois ligado, você vê quanto cada skill ganha ou perde.", "Se a troca deixar uma skill sua sem dano, o veredito diz qual é.", "Se você já tinha escolhido uma skill, selecione Personagem inteiro na aba Personagem para usar a média."]
+    "en": ["New: Damage of each skill. With Before and after values on, you see what each skill gains or loses.", "New: Warning about a skill that stops working. If a swap leaves one of your skills without damage, the verdict says which one.", "Changed: Damage of the whole character. Items are compared by every skill you use with a support, and the verdict shows the average. If you had picked a skill, choose Whole character to use it."],
+    "pt": ["Novo: Dano de cada skill. Com Valores antes e depois ligado, você vê quanto cada uma ganha ou perde.", "Novo: Aviso de skill que para de funcionar. Se a troca deixar uma skill sua sem dano, o veredito diz qual é.", "Mudou: Dano do personagem inteiro. Os itens são comparados por todas as skills que você usa com suporte, e o veredito mostra a média. Se você tinha escolhido uma skill, selecione Personagem inteiro para usar."]
   },
   "0.26.0": {
-    "en": ["Each skill of your guide says which uncut gem makes it or levels it up.", "When you can’t use an item yet, the reason is right under the title.", "Fixed: a skill inside another one, such as Temporal Chains in Blasphemy, was shown as missing."],
-    "pt": ["Cada skill da sua build guia diz qual Uncut Gem cria ou sobe o nível dela.", "Quando você ainda não pode usar um item, o motivo aparece logo abaixo do título.", "Corrigido: uma skill dentro de outra, como Temporal Chains no Blasphemy, aparecia como faltando."]
+    "en": ["New: Uncut gem of each skill. Your guide says which one makes the skill or levels it up.", "Changed: Reason when you can’t use an item. It is right under the title.", "Fixed: Skill inside another one. Temporal Chains in Blasphemy, for example, was shown as missing."],
+    "pt": ["Novo: Uncut Gem de cada skill. A build guia diz qual cria ou sobe o nível dela.", "Mudou: Motivo de não poder usar um item. Aparece logo abaixo do título.", "Corrigido: Skill dentro de outra. Temporal Chains no Blasphemy, por exemplo, aparecia como faltando."]
   },
   "0.25.0": {
-    "en": ["The Market list can be dragged or minimized, so it no longer hides the price.", "The chat about the build was removed, because it needed a paid key."],
-    "pt": ["A lista do Mercado pode ser arrastada ou minimizada, então não esconde mais o preço.", "O chat sobre a build foi retirado, porque precisava de uma chave paga."]
+    "en": ["Changed: Market list. It can be dragged or minimized, so it no longer hides the price.", "Changed: Chat about the build. It was removed, because it needed a paid key."],
+    "pt": ["Mudou: Lista do Mercado. Pode ser arrastada ou minimizada, então não esconde mais o preço.", "Mudou: Chat sobre a build. Foi retirado, porque precisava de uma chave paga."]
   }
 }

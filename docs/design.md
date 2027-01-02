@@ -205,3 +205,6 @@ Fixes from a review of the whole code. No new features.
 ## New in 0.30.0
 - The Overlay tab took over what the Character tab had: the choices of the calculation (`calcBox`) sit beside the character, and one bar shows what needs attention (an error, a new version, a missing Spectre) or, without any, how to keep the gear up to date.
 - The Character tab shows the character as it is in game: what it wears (`worn` in the answer of the engine's `load`, drawn by the same `inventory()` as the guide) and its numbers (`sheetOf` in `core/details.mjs`).
+
+## New in 0.31.0
+- The list of changes says what each line is: New, Changed or Fixed, in this order, each with its color, a short title and the explanation. The lines of `news.json` are still plain text ("New: Title. Text."), since the versions already installed read the same file and show it as it is; `readLine` in `core/news.mjs` splits them.

@@ -323,7 +323,7 @@ const openNews = () => { newsOpen = true; render(); }, newsButton = id => E.upda
 function newsCard() {
   const after = E.updated.length > 0, close = () => { newsOpen = false; if (after) P('newsSeen'); else render(); }, l = after ? E.updated : E.news, many = l.length > 1;
   return el('div', { id: 'question', className: 'newsCard', role: 'dialog', ariaModal: 'true', ariaLabel: u.news, onkeydown: e => { if (e.key === 'Escape') close(); } }, el('div', { className: 'pn' }, el('div', { className: 'den' }, el('h2', { textContent: after ? fill(u.updatedTo, l[0].version) : many ? u.news : fill(u.newsIn, l[0].version) }),
-    el('div', { className: 'newsList', tabIndex: 0 }, l.map(x => [many && el('h3', { textContent: `${u.version} ${x.version}` }), el('ul', {}, x.lines.map(t => el('li', { textContent: t })))])),
+    el('div', { className: 'newsList', tabIndex: 0 }, l.map(x => [many && el('h3', { textContent: `${u.version} ${x.version}` }), el('ul', {}, x.lines.map(l => el('li', { className: l.kind }, el('span', { className: 'kind', textContent: u.newsKind[l.kind] ?? '' }), el('div', {}, el('b', { textContent: l.title }), l.text && el('p', { textContent: l.text })))))])),
     el('div', { style: 'display:flex;gap:10px;justify-content:flex-end' }, after ? bt(u.gotIt, close, 'pr', { id: 'newsBack' }) : [bt(u.back, close, '', { id: 'newsBack' }), bt(u.updateNow, () => P('updateNow'), 'pr')]))));
 }
 function steps() {
