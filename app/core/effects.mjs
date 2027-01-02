@@ -13,16 +13,18 @@ export function effects(before, after, T) {
   // Spirit: a build stored by an old PoB2 comes without the quest rewards, and then nothing can be said about it
   const free = b.SpiritUnreserved, l = (after.spirit ?? []).filter(x => x.cost > 0);
   if (free < 0 && a.SpiritUnreserved >= 0) { const one = l.filter(x => x.cost >= -free).sort((x, y) => x.cost - y.cost); stops.push(F.spirit(Math.ceil(-free), [...new Set((one.length ? one : l).map(x => x.name))].slice(0, 3))); }
-  const s = before.skill, t = after.skill, same = s && t && s.key === t.key;
-  if (same && s.manaCost <= a.ManaUnreserved && t.manaCost > b.ManaUnreserved) stops.push(F.mana(t.name)); // can't be used even once
-  if (same && s.lifeCost < a.LifeUnreserved && t.lifeCost >= b.LifeUnreserved && t.lifeCost > 0) stops.push(F.life(t.name));
+  const pairs = (before.parts ? before.parts.map((s, i) => [s, after.parts?.[i]]) : [[before.skill, after.skill]]).filter(([s, t]) => s && t && s.key === t.key);
+  for (const [s, t] of pairs) {
+    if (s.manaCost <= a.ManaUnreserved && t.manaCost > b.ManaUnreserved) stops.push(F.mana(t.name)); // can't be used even once
+    if (s.lifeCost < a.LifeUnreserved && t.lifeCost >= b.LifeUnreserved && t.lifeCost > 0) stops.push(F.life(t.name));
+  }
   for (const k of CHARGES) both((b[k] ?? 0) - (a[k] ?? 0), x => F.chargesDown(x, F[k]), x => F.chargesUp(x, F[k]));
   both((b.EnemyCurseLimit ?? 0) - (a.EnemyCurseLimit ?? 0), F.cursesDown, F.cursesUp);
-  if (same && t.dps > 0) {
+  for (const [s, t] of pairs) if (t.dps > 0) {
     both((t.projectiles ?? 0) - (s.projectiles ?? 0), F.projectilesDown, F.projectilesUp);
     const area = s.radius > 0 && t.radius > 0 ? Math.round((t.radius / s.radius - 1) * 100) : 0; if (area <= -10) lost.push(F.areaDown(-area)); else if (area >= 10) won.push(F.areaUp(area));
   }
   const speed = Math.round(((b.MovementSpeedMod ?? 1) / (a.MovementSpeedMod || 1) - 1) * 100); if (speed <= -5) lost.push(F.speedDown(-speed)); else if (speed >= 5) won.push(F.speedUp(speed));
   const stun = a.StunThreshold > 0 ? Math.round((b.StunThreshold / a.StunThreshold - 1) * 100) : 0; if (stun <= -25) lost.push(F.stun(-stun));
-  return { stops, lost, won };
+  return { stops, lost: [...new Set(lost)], won: [...new Set(won)] };
 }

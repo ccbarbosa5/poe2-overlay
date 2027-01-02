@@ -9,6 +9,8 @@ import { wanted } from './advice.mjs';
 // Items from the game in other languages count too: the answer says which languages work, instead of nothing happening
 const RARITY = /^(Rarity|Raridade|Seltenheit|Rareté|Rareza|Редкость|ความหายาก|아이템 희귀도|レアリティ|稀有度)\s?[:：]/m;
 export const isItem = t => RARITY.test(t) && /^-{4,}$/m.test(t.replace(/\r/g, ''));
+// The whole character: what the swap does to each skill, each one counting the same
+const eachSkill = (before, s, T) => before.parts && s.parts ? before.parts.map((x, i) => ({ name: x.key === 'minions' ? T.ui.minions : x.name, from: x.dps, to: s.parts[i].dps, change: pct(s.parts[i].dps, x.dps) ?? 0 })) : null;
 const pct = (d, a) => a > 0 ? Math.round((d / a - 1) * 1000) / 10 : null;
 
 export function judge(s, before, r, T, incomplete) {
@@ -25,8 +27,8 @@ export function judge(s, before, r, T, incomplete) {
     if (names.length) { stops = true; broken.push(lost > 0 ? T.loses(lost, T.attr[k], names) : T.breaks(T.list(names), others[0].n, T.attr[k], names.length)); }
     if (supports) { short = true; broken.push(lost > 0 && !names.length ? T.losesSupports(lost, supports.n, T.attr[k]) : T.breaksSupports(supports.n, T.attr[k])); }
   }
-  const missing = [...own, ...broken];
-  const fx = effects(before, s, T); missing.push(...fx.stops);
+  const missing = [...own, ...broken], parts = eachSkill(before, s, T);
+  const fx = effects(before, s, T); fx.stops.push(...(parts ?? []).filter(x => x.from > 0 && !x.to).map(x => T.why.stops(x.name))); missing.push(...fx.stops);
   if (r.requiredLevel > r.level) { own.unshift(T.level(r.requiredLevel, r.level)); missing.unshift(own[0]); }
   const drops = ['FireResist', 'ColdResist', 'LightningResist'].filter(k => b[k] < 75 && b[k] < a[k]);
   const risk = drops.filter(k => a[k] - b[k] >= 15 || b[k] < 0);
@@ -42,7 +44,7 @@ export function judge(s, before, r, T, incomplete) {
   if (v[0] >= 2 && missing.length) [v, reasons] = own.length ? [[1.5, 'mixed', T.notYet], own] : broken.length ? [[1.5, 'mixed', T.breaksOther], broken] : [[1.5, 'mixed', T.losesSkill], fx.stops];
   if (incomplete && v[1] === 'good') v[1] = 'mixed';
   return { stops, short, score: v[0], color: v[1], title: v[2], reasons, damage, survival, gains: fx.won, warnings: [...missing, ...fx.lost, ...drops.map(k => T.resDrops(T.res[k], b[k]))],
-    otherSkill: before.skill?.key !== s.skill?.key, amounts: { damage: [before.dps, s.dps], survival: [a.TotalEHP, b.TotalEHP] }, details: buildDetails(before, s, T) };
+    otherSkill: before.skill?.key !== s.skill?.key, parts, amounts: { damage: parts ? null : [before.dps, s.dps], survival: [a.TotalEHP, b.TotalEHP] }, details: buildDetails(before, s, T) };
 }
 
 export async function evaluate(engine, original, language = 'en', guide = null, withOthers = false, advice = null) {
@@ -53,7 +55,7 @@ export async function evaluate(engine, original, language = 'en', guide = null, 
   const hidden = /^(Unidentified|Não Identificado)$/m.test(text);
   const r = await engine.request('item', { text: en, others: withOthers });
   leftOut = [...leftOut, ...r.notCalculated];
-  const base = { type: 'item', skill: r.skill === 'minions' ? T.ui.minions : r.skill, text: en, piece: r.type, name: name ?? r.name, rarity: r.rarity, base: r.base === r.name ? null : r.base };
+  const base = { type: 'item', skill: r.skill === 'minions' ? T.ui.minions : r.skill === 'overall' ? T.ui.overall : r.skill, text: en, piece: r.type, name: name ?? r.name, rarity: r.rarity, base: r.base === r.name ? null : r.base };
   if (!r.results.length) return { ...base, color: 'neutral', title: T.notGear, sub: T.notGearSub, warnings: [], others: [] };
   const l = r.results.map(s => ({ slot: s.slot, current: s.current ?? null, same: !!s.same, displaces: !!s.displaces, where: s.displaces ? T.insteadOfShield : T.slotNames[s.jewel ? 'jewel' : s.slot] ?? s.slot, ...judge(s, r.before, r, T, leftOut.length > 0 || hidden) }));
   const sum = x => (x.damage ?? 0) + (x.survival ?? 0);
@@ -69,7 +71,7 @@ export async function evaluate(engine, original, language = 'en', guide = null, 
     const all = [...new Set(sides.flatMap(x => x.warnings))];
     m.warnings = all.map(w => { const who = sides.filter(x => x.warnings.includes(w)); return who.length === sides.length ? w : `${who.map(label).join(', ')}: ${w}`; });
     m.gains = [...new Set(sides.flatMap(x => x.gains))].map(w => { const who = sides.filter(x => x.gains.includes(w)); return who.length === sides.length ? w : `${who.map(label).join(', ')}: ${w}`; });
-    base.sides = sides.map(x => ({ slot: x.slot, label: label(x), current: x.current, best: x === m && x.score >= 2, damage: x.damage, survival: x.survival, amounts: x.amounts, details: x.details, otherSkill: x.otherSkill }));
+    base.sides = sides.map(x => ({ slot: x.slot, label: label(x), current: x.current, best: x === m && x.score >= 2, damage: x.damage, survival: x.survival, amounts: x.amounts, parts: x.parts, details: x.details, otherSkill: x.otherSkill }));
   }
   const onList = r.results[0].jewel ? [] : wanted(advice, en);
   const about = [...(hidden ? [T.hidden] : leftOut.length ? [T.incomplete] : []), ...(r.before.dps > 0 ? [] : [T.noDamage])]; // about the measurement itself: always shown

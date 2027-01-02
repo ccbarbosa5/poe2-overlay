@@ -19,12 +19,13 @@ const val = (x, f) => (x < 0 ? '−' : '') + dec(x) + (f === 'p' ? '%' : '');
 // The item fits in two or three places: one column for each, with every number
 function pair(r, sides, T, has) {
   const today = sides.length < 3, row = (c, name, now, cells) => el('div', { className: 'both-row ' + c }, el('div', { className: 'both-name' }, el('span', {}, name), today && now != null && el('span', { className: 'm', textContent: now })), cells.map((x, i) => el('div', { className: sides[i].best ? 'both-best' : '' }, x)));
-  const main = (k, name) => has(k) && sides.some(s => s[k] != null) && row('both-main', k === 'damage' && r.skill ? [name, el('small', { textContent: r.skill })] : name, has('amounts') ? dec(sides[0].amounts[k][0], 0) : null, sides.map(s => [el('b', { className: tone(s[k]), textContent: s[k] == null ? '–' : pct(s[k], T) }), has('amounts') && el('small', { textContent: dec(s.amounts[k][1], 0) })]));
+  const main = (k, name) => has(k) && sides.some(s => s[k] != null) && row('both-main', k === 'damage' && r.skill ? [name, el('small', { textContent: r.skill })] : name, has('amounts') && sides[0].amounts[k] ? dec(sides[0].amounts[k][0], 0) : null, sides.map(s => [el('b', { className: tone(s[k]), textContent: s[k] == null ? '–' : pct(s[k], T) }), has('amounts') && s.amounts[k] && el('small', { textContent: dec(s.amounts[k][1], 0) })]));
   const groups = Object.keys(T.group).filter(g => has(g) && sides.some(s => s.details?.[g]));
   const list = g => { const seen = new Map(); for (const s of sides) for (const l of s.details[g] ?? []) seen.set(l.name, l); return Object.values(T.stat).filter((n, i, a) => seen.has(n) && a.indexOf(n) === i).map(n => seen.get(n)); };
   return el('div', { className: 'both' + (today ? '' : ' three'), style: `--n:${sides.length}` },
     row('both-head', '', has('amounts') || groups.length ? T.today : null, sides.map(s => [el('strong', { textContent: s.label }), el('small', { textContent: s.current ? s.current.split(', ')[0] : T.emptySlot })])),
     main('damage', T.damage), main('survival', T.survival),
+    has('damage') && has('amounts') && sides[0].parts && [el('h3', { textContent: T.ui.eachSkill }), sides[0].parts.map((p, i) => row('', p.name, dec(p.from, 0), sides.map(s => el('b', { className: tone(s.parts[i].change), textContent: pct(s.parts[i].change, T) }))))],
     groups.map(g => [el('h3', { textContent: T.group[g] }), list(g).map(l => row('', l.name, val(l.from, l.f), sides.map(s => { const x = s.details[g]?.find(y => y.name === l.name), d = x ? x.to - x.from : 0; return el('b', { className: tone(d), textContent: g === 'offence' && s.otherSkill ? '–' : d ? signed(d) : T.same }); })))]));
 }
 
@@ -45,13 +46,15 @@ function verdict(r, T, shown) {
   const has = k => shown.includes(k), det = r.details ?? {}, worth = r.survival != null && r.score != null && r.score >= 0;
   const [name, base] = names(r), groups = worth ? Object.keys(r.sides ? Object.assign({}, ...r.sides.map(s => s.details)) : det).filter(has) : [];
   if (!r.name) return el('div', { className: 'pn ver wait ' + (r.color ?? 'neutral') }, el('div', { className: 'den' }, el('div', { className: 'tit', textContent: r.title }), r.sub && el('div', { className: 'sub', textContent: r.sub })));
-  const side = (k, n) => { const v = r[k]; if (!has(k) || v == null) return null; const [a, b] = r.amounts[k].map(x => dec(x, x < 100 ? 1 : 0)); return el('div', {}, el('span', { className: 'm', textContent: n }), el('b', { className: tone(v), textContent: pct(v, T) }), k === 'damage' && r.skill && el('small', { textContent: r.skill }), has('amounts') && el('small', { textContent: a === b ? a : fill(T.from, a, b) })); };
+  const side = (k, n) => { const v = r[k]; if (!has(k) || v == null) return null; const [a, b] = (r.amounts[k] ?? []).map(x => dec(x, x < 100 ? 1 : 0)); return el('div', {}, el('span', { className: 'm', textContent: n }), el('b', { className: tone(v), textContent: pct(v, T) }), k === 'damage' && r.skill && el('small', { textContent: r.skill }), has('amounts') && a != null && el('small', { textContent: a === b ? a : fill(T.from, a, b) })); };
   const cols = worth ? [side('damage', T.damage), side('survival', T.survival)].filter(Boolean) : [];
+  const parts = worth && has('damage') && has('amounts') && r.parts;
   const sides = worth && r.sides?.length > 1 ? r.sides : null;
-  return el('div', { className: `pn ver ${r.color ?? 'neutral'}${groups.length > 3 ? ' dense' : ''}` }, el('div', { className: 'den' },
+  return el('div', { className: `pn ver ${r.color ?? 'neutral'}${groups.length + !!parts > 3 ? ' dense' : ''}` }, el('div', { className: 'den' },
     el('div', { className: 'header' }, r.slot && el('div', { className: 'slot' }, picture(r.slot, r.piece)), el('div', {}, el('div', { className: 'name ' + (r.rarity ?? ''), textContent: name }), base && el('div', { className: 'name base ' + (r.rarity ?? ''), textContent: base })), r.closeKey && el('div', { className: 'closes' }, el('span', { className: 'hotkey', textContent: r.closeKey }), T.ui.closes)),
     el('div', { className: 'divider' }, el('i')), el('div', { className: 'tit', textContent: r.title }), r.sub && el('div', { className: 'sub', textContent: r.sub }), (r.reasons ?? []).map(a => el('div', { className: 'sub reason', textContent: a })),
     sides ? pair(r, sides, T, has) : [cols.length > 0 && el('div', { className: 'cols' }, cols),
+    parts && el('div', { className: 'det' }, el('h3', { textContent: T.ui.eachSkill }), parts.map(p => el('div', {}, el('span', { textContent: p.name }), el('span', { className: 'm', textContent: dec(p.to, 0) }), el('b', { className: tone(p.change), textContent: pct(p.change, T) })))),
     groups.map(g => el('div', { className: 'det' + (DOUBLES.includes(g) && det[g].length > 1 ? ' double' : '') }, el('h3', { textContent: T.group[g] }), det[g].map(l => el('div', {}, el('span', { textContent: l.name }), el('span', { className: 'm', textContent: val(l.to, l.f) }), el('b', { className: tone(l.to - l.from), textContent: signed(l.to - l.from) })))))],
     worth && (r.why?.length ? r.why : r.whyWait ? [T.whyWait] : []).map(a => el('div', { className: 'note' }, ic('eye'), el('span', { className: r.why?.length ? '' : 'm', textContent: a }))),
     has('warnings') && (r.gains ?? []).slice(0, 3).map(a => el('div', { className: 'note' }, ic('ok'), el('span', { textContent: a }))),

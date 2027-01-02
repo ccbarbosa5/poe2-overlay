@@ -89,7 +89,7 @@
 - Fixed, all found by random clicking and by stopping things halfway (`tests/switch.mjs`): "What helps the most" stuck after the character was read again; a character changed while being read came back; a failed second reading left no character; the engine, after stopping, came back without its build; Try again did nothing on the comparison; the gem order stuck after going to another stage and back; another guide opened at a stage it doesn't have; a guide with only new gems or passives wasn't shown again; the reason went missing when something else was measured at the same time; white and magic items of a PoB2 guide showed a number as their base; the game's "You cannot use this item" notice was taken as the item's name; a PoB2 file still being saved reached the engine; a gem that brings a skill of its own stayed on the character after being measured, and changed the numbers after it; Alt+E pressed during a slow measuring could be lost, or take another item copied since.
 
 ## Rules
-- **Any build:** the damage measured is the character's main skill or the sum of the minions, whichever is higher. The user can change it.
+- **Any build:** the damage measured is the whole character's (see 0.27.0). The user can pick one skill, or the minions, instead. With only one skill to measure, the main one is used.
 - **Connection:** the user pastes a build link or code (the app doesn't grab it by itself), or picks a build saved in PoB2 on the PC (the file is followed).
 - **GGG login:** only once the app has its own registration. PoB2's login uses the "Path of Building" identity and won't be reused.
 - **Privacy:** data stays on the PC. The internet is used to download the link the user pasted, to check for new versions and, when the user asks for a loot filter, to download NeverSink's.
@@ -186,3 +186,10 @@ Fixes from a review of the whole code. No new features.
 ## New in 0.26.0
 - Each skill of the guide says which uncut gem makes it (Uncut Skill Gem or Uncut Spirit Gem) and the lowest level that works; for a skill the character has, the one that takes its gem to the next level (`uncutOf` in the engine, `uncut` in `core/plan.mjs`). PoB2's data doesn't name the uncut gem: Spirit Gems are the persistent skills of tiers 4, 8 and 14, which are exactly the 60 on the game's published list, while persistent minions (skeletons, Tame Beast) come from Uncut Skill Gems. Spectre comes from Bind Spectre. Nothing is shown for a skill an item gives, or for supports.
 - Fixed: a skill inside another one (Temporal Chains in Blasphemy) was always shown as missing, because only support gems were read there. It now counts, with its own gem level, whether the guide lists it as a slot (`.build`) or as a skill (code).
+
+## New in 0.27.0
+- Damage of the whole character (`overall` and `average` in the engine, key `overall`), now the default. It measures every skill the player uses and answers the average of how much each one changes, where today is 10000. That index is never shown: the screens show the percentage and, with "Before and after values" on, each skill's own numbers.
+- Why an average and not a sum: one skill with a huge number (Snap, 57% of the sum on the character it was built for) would decide everything, and nobody uses every skill at once.
+- What counts: skills with at least one support that do damage. Left out: triggers, heralds, blocking skills, basic attacks and skills without supports. The minions count together as one skill. With fewer than two, the option isn't offered.
+- A skill that stops doing damage with the swap is named in the verdict. Mana, life, projectile and area warnings look at every skill measured.
+- Whoever had already picked a skill keeps it.

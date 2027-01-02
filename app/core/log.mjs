@@ -28,7 +28,7 @@ const num = v => Number.isFinite(v) ? Math.round(v * 10) / 10 : v ?? '?', yes = 
 // Text the user pastes to whoever helps them. Always in English, so anyone on the project can read it.
 export function buildReport({ version, system, checks, cfg, build, worn = [], recent = [], guide, events = [] }, names = []) {
   const b = build, s = b?.stats ?? {}, l = [`PoE2 Overlay ${version}`, system, '', 'CHECKS', ...Object.entries(checks).map(([k, v]) => `  ${k}: ${yes(v)}`), '',
-    'CHARACTER', b ? `  ${b.className} / ${b.ascendancy}, level ${b.level}, skill ${b.mainSkill}, damage ${num(b.dps)}, survival ${num(s.TotalEHP)}` : '  none'];
+    'CHARACTER', b ? `  ${b.className} / ${b.ascendancy}, level ${b.level}, skill ${b.mainSkill}, ${b.compared ? `average of ${b.compared} skills` : `damage ${num(b.dps)}`}, survival ${num(s.TotalEHP)}` : '  none'];
   if (b) l.push(`  life ${num(s.Life)}, shield ${num(s.EnergyShield)}, resist ${['Fire', 'Cold', 'Lightning', 'Chaos'].map(k => num(s[k + 'Resist'])).join('/')}, spectre ${b.spectre ? b.spectre.name ?? 'not chosen' : 'none'}`);
   l.push(`  source ${cfg.source?.type ?? 'none'}, against ${cfg.scenario}, language ${cfg.language}, shows ${cfg.shown.join(' ')}, shortcut ${cfg.shortcut ?? 'Ctrl+C'} / ${cfg.equipShortcut}, guide ${guide ? guide.items.length + ' items' : 'none'}`);
   for (const [i, r] of recent.slice(0, 2).entries()) l.push('', i ? 'ITEM BEFORE IT' : 'LAST ITEM', `  verdict: ${r.title} (${r.slot}), damage ${num(r.damage)}%, survival ${num(r.survival)}%, replaces ${r.current ?? 'nothing'}`, ...(r.warnings ?? []).map(w => '  warning: ' + w), ...(r.leftOut ?? []).map(w => '  left out: ' + w), ...String(r.text ?? '').split('\n').map(x => '  > ' + x));

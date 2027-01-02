@@ -192,9 +192,10 @@ local function countSupports(g)
 	return n
 end
 
--- Measures the skills. want = nil: all; "minions": minions only; any other key: just that one. only: every skill of this one group
+-- Measures the skills. want = nil: all; "minions": minions only; a table: the whole character (see overall); any other key: just that one. only: every skill of this one group
 local function skills(want, only)
 	local list, seen, before, nth, many = {}, {}, build.mainSocketGroup, 0, #spectreGems() > 1
+	local every = type(want) == "table" and want
 	for i, g in ipairs(build.skillsTab.socketGroupList) do
 		local gem = mainGem(g)
 		if gem and g.enabled and isSpectre(gem) then nth = nth + 1 end -- two Spectre gems are two skills
@@ -203,7 +204,7 @@ local function skills(want, only)
 				local ef = sk.activeEffect.grantedEffect
 				local isDefault = (gem.gemId or gem.gemData.id or ""):match("PlayerDefault") and true or nil
 				local key = clean(gem.gemData.name) .. "|" .. ef.id .. (nth > 1 and isSpectre(gem) and "|" .. nth or "")
-				if (sk.minion and ef.name ~= "Command" and (not want or want == "minions" or want == key)) or (not sk.minion and (not want or want == key)) then
+				if (sk.minion and ef.name ~= "Command" and (not want or want == "minions" or want == key or every and every.keys.minions)) or (not sk.minion and (not want or want == key or every and every.keys[key])) then
 					local prev = g.mainActiveSkill
 					build.mainSocketGroup, g.mainActiveSkill = i, k
 					local ok, env = pcall(calcs.buildOutput, build, "MAIN")
@@ -258,11 +259,43 @@ local function lacking(o)
 	return r
 end
 
+-- The whole character: every skill the player uses (with at least one support; not triggers, heralds or basic attacks), and the minions together as one. Nil when there is only one
+local INDEX = 10000
+local function overall(list)
+	local w, minions, supports = { list = {}, keys = {}, gems = {} }, 0, 0
+	for _, h in ipairs(list) do if h.minion then minions = minions + h.dps; supports = math.max(supports, h.supports) end end
+	local function add(key, name) w.list[#w.list + 1] = { key = key, name = name }; w.keys[key] = true end
+	for _, h in ipairs(list) do
+		if not h.minion and h.main and not h.isDefault and h.supports > 0 and h.dps > 0 and not w.keys[h.key] then add(h.key, h.name); w.gems[h.key:match("^[^|]+")] = true end
+	end
+	if minions > 0 and supports > 0 then
+		add("minions", "Minions")
+		for _, h in ipairs(list) do if h.minion then w.gems[h.key:match("^[^|]+")] = true end end
+	end
+	return #w.list > 1 and w or nil
+end
+-- Each skill counts the same, however hard it hits: dps is the average of what each one does compared to today, where today is INDEX. Not real damage, only good to compare
+local function average(want, list)
+	local by, parts, total = {}, {}, 0
+	for _, h in ipairs(list) do
+		local k = h.minion and "minions" or h.key
+		if k ~= "minions" then by[k] = h else by[k] = by[k] or { key = k, name = "Minions", dps = 0 }; by[k].dps = by[k].dps + h.dps end
+	end
+	for i, x in ipairs(want.list) do
+		local p = by[x.key] or { key = x.key, name = x.name, dps = 0 }
+		x.base = x.base or p.dps
+		if x.base > 0 then total = total + p.dps / x.base end
+		parts[i] = p
+	end
+	return total / #want.list * INDEX, parts
+end
+
 local function measure(want, sameSpirit)
 	if not sameSpirit then countSpectres() end
 	local r, dps, skill = {}, 0, nil -- skill: the hardest hitting one, for the details
-	local minions = {}
-	if want then for _, h in ipairs(skills(want)) do if h.minion then minions[#minions + 1] = { name = h.minion, count = h.count } end; dps = dps + h.dps; if not skill or h.dps > skill.dps then skill = h end end end
+	local minions, parts, list = {}, nil, want and skills(want)
+	if want then for _, h in ipairs(list) do if h.minion then minions[#minions + 1] = { name = h.minion, count = h.count } end; dps = dps + h.dps; if not skill or h.dps > skill.dps then skill = h end end end
+	if type(want) == "table" then skill = nil; dps, parts = average(want, list) end
 	local o = build.calcsTab.mainOutput
 	for _, k in ipairs(STATS) do r[k] = round(o[k]) end
 	local spirit = {} -- what takes Spirit, to say what a shortage would turn off
@@ -270,7 +303,7 @@ local function measure(want, sameSpirit)
 		local n = sk.skillData.SpiritReservedBase
 		if n and n > 0 then spirit[#spirit + 1] = { name = clean(sk.activeEffect.grantedEffect.name), cost = round(n) } end
 	end
-	return { stats = r, dps = round(dps), skill = skill, lacking = lacking(o), minions = minions, spectres = SPECTRES, spirit = spirit }
+	return { stats = r, dps = round(dps), skill = skill, parts = parts, lacking = lacking(o), minions = minions, spectres = SPECTRES, spirit = spirit }
 end
 
 ------------------------------------------------------------------ items
@@ -372,8 +405,10 @@ function OPS.load(p)
 		end
 	end
 	if #each > 1 then table.sort(each, function(a, b) return a.dps > b.dps end); for _, h in ipairs(each) do options[#options + 1] = h end end
+	local whole = overall(list)
+	if whole then table.insert(options, 1, { key = "overall", name = "Whole character", supports = 0, dps = 0 }) end
 	for _, h in ipairs(options) do if h.key == p.mainSkill then best = h end end
-	best = best or own or auto or options[1]
+	best = best or own or auto or options[whole and 2 or 1]
 	local gems, names, defined = {}, {}, true
 	local planned = {}
 	for g in pairs(PLANNED) do local gem = mainGem(g); if gem then planned[gem] = true end end
@@ -385,9 +420,11 @@ function OPS.load(p)
 	local spectreName = #gems > 0 and { defined = defined, name = names[1] and table.concat(names, ", ") or nil, gems = gems } or nil
 	local equippedCount = 0
 	for _, slot in ipairs(build.itemsTab.orderedSlots) do if slot.selItemId and slot.selItemId ~= 0 and not slot.nodeId then equippedCount = equippedCount + 1 end end
-	LIVE = { p = p, want = best and best.key, before = measure(best and best.key) }
+	local want = best and best.key
+	if want == "overall" then want = whole end
+	LIVE = { p = p, want = want, before = measure(want) }
 	return { className = build.spec.curClassName, ascendancy = build.spec.curAscendClassName, level = build.characterLevel, equippedCount = equippedCount,
-		skills = options, mainSkill = best and best.key, spectre = spectreName, dps = LIVE.before.dps, stats = LIVE.before.stats, lacking = LIVE.before.lacking, spectres = LIVE.before.spectres }
+		skills = options, mainSkill = best and best.key, compared = want == whole and whole and #whole.list or nil, spectre = spectreName, dps = LIVE.before.dps, stats = LIVE.before.stats, lacking = LIVE.before.lacking, spectres = LIVE.before.spectres }
 end
 function OPS.types(p) -- type of each base, to pick its picture
 	local r, byName = {}, {}
@@ -450,11 +487,11 @@ function OPS.item(p)
 	if not LIVE then error("NO_BUILD", 0) end
 	local it, tab = newItem(p.text), build.itemsTab
 	local r = { name = clean(it.name), base = it.baseName, rarity = it.rarity, type = artType(it.base), requiredLevel = it.requirements and it.requirements.level or 0, level = build.characterLevel,
-		skill = LIVE.want == "minions" and "minions" or LIVE.before.skill and LIVE.before.skill.name or nil, before = LIVE.before, notCalculated = notCalculated(it), results = {} }
+		skill = type(LIVE.want) == "table" and "overall" or LIVE.want == "minions" and "minions" or LIVE.before.skill and LIVE.before.skill.name or nil, before = LIVE.before, notCalculated = notCalculated(it), results = {} }
 	local names, displaces = {}, {}
 	local wornSlot, exact = findWorn(tab, it)
 	if exact and (not p.slot or wornSlot.slotName == p.slot) then
-		r.results[1] = { slot = wornSlot.slotName, current = clean(it.name), jewel = wornSlot.nodeId and true or nil, same = true, stats = LIVE.before.stats, dps = LIVE.before.dps, skill = LIVE.before.skill }
+		r.results[1] = { slot = wornSlot.slotName, current = clean(it.name), jewel = wornSlot.nodeId and true or nil, same = true, stats = LIVE.before.stats, dps = LIVE.before.dps, skill = LIVE.before.skill, parts = LIVE.before.parts }
 		return r
 	end
 	local pieces = { unpack(PIECES) }
@@ -526,11 +563,12 @@ function OPS.worst(p)
 	for _, e in ipairs(LIVE.before.lacking) do before[e.id] = true end
 	local worst = d.dps
 	for _, e in ipairs(d.lacking) do
-		if e.supports and not before[e.id] and d.skill then
+		if e.supports and not before[e.id] and (d.skill or d.parts) then
 			local color, losses = ({ Str = 1, Dex = 2, Int = 3 })[e.attr], {}
 			for _, g in ipairs(build.skillsTab.socketGroupList) do
 				local gem = mainGem(g)
-				if gem and g.enabled and d.skill.key:sub(1, #clean(gem.gemData.name) + 1) == clean(gem.gemData.name) .. "|" then
+				local name = gem and clean(gem.gemData.name)
+				if gem and g.enabled and (d.parts and LIVE.want.gems[name] or d.skill and d.skill.key:sub(1, #name + 1) == name .. "|") then
 					for _, x in ipairs(g.gemList) do
 						if x.enabled and x.gemData and x.gemData.grantedEffect.support and x.gemData.grantedEffect.color == color then
 							x.enabled = false; build.skillsTab:ProcessSocketGroup(g); frame()
@@ -578,7 +616,7 @@ function OPS.why(p)
 		equip(p.slot, p.text); WHY.full = measure(LIVE.want)
 		local it = newItem(p.text)
 		WHY.base = (it.base.weapon or it.base.armour) and true or nil
-		if WHY.full.dps == 0 and LIVE.before.dps > 0 then WHY.stops = LIVE.before.skill and LIVE.before.skill.name or ""; if WHY.full.stats.TotalEHP == LIVE.before.stats.TotalEHP then WHY.probes = {} end end
+		if WHY.full.dps == 0 and LIVE.before.dps > 0 then local n = {}; for _, x in ipairs(LIVE.before.parts or {}) do n[#n + 1] = x.name end; WHY.stops = LIVE.before.skill and LIVE.before.skill.name or table.concat(n, ", "); if WHY.full.stats.TotalEHP == LIVE.before.stats.TotalEHP then WHY.probes = {} end end
 	end
 	if not WHY or WHY.tag ~= p.tag then error("NO_WHY", 0) end
 	local t0 = os.clock()

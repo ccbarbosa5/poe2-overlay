@@ -106,7 +106,7 @@ All in **Settings**: pick another key to check items, change the **I equipped th
 <details>
 <summary><b>Limits</b></summary>
 
-- The app measures one main skill at a time, or the sum of your minions. Check in **Character** that the right one is selected.
+- Damage is measured for the **whole character**: every skill you use with at least one support, each counting the same, and your minions together as one. The result is the average change, not your real damage in a fight. To compare by a single skill, pick it in **Character**.
 - The build code does not say which Spectre you use. If you have one, pick it in **Character**.
 - The guide build does not replace your character: items are always compared with what you wear today.
 - The **Compare** tab measures one item at a time, gear only: it does not compare passives or gems. Unique items from the guide are measured with average values.
