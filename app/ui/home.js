@@ -321,10 +321,12 @@ function question() {
 // What the new version brings: before updating, from the button; after, by itself and only once
 const openNews = () => { newsOpen = true; render(); }, newsButton = id => E.update?.phase === 'ready' && E.news.length > 0 && bt(u.news, openNews, 'pq', { id });
 function newsCard() {
-  const after = E.updated.length > 0, close = () => { newsOpen = false; if (after) P('newsSeen'); else render(); }, l = after ? E.updated : E.news, many = l.length > 1;
-  return el('div', { id: 'question', className: 'newsCard', role: 'dialog', ariaModal: 'true', ariaLabel: u.news, onkeydown: e => { if (e.key === 'Escape') close(); } }, el('div', { className: 'pn' }, el('div', { className: 'den' }, el('h2', { textContent: after ? fill(u.updatedTo, l[0].version) : many ? u.news : fill(u.newsIn, l[0].version) }),
-    el('div', { className: 'newsList', tabIndex: 0 }, l.map(x => [many && el('h3', { textContent: `${u.version} ${x.version}` }), el('ul', {}, x.lines.map(l => el('li', { className: l.kind }, el('span', { className: 'kind', textContent: u.newsKind[l.kind] ?? '' }), el('div', {}, el('b', { textContent: l.title }), l.text && el('p', { textContent: l.text })))))])),
-    el('div', { style: 'display:flex;gap:10px;justify-content:flex-end' }, after ? bt(u.gotIt, close, 'pr', { id: 'newsBack' }) : [bt(u.back, close, '', { id: 'newsBack' }), bt(u.updateNow, () => P('updateNow'), 'pr')]))));
+  const after = E.updated.length > 0, close = () => { newsOpen = false; if (after) P('newsSeen'); else render(); }, l = after ? E.updated : E.news;
+  const all = l.flatMap(x => x.lines), picture = a => a === 'portrait' ? E.build && portrait(E.build) : a && el('div', { className: 'ret' }, el('img', { alt: '', draggable: false, src: `art/pieces/${a}.webp`, onerror: e => e.target.parentNode?.remove() }));
+  const line = x => el('div', { className: 'line' }, x.kind === 'new' && picture(x.art), el('div', {}, el('b', { textContent: x.title }), x.text && el('p', { textContent: x.text })));
+  return el('div', { className: 'newsCard', role: 'dialog', ariaModal: 'true', ariaLabel: u.news, onkeydown: e => { if (e.key === 'Escape') close(); } }, el('div', { className: 'gate' }), el('div', { className: 'told' }, el('h1', { textContent: `${u.version} ${l[0].version}` }), el('p', { className: 'sub', textContent: after ? u.updatedSub : u.readySub }),
+    el('div', { className: 'newsList', tabIndex: 0 }, ['new', 'changed', 'fixed', 'other'].map(k => { const some = all.filter(x => x.kind === k); return some.length > 0 && el('section', { className: k }, u.newsKind[k] && el('h2', { textContent: u.newsKind[k] }), some.map(line)); })),
+    el('div', { className: 'do' }, after ? bt(u.gotIt, close, 'pr', { id: 'newsBack' }) : [bt(u.updateNow, () => P('updateNow'), 'pr'), bt(u.back, close, '', { id: 'newsBack' })])));
 }
 function steps() {
   const nextButtons = step === 2 ? [bt(E.guide ? u.continueLabel : u.skip, () => { step = 3; tried = null; P('preview'); render(); }, E.guide ? 'pr' : '')] : step === 3 ? [bt(u.back, () => { step = 2; render(); }), bt(u.finish, () => { tab = 'Home'; A('setupDone', true); }, 'pr')] : [];

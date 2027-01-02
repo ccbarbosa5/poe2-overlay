@@ -8,11 +8,13 @@ export function readLine(t) {
   const kind = ORDER.find(k => KINDS[k].test(t)), rest = t.replace(KINDS[kind], ''), m = rest.match(/^(.{3,80}?)\. (.+)$/s);
   return { kind, title: m ? m[1] : rest, text: m ? m[2] : null };
 }
+// The pictures of a version go to its new things, in order: "portrait" is the player's own class, and the others are the items in ui/art/pieces
+const withArt = (l, art) => { const names = Array.isArray(art) ? [...art] : []; return l.map(x => { const a = x.kind === 'new' ? names.shift() : null; return /^[a-z-]{1,30}$/.test(a ?? '') ? { ...x, art: a } : x; }); };
 // The versions after "from" up to "to", the newest first
 export function newsBetween(all, from, to, language) {
   if (!all || typeof all !== 'object') return [];
   return Object.keys(all).filter(v => isVersion(v) && !newer(v, to) && newer(v, from)).sort((a, b) => newer(a, b) ? -1 : 1).slice(0, MOST)
-    .map(v => ({ version: v, lines: lines(all[v]?.[language] ?? all[v]?.en).map(readLine).sort((a, b) => ORDER.indexOf(a.kind) - ORDER.indexOf(b.kind)) })).filter(x => x.lines.length);
+    .map(v => ({ version: v, lines: withArt(lines(all[v]?.[language] ?? all[v]?.en).map(readLine), all[v]?.art).sort((a, b) => ORDER.indexOf(a.kind) - ORDER.indexOf(b.kind)) })).filter(x => x.lines.length);
 }
 // The list of a version that isn't installed yet. Null when it can't be read: the update works the same without it
 export async function newsOf(version, get = fetch) {

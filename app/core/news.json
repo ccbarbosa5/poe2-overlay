@@ -1,27 +1,32 @@
 {
   "0.31.0": {
-    "en": ["Changed: A clearer list of changes. Each one says if it is new, changed or fixed, with a short title."],
-    "pt": ["Mudou: Lista de mudanças mais clara. Cada uma diz se é nova, se mudou ou se foi corrigida, com um título curto."]
+    "en": ["Changed: Update screen. It shows what is new first and sets apart what changed."],
+    "pt": ["Mudou: Tela de atualização. Mostra primeiro o que é novo e separa o que mudou."]
   },
   "0.30.0": {
-    "en": ["New: Character tab. It shows the items you are wearing and your numbers, such as life, resistances and the biggest hit you can take.", "Changed: Overlay tab. It took over the old Character tab: your character, how to calculate and the recent items are together."],
-    "pt": ["Novo: Aba Personagem. Mostra os itens que você está usando e os seus números, como vida, resistências e o maior golpe que você aguenta.", "Mudou: Aba Overlay. Juntou a antiga aba Personagem: seu personagem, como calcular e os itens recentes ficam na mesma tela."]
+    "en": ["New: Character tab. The items you are wearing and your numbers: life, resistances and the biggest hit you can take.", "Changed: Overlay tab. Your character, how to calculate and the recent items on one screen."],
+    "pt": ["Novo: Aba Personagem. Os itens que você está usando e os seus números: vida, resistências e o maior golpe que você aguenta.", "Mudou: Aba Overlay. Seu personagem, como calcular e os itens recentes na mesma tela."],
+    "art": ["portrait"]
   },
   "0.29.0": {
     "en": ["New: What changed, after updating. The app opens with the list, once.", "Changed: Open poe.ninja. Once you have copied the link to your character page, it goes straight there. To add another character, it opens the list of your characters."],
-    "pt": ["Novo: Novidades depois de atualizar. O app abre mostrando o que mudou, uma vez só.", "Mudou: Botão do poe.ninja. Depois que você copia uma vez o link da página do seu personagem, ele abre direto nela. Para trazer outro personagem, abre a sua lista."]
+    "pt": ["Novo: Novidades depois de atualizar. O app abre mostrando o que mudou, uma vez só.", "Mudou: Botão do poe.ninja. Depois que você copia uma vez o link da página do seu personagem, ele abre direto nela. Para trazer outro personagem, abre a sua lista."],
+    "art": ["amulet"]
   },
   "0.28.0": {
     "en": ["New: What’s new button. When a version is ready, it shows the changes before you update, in your language."],
-    "pt": ["Novo: Botão Novidades. Quando uma versão estiver pronta, ele mostra o que muda antes de você atualizar, no seu idioma."]
+    "pt": ["Novo: Botão Novidades. Quando uma versão estiver pronta, ele mostra o que muda antes de você atualizar, no seu idioma."],
+    "art": ["jewel"]
   },
   "0.27.0": {
     "en": ["New: Damage of each skill. With Before and after values on, you see what each skill gains or loses.", "New: Warning about a skill that stops working. If a swap leaves one of your skills without damage, the verdict says which one.", "Changed: Damage of the whole character. Items are compared by every skill you use with a support, and the verdict shows the average. If you had picked a skill, choose Whole character to use it."],
-    "pt": ["Novo: Dano de cada skill. Com Valores antes e depois ligado, você vê quanto cada uma ganha ou perde.", "Novo: Aviso de skill que para de funcionar. Se a troca deixar uma skill sua sem dano, o veredito diz qual é.", "Mudou: Dano do personagem inteiro. Os itens são comparados por todas as skills que você usa com suporte, e o veredito mostra a média. Se você tinha escolhido uma skill, selecione Personagem inteiro para usar."]
+    "pt": ["Novo: Dano de cada skill. Com Valores antes e depois ligado, você vê quanto cada uma ganha ou perde.", "Novo: Aviso de skill que para de funcionar. Se a troca deixar uma skill sua sem dano, o veredito diz qual é.", "Mudou: Dano do personagem inteiro. Os itens são comparados por todas as skills que você usa com suporte, e o veredito mostra a média. Se você tinha escolhido uma skill, selecione Personagem inteiro para usar."],
+    "art": ["sword", "trap"]
   },
   "0.26.0": {
     "en": ["New: Uncut gem of each skill. Your guide says which one makes the skill or levels it up.", "Changed: Reason when you can’t use an item. It is right under the title.", "Fixed: Skill inside another one. Temporal Chains in Blasphemy, for example, was shown as missing."],
-    "pt": ["Novo: Uncut Gem de cada skill. A build guia diz qual cria ou sobe o nível dela.", "Mudou: Motivo de não poder usar um item. Aparece logo abaixo do título.", "Corrigido: Skill dentro de outra. Temporal Chains no Blasphemy, por exemplo, aparecia como faltando."]
+    "pt": ["Novo: Uncut Gem de cada skill. A build guia diz qual cria ou sobe o nível dela.", "Mudou: Motivo de não poder usar um item. Aparece logo abaixo do título.", "Corrigido: Skill dentro de outra. Temporal Chains no Blasphemy, por exemplo, aparecia como faltando."],
+    "art": ["ring"]
   },
   "0.25.0": {
     "en": ["Changed: Market list. It can be dragged or minimized, so it no longer hides the price.", "Changed: Chat about the build. It was removed, because it needed a paid key."],

@@ -207,4 +207,5 @@ Fixes from a review of the whole code. No new features.
 - The Character tab shows the character as it is in game: what it wears (`worn` in the answer of the engine's `load`, drawn by the same `inventory()` as the guide) and its numbers (`sheetOf` in `core/details.mjs`).
 
 ## New in 0.31.0
-- The list of changes says what each line is: New, Changed or Fixed, in this order, each with its color, a short title and the explanation. The lines of `news.json` are still plain text ("New: Title. Text."), since the versions already installed read the same file and show it as it is; `readLine` in `core/news.mjs` splits them.
+- What changed takes the whole window: the gate (`art/gate.jpg`, made with ChatGPT from the relic) and, beside it, the changes of every version since the one installed, grouped as New, Changed and Fixed. New things are bigger and have a picture, listed in `art` of `news.json`: `portrait` is the player's own class, the others are the items in `ui/art/pieces`.
+- The lines of `news.json` are still plain text ("New: Title. Text."), since the versions already installed read the same file and show it as it is; `readLine` in `core/news.mjs` splits them.
